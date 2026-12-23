@@ -1,0 +1,24 @@
+{
+  "color": [
+    {
+      "name": "top_nav_page_bg",
+      "value": "#000000"
+    },
+    {
+      "name": "top_nav_page_text",
+      "value": "#E6FFFFFF"
+    },
+    {
+      "name": "top_nav_hint",
+      "value": "#99FFFFFF"
+    },
+    {
+      "name": "top_nav_card_bg",
+      "value": "#1C1C1E"
+    },
+    {
+      "name": "top_nav_card_text",
+      "value": "#E6FFFFFF"
+    }
+  ]
+}

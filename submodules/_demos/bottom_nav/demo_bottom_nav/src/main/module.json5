@@ -1,0 +1,28 @@
+{
+  "module": {
+    "name": "demo_bottom_nav",
+    "type": "feature",
+    "description": "$string:module_desc",
+    "mainElement": "DemoBottom_navAbility",
+    "deviceTypes": [
+      "phone",
+      "tablet",
+      "2in1"
+    ],
+    "deliveryWithInstall": true,
+    "installationFree": false,
+    "pages": "$profile:main_pages",
+    "abilities": [
+      {
+        "name": "DemoBottom_navAbility",
+        "srcEntry": "./ets/entryability/DemoBottom_navAbility.ets",
+        "description": "$string:DemoBottom_navAbility_desc",
+        "icon": "$media:layered_image",
+        "label": "$string:DemoBottom_navAbility_label",
+        "startWindowIcon": "$media:startIcon",
+        "startWindowBackground": "$color:start_window_background",
+        "exported": true
+      }
+    ]
+  }
+}

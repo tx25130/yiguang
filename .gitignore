@@ -1,0 +1,50 @@
+/oh_modules
+**/build
+/.hvigor
+.cxx
+/.clangd
+/.clang-format
+/.clang-tidy
+**/.test
+/.appanalyzer
+/.bitfun
+local.properties
+entry/src/main/resources/rawfile/discover_config.json
+
+# 本机工具 / IDE / 缓存
+/.atomcode
+/.deveco
+/.idea
+/.vscode
+/.homegraph
+/.hvigor
+
+# 构建产物 / 依赖
+/build
+**/build
+/oh_modules
+**/oh_modules
+
+# 备份、证据、临时文件、压缩包
+/submodules/_archive
+/_evidence
+/_collab_eval
+/tmp
+/*.zip
+
+# 上传大文件（保留 upload/icon.png，可单独提交）
+/upload/*.app
+/upload/*.hap
+
+# 禁止签名材料入库
+*.p12
+*.p7b
+*.cer
+*.csr
+
+# 按用户要求不上传
+/build-profile.json5
+/docs/assets
+/docs/ai
+/\?/
+/entry/src/main/resources/rawfile/小艺修图智能体_20261222_052745_465209.png

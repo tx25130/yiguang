@@ -1,0 +1,136 @@
+import { describe, it, expect } from '@ohos/hypium';
+import { TravelPhoto, PhotoGroup } from '../../../main/ets/common/TravelLibrary';
+import {
+  resolveThemeGroups,
+  parseCoordinates,
+  THEME_BASIS_TRIP,
+  THEME_BASIS_CITY,
+  THEME_BASIS_HOLIDAY,
+  UNGROUPED_LABEL
+} from '../../../main/ets/common/ThemeRules';
+
+function makePhoto(id: string, takenDate: string, place: string): TravelPhoto {
+  return { id, path: '/data/local/tmp/' + id + '.jpg', takenDate, place, theme: '' };
+}
+
+function groupsOf(groups: PhotoGroup[], basisId: string): PhotoGroup[] {
+  return groups.filter((group: PhotoGroup): boolean => group.basisId === basisId);
+}
+
+function groupContaining(groups: PhotoGroup[], photoId: string): PhotoGroup | undefined {
+  return groups.find((group: PhotoGroup): boolean =>
+    group.photos.some((photo: TravelPhoto): boolean => photo.id === photoId));
+}
+
+function groupNames(groups: PhotoGroup[]): string[] {
+  return groups.map((group: PhotoGroup): string => group.name);
+}
+
+export default function themeRulesTest() {
+  describe('ThemeRulesTest', () => {
+    it('groupsByAllBasesAndAllowsDuplicatePhotos', 0, () => {
+      const photos: TravelPhoto[] = [
+        makePhoto('a', '2026-10-01', '31.821,117.227'),
+        makePhoto('b', '2026-10-02', '32.021,118.788'),
+        makePhoto('c', '2026-10-05', '39.904,116.407'),
+        makePhoto('d', '2026-02-17', '未标注地点'),
+        makePhoto('e', '未知日期', '未标注地点')
+      ];
+      const groups: PhotoGroup[] = resolveThemeGroups(photos);
+      const tripGroups: PhotoGroup[] = groupsOf(groups, THEME_BASIS_TRIP);
+      const cityGroups: PhotoGroup[] = groupsOf(groups, THEME_BASIS_CITY);
+      const holidayGroups: PhotoGroup[] = groupsOf(groups, THEME_BASIS_HOLIDAY);
+
+      // 三个依据都产出分组。
+      expect(tripGroups.length > 0).assertTrue();
+      expect(cityGroups.length > 0).assertTrue();
+      expect(holidayGroups.length > 0).assertTrue();
+
+      // 同一张照片同时出现在三个依据的分组里。
+      let occurrences: number = 0;
+      for (const group of groups) {
+        if (group.photos.some((photo: TravelPhoto): boolean => photo.id === 'a')) {
+          occurrences++;
+        }
+      }
+      expect(occurrences >= 3).assertTrue();
+
+      // 行程：10-01 与 10-02 同段，10-05 因距离远另起一段。
+      const tripA: PhotoGroup | undefined = groupContaining(tripGroups, 'a');
+      const tripB: PhotoGroup | undefined = groupContaining(tripGroups, 'b');
+      const tripC: PhotoGroup | undefined = groupContaining(tripGroups, 'c');
+      expect(tripA !== undefined && tripB !== undefined && tripA.name === tripB.name).assertTrue();
+      expect(tripC !== undefined && tripA !== undefined && tripC.name !== tripA.name).assertTrue();
+
+      // 城市/景点：合肥为城市，南京夫子庙为「城市·景点」。
+      expect(groupNames(cityGroups).includes('合肥')).assertTrue();
+      expect(groupNames(cityGroups).includes('南京·夫子庙')).assertTrue();
+
+      // 节假日：国庆假期 10-01~10-07 内（含 10-05），春节假期内（02-17）。
+      expect(groupNames(holidayGroups).includes('2026 国庆节')).assertTrue();
+      expect(groupNames(holidayGroups).includes('2026 春节')).assertTrue();
+      const holidayC: PhotoGroup | undefined = groupContaining(holidayGroups, 'c');
+      expect(holidayC !== undefined && holidayC.name === '2026 国庆节').assertTrue();
+
+      // 每个依据只应有一个分区标题。
+      let headerCount: number = 0;
+      for (const group of groups) {
+        if (group.showBasisHeader) {
+          headerCount++;
+        }
+      }
+      expect(headerCount === 3).assertTrue();
+
+      // 列表 key 必须唯一（name+length 不足以区分同名同数量分组，UI 需叠加索引）。
+      const keys: Set<string> = new Set<string>();
+      let duplicateKey: boolean = false;
+      for (const group of groups) {
+        const key: string = group.basisId + ':' + group.name + ':' + group.photos.length;
+        if (keys.has(key)) {
+          duplicateKey = true;
+        }
+        keys.add(key);
+      }
+      expect(!duplicateKey).assertTrue();
+
+      // 未匹配的照片进入「未分组」。
+      const ungroupedGroups: PhotoGroup[] = groups.filter((group: PhotoGroup): boolean =>
+        group.name === UNGROUPED_LABEL);
+      expect(ungroupedGroups.length >= 3).assertTrue();
+      expect(ungroupedGroups.some((group: PhotoGroup): boolean =>
+        group.photos.some((photo: TravelPhoto): boolean => photo.id === 'e'))).assertTrue();
+    })
+
+    it('detectsSolarTerms', 0, () => {
+      const photos: TravelPhoto[] = [
+        makePhoto('qingming', '2026-04-05', '30.274,120.155'),
+        makePhoto('lichun', '2026-02-04', '30.274,120.155')
+      ];
+      const holidayGroups: PhotoGroup[] = groupsOf(resolveThemeGroups(photos), THEME_BASIS_HOLIDAY);
+      const names: string[] = groupNames(holidayGroups);
+      expect(names.includes('2026 清明')).assertTrue();
+      expect(names.includes('2026 立春')).assertTrue();
+    })
+
+    it('splitsTripByTimeGap', 0, () => {
+      const photos: TravelPhoto[] = [
+        makePhoto('t1', '2026-10-01', '31.821,117.227'),
+        makePhoto('t2', '2026-10-02', '31.821,117.227'),
+        makePhoto('t3', '2026-10-06', '31.821,117.227')
+      ];
+      const tripGroups: PhotoGroup[] = groupsOf(resolveThemeGroups(photos), THEME_BASIS_TRIP);
+      const trip1: PhotoGroup | undefined = groupContaining(tripGroups, 't1');
+      const trip2: PhotoGroup | undefined = groupContaining(tripGroups, 't2');
+      const trip3: PhotoGroup | undefined = groupContaining(tripGroups, 't3');
+      expect(trip1 !== undefined && trip2 !== undefined && trip1.name === trip2.name).assertTrue();
+      expect(trip3 !== undefined && trip1 !== undefined && trip3.name !== trip1.name).assertTrue();
+    })
+
+    it('parsesCoordinates', 0, () => {
+      const valid = parseCoordinates('30.274,120.155');
+      expect(valid !== null && Math.abs(valid.lat - 30.274) < 0.001).assertTrue();
+      expect(parseCoordinates('未标注地点') === null).assertTrue();
+      expect(parseCoordinates('200,300') === null).assertTrue();
+    })
+  })
+}

@@ -1,0 +1,1566 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "module description"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "description"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "驿光"
+    },
+    {
+      "name": "reason_media_location",
+      "value": "用于读取照片拍摄地点以按地点整理旅行影像"
+    },
+    {
+      "name": "reason_location",
+      "value": "用于获取当前位置以推荐附近地点"
+    },
+    {
+      "name": "reason_detect_gesture",
+      "value": "用于识别左右手握持状态，让写信按钮跟随握持手显示"
+    },
+    {
+      "name": "tab_home",
+      "value": "首页"
+    },
+    {
+      "name": "guide_hero_title",
+      "value": "欢迎来到驿光"
+    },
+    {
+      "name": "guide_hero_subtitle",
+      "value": "原生开发 · 鸿蒙特色功能接入 · 与你一起共建"
+    },
+    {
+      "name": "guide_author_title",
+      "value": "作者想说的话"
+    },
+    {
+      "name": "guide_author_message",
+      "value": "基于作者想法和AI大人发力开发的应用，应用的首要目标是原生开发、鸿蒙特色功能接入。\n\n欢迎各位提出想法和建议及技术支持（包括鸿蒙特性接入、功能及UI建议，以及我未实现的已知问题解决方案等），都会加入特别鸣谢清单。\n\n目标————加入所有的鸿蒙特性！！！"
+    },
+    {
+      "name": "guide_start_action",
+      "value": "开始使用"
+    },
+    {
+      "name": "home_multi_select",
+      "value": "多选"
+    },
+    {
+      "name": "home_select_all_photos",
+      "value": "全选照片"
+    },
+    {
+      "name": "home_deselect_all_photos",
+      "value": "取消全选照片"
+    },
+    {
+      "name": "home_select_photo_group",
+      "value": "圈选 %s 分组"
+    },
+    {
+      "name": "home_photo",
+      "value": "照片"
+    },
+    {
+      "name": "home_import_photos",
+      "value": "导入"
+    },
+    {
+      "name": "home_import_in_progress",
+      "value": "正在导入…"
+    },
+    {
+      "name": "home_import_summary",
+      "value": "成功 %1$d / 重复 %2$d / 失败 %3$d"
+    },
+    {
+      "name": "home_import_retry",
+      "value": "重试失败项"
+    },
+    {
+      "name": "home_import_close",
+      "value": "关闭"
+    },
+    {
+      "name": "home_import_all_duplicates",
+      "value": "所选照片均已导入"
+    },
+    {
+      "name": "home_import_save_failed",
+      "value": "保存旅行影像库失败，本次导入未生效"
+    },
+    {
+      "name": "home_import_summary_location_denied",
+      "value": "成功 %1$d / 重复 %2$d / 失败 %3$d（未授予媒体位置权限，照片地点将显示为未标注地点）"
+    },
+    {
+      "name": "home_empty_import_hint",
+      "value": "点右上角「导入」从相册选择旅行照片"
+    },
+    {
+      "name": "home_share",
+      "value": "分享"
+    },
+    {
+      "name": "home_share_text",
+      "value": "旅行影像库——把照片写成时光信纸的应用"
+    },
+    {
+      "name": "home_import_failed",
+      "value": "导入失败或已取消"
+    },
+    {
+      "name": "home_share_failed",
+      "value": "分享失败，请重试"
+    },
+    {
+      "name": "home_delete_photos",
+      "value": "删除"
+    },
+    {
+      "name": "home_delete_no_selection",
+      "value": "请先选择照片"
+    },
+    {
+      "name": "home_delete_photos_title",
+      "value": "删除照片"
+    },
+    {
+      "name": "home_delete_photos_message",
+      "value": "确定从影像库移除 %1$d 张照片？系统相册原图会保留。"
+    },
+    {
+      "name": "home_delete_photos_confirm",
+      "value": "删除"
+    },
+    {
+      "name": "home_delete_batch_limit",
+      "value": "单次最多删除 50 张，请分批删除"
+    },
+    {
+      "name": "home_deleted_count",
+      "value": "已删除 %d 张"
+    },
+    {
+      "name": "home_delete_partial",
+      "value": "成功 %1$d，失败 %2$d"
+    },
+    {
+      "name": "home_delete_save_failed",
+      "value": "保存失败，请重试"
+    },
+    {
+      "name": "home_theme_basis_trip",
+      "value": "按行程"
+    },
+    {
+      "name": "home_theme_basis_city",
+      "value": "按城市·景点"
+    },
+    {
+      "name": "home_theme_basis_holiday",
+      "value": "按节假日·节气"
+    },
+    {
+      "name": "home_theme_ungrouped",
+      "value": "未分组"
+    },
+    {
+      "name": "home_place_other",
+      "value": "其他地点"
+    },
+    {
+      "name": "home_place_unknown",
+      "value": "未标注地点"
+    },
+    {
+      "name": "tab_discover",
+      "value": "发现"
+    },
+    {
+      "name": "tab_mine",
+      "value": "我的"
+    },
+    {
+      "name": "tab_time",
+      "value": "时光"
+    },
+    {
+      "name": "time_mailbox",
+      "value": "信箱"
+    },
+    {
+      "name": "time_paper",
+      "value": "信纸"
+    },
+    {
+      "name": "time_calendar",
+      "value": "日历"
+    },
+    {
+      "name": "time_collection",
+      "value": "收藏"
+    },
+    {
+      "name": "time_mailbox_title",
+      "value": "用户de时光信箱"
+    },
+    {
+      "name": "time_mailbox_status_pending",
+      "value": "有待开启"
+    },
+    {
+      "name": "time_mailbox_status_waiting",
+      "value": "等待中"
+    },
+    {
+      "name": "time_mailbox_status_empty",
+      "value": "暂无来信"
+    },
+    {
+      "name": "time_stat_waiting",
+      "value": "%1$d 等待"
+    },
+    {
+      "name": "time_stat_arrived",
+      "value": "%1$d 已抵达"
+    },
+    {
+      "name": "time_stat_draft",
+      "value": "%1$d 草稿"
+    },
+    {
+      "name": "time_status_arrived",
+      "value": "已抵达"
+    },
+    {
+      "name": "time_status_draft",
+      "value": "草稿"
+    },
+    {
+      "name": "time_status_waiting",
+      "value": "等待"
+    },
+    {
+      "name": "time_pending_open",
+      "value": "待开启"
+    },
+    {
+      "name": "time_collection_footprints",
+      "value": "足迹"
+    },
+    {
+      "name": "time_collection_drafts",
+      "value": "草稿"
+    },
+    {
+      "name": "time_collection_stamps",
+      "value": "集邮"
+    },
+    {
+      "name": "time_refresh_failed",
+      "value": "刷新失败"
+    },
+    {
+      "name": "time_mood_happy",
+      "value": "开心"
+    },
+    {
+      "name": "time_mood_calm",
+      "value": "平静"
+    },
+    {
+      "name": "time_mood_excited",
+      "value": "兴奋"
+    },
+    {
+      "name": "time_mood_thoughtful",
+      "value": "沉思"
+    },
+    {
+      "name": "time_mood_nostalgic",
+      "value": "怀旧"
+    },
+    {
+      "name": "time_mood_grateful",
+      "value": "感恩"
+    },
+    {
+      "name": "time_mood_hopeful",
+      "value": "期待"
+    },
+    {
+      "name": "time_mood_gentle",
+      "value": "温柔"
+    },
+    {
+      "name": "time_mood_healing",
+      "value": "治愈"
+    },
+    {
+      "name": "time_mood_touched",
+      "value": "感动"
+    },
+    {
+      "name": "time_mood_missing",
+      "value": "想念"
+    },
+    {
+      "name": "time_mood_relaxed",
+      "value": "放松"
+    },
+    {
+      "name": "mine_switch_theme",
+      "value": "切换主题模式"
+    },
+    {
+      "name": "mine_settings",
+      "value": "设置"
+    },
+    {
+      "name": "settings_title",
+      "value": "设置"
+    },
+    {
+      "name": "settings_back",
+      "value": "返回"
+    },
+    {
+      "name": "settings_bottom_bar_material",
+      "value": "底部导航栏材质档"
+    },
+    {
+      "name": "settings_bottom_bar_material_detail",
+      "value": "调节底部悬浮导航栏的材质强度。"
+    },
+    {
+      "name": "settings_show_discover_tab",
+      "value": "底部导航栏显示发现页"
+    },
+    {
+      "name": "settings_immersive_style",
+      "value": "沉浸样式"
+    },
+    {
+      "name": "settings_immersive_style_detail",
+      "value": "调节首页和「我的」页顶部胶囊的材质厚度。写信和读信工具条使用固定材质。"
+    },
+    {
+      "name": "settings_photo_loading_animation",
+      "value": "照片加载动画"
+    },
+    {
+      "name": "settings_photo_loading_animation_detail",
+      "value": "选择首页照片加载时的占位动画样式。"
+    },
+    {
+      "name": "settings_default_title",
+      "value": "默认打开标题栏"
+    },
+    {
+      "name": "settings_default_title_detail",
+      "value": "设置首页启动时默认打开的影像库标题页签。"
+    },
+    {
+      "name": "discover_riverside_title",
+      "value": "河岸日落"
+    },
+    {
+      "name": "discover_riverside_summary",
+      "value": "沿着树荫步道走到桥边，在河岸等一场日落。"
+    },
+    {
+      "name": "discover_riverside_duration",
+      "value": "步行建议 · 45 分钟"
+    },
+    {
+      "name": "discover_suggestions",
+      "value": "换个去处"
+    },
+    {
+      "name": "discover_exhibit",
+      "value": "雨天逛一场展"
+    },
+    {
+      "name": "discover_exhibit_summary",
+      "value": "选一个室内摄影展，留一小时慢慢看。"
+    },
+    {
+      "name": "discover_cycle",
+      "value": "在绿道骑一段"
+    },
+    {
+      "name": "discover_cycle_summary",
+      "value": "从平缓路段出发，途中留一站补水。"
+    },
+    {
+      "name": "discover_bookshop",
+      "value": "去旧书店翻几页"
+    },
+    {
+      "name": "discover_bookshop_summary",
+      "value": "挑一本短篇集，找个角落坐一会儿。"
+    },
+    {
+      "name": "home_column_first",
+      "value": "栏目一"
+    },
+    {
+      "name": "home_column_second",
+      "value": "栏目二"
+    },
+    {
+      "name": "home_column_third",
+      "value": "栏目三"
+    },
+    {
+      "name": "home_column_fourth",
+      "value": "栏目四"
+    },
+    {
+      "name": "home_feed_just_now",
+      "value": "刚刚"
+    },
+    {
+      "name": "home_feed_minutes_ago",
+      "value": "%d 分钟前"
+    },
+    {
+      "name": "home_feed_boardwalk",
+      "value": "傍晚去河湾走一圈"
+    },
+    {
+      "name": "home_feed_boardwalk_summary",
+      "value": "沿树荫走到桥边，再顺着开阔的河岸折返。可以留十分钟坐着看日落。"
+    },
+    {
+      "name": "home_feed_short_stories",
+      "value": "周末读一本短篇集"
+    },
+    {
+      "name": "home_feed_short_stories_summary",
+      "value": "从喜欢的作家开始，每次读一篇。书店有座位的话，就把第一篇留在店里读完。"
+    },
+    {
+      "name": "home_feed_greenway",
+      "value": "给绿道骑行留一站补水"
+    },
+    {
+      "name": "home_feed_greenway_summary",
+      "value": "出发时带一瓶水，平路慢骑。经过休息区时停下来补水，也给返程留些体力。"
+    },
+    {
+      "name": "home_feed_photo_show",
+      "value": "用一小时逛个摄影展"
+    },
+    {
+      "name": "home_feed_photo_show_summary",
+      "value": "先看完整个展厅，再回到最喜欢的一张照片前，多留几分钟。"
+    },
+    {
+      "name": "home_feed_market",
+      "value": "市集里的三样小东西"
+    },
+    {
+      "name": "home_feed_market_summary",
+      "value": "先逛旧书和手作，再看看当季食材。带个布袋，看到真正想带回家的再买。"
+    },
+    {
+      "name": "home_feed_park_loop",
+      "value": "从公园东门绕一圈"
+    },
+    {
+      "name": "home_feed_park_loop_summary",
+      "value": "沿外圈走半程，再拐进树荫。最后找一张离步道稍远的长椅坐一会儿。"
+    },
+    {
+      "name": "home_feed_bridge",
+      "value": "桥下也有看日落的位置"
+    },
+    {
+      "name": "home_feed_bridge_summary",
+      "value": "沿有护栏的步道走到桥边平台，试着从低一点的角度看水面倒影。"
+    },
+    {
+      "name": "home_feed_rainy_day",
+      "value": "雨天安排两站室内行程"
+    },
+    {
+      "name": "home_feed_rainy_day_summary",
+      "value": "先看一个小展，再去步行可达的书店。两站之间留点时间收伞、喝水。"
+    },
+    {
+      "name": "home_feed_lakeside",
+      "value": "骑到湖边再折返"
+    },
+    {
+      "name": "home_feed_lakeside_summary",
+      "value": "选一条能原路返回的平缓路线，到湖边休息一会儿，避开天黑后视线差的路段。"
+    },
+    {
+      "name": "home_feed_old_books",
+      "value": "去旧书架找一座城市"
+    },
+    {
+      "name": "home_feed_old_books_summary",
+      "value": "翻翻旧地图、地方随笔和摄影集，挑一处从没留意的街角，下次散步时去看看。"
+    },
+    {
+      "name": "home_grid_weekend",
+      "value": "周末去处"
+    },
+    {
+      "name": "home_grid_sunset",
+      "value": "日落观景"
+    },
+    {
+      "name": "home_grid_exhibits",
+      "value": "本周展览"
+    },
+    {
+      "name": "home_grid_calendar",
+      "value": "活动日历"
+    },
+    {
+      "name": "home_grid_reading",
+      "value": "阅读角落"
+    },
+    {
+      "name": "home_grid_cycling",
+      "value": "骑行路线"
+    },
+    {
+      "name": "home_grid_music",
+      "value": "现场音乐"
+    },
+    {
+      "name": "home_grid_family",
+      "value": "亲子空间"
+    },
+    {
+      "name": "home_grid_market",
+      "value": "周末市集"
+    },
+    {
+      "name": "home_grid_transit",
+      "value": "公共交通"
+    },
+    {
+      "name": "home_list_river",
+      "value": "沿河散步"
+    },
+    {
+      "name": "home_list_river_summary",
+      "value": "沿滨水步道走到观景台，看一场日落。"
+    },
+    {
+      "name": "home_list_bookstore",
+      "value": "逛独立书店"
+    },
+    {
+      "name": "home_list_bookstore_summary",
+      "value": "在新书架上挑一本周末能读完的短篇集。"
+    },
+    {
+      "name": "home_list_exhibit",
+      "value": "看一场小展"
+    },
+    {
+      "name": "home_list_exhibit_summary",
+      "value": "在摄影、插画和手作展里选一个主题。"
+    },
+    {
+      "name": "home_list_cycle",
+      "value": "骑行半日"
+    },
+    {
+      "name": "home_list_cycle_summary",
+      "value": "沿平缓的绿道骑行，中途留一站补水。"
+    },
+    {
+      "name": "home_list_market",
+      "value": "逛周末市集"
+    },
+    {
+      "name": "home_list_market_summary",
+      "value": "看看本地手作、旧物和当季食材。"
+    },
+    {
+      "name": "home_list_park",
+      "value": "去公园休息"
+    },
+    {
+      "name": "home_list_park_summary",
+      "value": "带上水和一本书，在树荫下坐一会儿。"
+    },
+    {
+      "name": "home_feature_city",
+      "value": "周末城市漫游"
+    },
+    {
+      "name": "home_feature_city_summary",
+      "value": "从老街出发，逛书店、市集和咖啡馆。"
+    },
+    {
+      "name": "home_feature_outdoors",
+      "value": "户外慢行"
+    },
+    {
+      "name": "home_feature_outdoors_summary",
+      "value": "把河岸、绿道和观景台排成一条半日路线。"
+    },
+    {
+      "name": "home_feature_reading",
+      "value": "午后阅读"
+    },
+    {
+      "name": "home_feature_reading_summary",
+      "value": "从短篇小说、旅行随笔和摄影集里选一本。"
+    },
+    {
+      "name": "discover_nearby",
+      "value": "附近"
+    },
+    {
+      "name": "discover_city_hot",
+      "value": "本城市热门"
+    },
+    {
+      "name": "discover_no_places",
+      "value": "暂时没有推荐内容，底栏双击或下拉刷新试试"
+    },
+    {
+      "name": "discover_no_image",
+      "value": "暂无图片"
+    },
+    {
+      "name": "discover_refresh_failed",
+      "value": "刷新失败，请稍后重试"
+    },
+    {
+      "name": "discover_distance_500m",
+      "value": "距你约 500 米"
+    },
+    {
+      "name": "discover_distance_600m",
+      "value": "距你约 600 米"
+    },
+    {
+      "name": "discover_distance_800m",
+      "value": "距你约 800 米"
+    },
+    {
+      "name": "discover_distance_1km",
+      "value": "距你约 1 公里"
+    },
+    {
+      "name": "discover_distance_1_5km",
+      "value": "距你约 1.5 公里"
+    },
+    {
+      "name": "discover_distance_2km",
+      "value": "距你约 2 公里"
+    },
+    {
+      "name": "discover_distance_3km",
+      "value": "距你约 3 公里"
+    },
+    {
+      "name": "discover_distance_4km",
+      "value": "距你约 4 公里"
+    },
+    {
+      "name": "discover_distance_5km",
+      "value": "距你约 5 公里"
+    },
+    {
+      "name": "discover_distance_6km",
+      "value": "距你约 6 公里"
+    },
+    {
+      "name": "discover_hot_rank",
+      "value": "城市热度第 %d 位"
+    },
+    {
+      "name": "discover_category_park",
+      "value": "公园"
+    },
+    {
+      "name": "discover_category_museum",
+      "value": "博物馆"
+    },
+    {
+      "name": "discover_category_landmark",
+      "value": "地标"
+    },
+    {
+      "name": "discover_category_scenic",
+      "value": "景区"
+    },
+    {
+      "name": "discover_category_food",
+      "value": "美食"
+    },
+
+    {
+      "name": "discover_nearby_riverside_park",
+      "value": "河岸公园"
+    },
+    {
+      "name": "discover_nearby_riverside_park_summary",
+      "value": "沿河步道适合散步，傍晚可以看日落。"
+    },
+    {
+      "name": "discover_nearby_city_museum",
+      "value": "城市博物馆"
+    },
+    {
+      "name": "discover_nearby_city_museum_summary",
+      "value": "常设展免费，周一闭馆，建议预留两小时。"
+    },
+    {
+      "name": "discover_nearby_old_gate",
+      "value": "南门古城墙"
+    },
+    {
+      "name": "discover_nearby_old_gate_summary",
+      "value": "保存完好的明代城墙段，登楼可俯瞰老城。"
+    },
+    {
+      "name": "discover_nearby_lakeside_scenic",
+      "value": "湖畔景区"
+    },
+    {
+      "name": "discover_nearby_lakeside_scenic_summary",
+      "value": "环湖步道平缓，适合骑行和野餐。"
+    },
+    {
+      "name": "discover_nearby_snack_street",
+      "value": "老街小吃街"
+    },
+    {
+      "name": "discover_nearby_snack_street_summary",
+      "value": "本地小吃聚集地，晚上最热闹。"
+    },
+    {
+      "name": "discover_nearby_botanic_garden",
+      "value": "植物园"
+    },
+    {
+      "name": "discover_nearby_botanic_garden_summary",
+      "value": "温室展馆四季常开，春季郁金香最出名。"
+    },
+    {
+      "name": "discover_nearby_railway_museum",
+      "value": "铁路博物馆"
+    },
+    {
+      "name": "discover_nearby_railway_museum_summary",
+      "value": "老站台与蒸汽机车陈列，亲子友好。"
+    },
+    {
+      "name": "discover_nearby_tv_tower",
+      "value": "电视塔"
+    },
+    {
+      "name": "discover_nearby_tv_tower_summary",
+      "value": "观景层可 360 度俯瞰城市，夜晚有灯光秀。"
+    },
+    {
+      "name": "discover_nearby_wetland_park",
+      "value": "湿地公园"
+    },
+    {
+      "name": "discover_nearby_wetland_park_summary",
+      "value": "观鸟栈道的秋季景色最好，记得带望远镜。"
+    },
+    {
+      "name": "discover_nearby_night_market",
+      "value": "夜市集"
+    },
+    {
+      "name": "discover_nearby_night_market_summary",
+      "value": "手作、旧物与当季食材，周末人更多。"
+    },
+    {
+      "name": "discover_hot_central_museum",
+      "value": "市立历史博物馆"
+    },
+    {
+      "name": "discover_hot_central_museum_summary",
+      "value": "本周特展「城市五百年」，需提前预约。"
+    },
+    {
+      "name": "discover_hot_riverside_scenic",
+      "value": "滨水灯光秀景区"
+    },
+    {
+      "name": "discover_hot_riverside_scenic_summary",
+      "value": "每晚八点有半小时灯光秀，河边步道理观最佳。"
+    },
+    {
+      "name": "discover_hot_old_town",
+      "value": "东门老城历史街区"
+    },
+    {
+      "name": "discover_hot_old_town_summary",
+      "value": "青石板路与老字号聚集，适合慢慢逛。"
+    },
+    {
+      "name": "discover_hot_botanic_park",
+      "value": "城市植物园"
+    },
+    {
+      "name": "discover_hot_botanic_park_summary",
+      "value": "月季园正值花期，周末有自然导览。"
+    },
+    {
+      "name": "discover_hot_food_street",
+      "value": "云端小吃天街"
+    },
+    {
+      "name": "discover_hot_food_street_summary",
+      "value": "排队王「阿婆糖芋苗」在这条街上。"
+    },
+    {
+      "name": "discover_hot_art_museum",
+      "value": "今日当代美术馆"
+    },
+    {
+      "name": "discover_hot_art_museum_summary",
+      "value": "在展：城市影像双年展，展厅可拍照。"
+    },
+    {
+      "name": "discover_hot_mountain_scenic",
+      "value": "北山风景区"
+    },
+    {
+      "name": "discover_hot_mountain_scenic_summary",
+      "value": "缆车直达山顶，云海概率最高的季节。"
+    },
+    {
+      "name": "discover_hot_memory_factory",
+      "value": "记忆工厂文创园"
+    },
+    {
+      "name": "discover_hot_memory_factory_summary",
+      "value": "老厂房改造，工业打卡墙与独立书店。"
+    },
+    {
+      "name": "discover_hot_lakeside_park",
+      "value": "湖韵公园"
+    },
+    {
+      "name": "discover_hot_lakeside_park_summary",
+      "value": "新开的环湖跑道 3 公里，夜间照明完整。"
+    },
+    {
+      "name": "discover_hot_tearoom_lane",
+      "value": "茶馆巷"
+    },
+    {
+      "name": "discover_hot_tearoom_lane_summary",
+      "value": "百年茶馆与新式茶饮混居，午后座无虚席。"
+    },
+    {
+      "name": "settings_hero_switch_animation",
+      "value": "图片切换动画"
+    },
+    {
+      "name": "settings_hero_switch_animation_detail",
+      "value": "选择发现页顶部图片切换时的过渡动画。"
+    },
+    {
+      "name": "settings_notes",
+      "value": "已知问题"
+    },
+    {
+      "name": "settings_notes_title",
+      "value": "已知问题"
+    },
+    {
+      "name": "settings_notes_intro",
+      "value": "这里记录当前已知问题。"
+    },
+    {
+      "name": "settings_notes_issues_header",
+      "value": "已知问题与处理"
+    },
+    {
+      "name": "settings_notes_status_fixed",
+      "value": "已修复"
+    },
+    {
+      "name": "settings_notes_status_known",
+      "value": "已知"
+    },
+    {
+      "name": "settings_notes_issue_multi_select",
+      "value": "首页多选图片"
+    },
+    {
+      "name": "settings_notes_issue_multi_select_detail",
+      "value": "只实现了横滑多选，暂未实现华为图库同样的功能。"
+    },
+    {
+      "name": "settings_notes_issue_hero_animation",
+      "value": "一镜到底动画"
+    },
+    {
+      "name": "settings_notes_issue_hero_animation_detail",
+      "value": "暂未接入官方的一镜到底动画。"
+    },
+    {
+      "name": "settings_notes_issue_discover_map",
+      "value": "发现页"
+    },
+    {
+      "name": "settings_notes_issue_discover_map_detail",
+      "value": "暂未接入华为 Map Kit（系统能力）。"
+    },
+    {
+      "name": "settings_notes_issue_mailbox_design",
+      "value": "邮箱设计"
+    },
+    {
+      "name": "settings_notes_issue_mailbox_design_detail",
+      "value": "暂时未找到精致或简约的邮箱设计。"
+    },
+    {
+      "name": "settings_notes_issue_tap_share_mail",
+      "value": "碰一碰分享邮件"
+    },
+    {
+      "name": "settings_notes_issue_tap_share_mail_detail",
+      "value": "暂时未接入碰一碰分享邮件。"
+    },
+    {
+      "name": "settings_notes_issue_custom_import",
+      "value": "按自定义时间地点主题导入"
+    },
+    {
+      "name": "settings_notes_issue_custom_import_detail",
+      "value": "暂未接入按自定义时间地点主题导入。"
+    },
+    {
+      "name": "settings_notes_issue_huawei_one_click_login",
+      "value": "华为一键登录"
+    },
+    {
+      "name": "settings_notes_issue_huawei_one_click_login_detail",
+      "value": "暂未接入华为一键登录（可替代方案：华为登录）。"
+    },
+    {
+      "name": "settings_notes_issue_scan",
+      "value": "系统级扫一扫"
+    },
+    {
+      "name": "settings_notes_issue_scan_detail",
+      "value": "暂未接入系统级扫一扫。"
+    },
+    {
+      "name": "settings_notes_issue_voice_input",
+      "value": "语音功能"
+    },
+    {
+      "name": "settings_notes_issue_voice_input_detail",
+      "value": "暂未在写信页接入语音功能。"
+    },
+    {
+      "name": "settings_notes_group_home",
+      "value": "首页"
+    },
+    {
+      "name": "settings_notes_group_discover",
+      "value": "发现"
+    },
+    {
+      "name": "settings_notes_group_time",
+      "value": "时光"
+    },
+    {
+      "name": "settings_notes_group_ungrouped",
+      "value": "未分组"
+    },
+    {
+      "name": "settings_notes_issue_collection_footprints",
+      "value": "时光页收藏暂未找到好的足迹-时光轴设计"
+    },
+    {
+      "name": "settings_notes_issue_collection_footprints_detail",
+      "value": "收藏栏的足迹暂未找到好的时光轴展示设计。"
+    },
+    {
+      "name": "settings_notes_issue_reply_handling",
+      "value": "回信处理方式"
+    },
+    {
+      "name": "settings_notes_issue_reply_handling_detail",
+      "value": "暂时没想好回信的处理方式。"
+    },
+    {
+      "name": "settings_notes_issue_paper_classification",
+      "value": "信纸页分类逻辑"
+    },
+    {
+      "name": "settings_notes_issue_paper_classification_detail",
+      "value": "暂时未想好信纸页的分类逻辑（设想：按时间分类、按人生阶段分类、旅行信件单独划出）。"
+    },
+    {
+      "name": "settings_notes_issue_calendar_connect",
+      "value": "时光页日历系统联动"
+    },
+    {
+      "name": "settings_notes_issue_calendar_connect_detail",
+      "value": "时光页日历暂未接入系统日历联动。"
+    },
+    {
+      "name": "settings_notes_issue_letter_share",
+      "value": "信件分享功能"
+    },
+    {
+      "name": "settings_notes_issue_letter_share_detail",
+      "value": "暂未想好信件分享功能该如何实现。"
+    },
+    {
+      "name": "settings_about_user",
+      "value": "用户"
+    },
+    {
+      "name": "settings_about_user_not_logged",
+      "value": "未登录"
+    },
+    {
+      "name": "settings_about_features",
+      "value": "功能介绍"
+    },
+    {
+      "name": "settings_about_feedback",
+      "value": "反馈建议"
+    },
+    {
+      "name": "settings_about_project",
+      "value": "作者说明"
+    },
+    {
+      "name": "settings_about_thanks",
+      "value": "感谢"
+    },
+    {
+      "name": "settings_features_library_title",
+      "value": "首页 · 旅行影像库"
+    },
+    {
+      "name": "settings_features_library_detail",
+      "value": "按时间、地点、主题整理相册照片，支持导入、多选、删除、系统分享与原图预览。"
+    },
+    {
+      "name": "settings_features_discover_title",
+      "value": "发现 · 附近与本城热门"
+    },
+    {
+      "name": "settings_features_discover_detail",
+      "value": "在「我的」的设置中开启发现页，查看附近和本城热门地点。点按卡片切换预览，再点已选卡片查看详情。"
+    },
+    {
+      "name": "settings_features_time_title",
+      "value": "时光 · 信箱与信纸"
+    },
+    {
+      "name": "settings_features_time_detail",
+      "value": "写信、封存与到期阅读。可按等待、已抵达和草稿筛选，也可收藏信件或按日历查看。"
+    },
+    {
+      "name": "settings_features_mine_title",
+      "value": "我的 · 个性化设置"
+    },
+    {
+      "name": "settings_features_mine_detail",
+      "value": "切换跟随系统、深色或浅色主题。在设置中调整底栏材质、沉浸样式、首页默认页签和页面动画。"
+    },
+    {
+      "name": "settings_feedback_channel_title",
+      "value": "反馈渠道"
+    },
+    {
+      "name": "settings_feedback_channel_detail",
+      "value": "当前版本暂未接入在线反馈通道，后续版本将提供应用内提交入口。"
+    },
+    {
+      "name": "settings_feedback_troubleshoot_title",
+      "value": "遇到问题"
+    },
+    {
+      "name": "settings_feedback_troubleshoot_detail",
+      "value": "可先前往「已知问题」查看已知问题与处理说明；若问题仍然存在，请记录复现步骤与设备型号。"
+    },
+    {
+      "name": "settings_feedback_email_title",
+      "value": "联系邮箱"
+    },
+    {
+      "name": "settings_feedback_email_detail",
+      "value": "t15031882831@petalmail.com"
+    },
+    {
+      "name": "settings_feedback_email_action",
+      "value": "复制邮箱"
+    },
+    {
+      "name": "settings_feedback_email_copied",
+      "value": "已复制邮箱地址"
+    },
+    {
+      "name": "settings_feedback_email_copy_failed",
+      "value": "复制失败，请重试"
+    },
+    {
+      "name": "settings_project_author_title",
+      "value": "作者说明"
+    },
+    {
+      "name": "settings_project_author_detail",
+      "value": "基于作者想法和AI大人发力开发的应用，应用的首要目标是原生开发、鸿蒙特色功能接入。\n\n欢迎各位提出想法和建议及技术支持（包括鸿蒙特性接入、功能及UI建议，以及我未实现的已知问题解决方案等），都会加入特别鸣谢清单。\n\n目标————加入所有的鸿蒙特性！！！"
+    },
+    {
+      "name": "settings_thanks_use_title",
+      "value": "感谢使用"
+    },
+    {
+      "name": "settings_thanks_use_detail",
+      "value": "感谢你使用本应用，愿每一封信都能抵达值得等待的时刻。"
+    },
+    {
+      "name": "settings_thanks_credits_title",
+      "value": "致谢"
+    },
+    {
+      "name": "settings_thanks_credits_detail",
+      "value": "感谢 HarmonyOS 开发者文档与官方示例，以及 PuraPily 等开源项目提供的参考与灵感。"
+    },
+    {
+      "name": "settings_user_account_title",
+      "value": "账号服务"
+    },
+    {
+      "name": "settings_user_account_detail",
+      "value": "使用华为账号登录后，将在本机保存昵称、头像与账号标识（UnionID/OpenID）；信件、草稿等数据仍仅保存在本机，暂未接入云同步。"
+    },
+    {
+      "name": "settings_user_default_nickname",
+      "value": "华为账号用户"
+    },
+    {
+      "name": "settings_user_logged_in_status",
+      "value": "已通过华为账号登录"
+    },
+    {
+      "name": "settings_user_not_logged_hint",
+      "value": "登录后可显示华为账号昵称与头像"
+    },
+    {
+      "name": "settings_user_login_action",
+      "value": "华为账号登录"
+    },
+    {
+      "name": "settings_user_login_pending",
+      "value": "登录中…"
+    },
+    {
+      "name": "settings_user_login_failed",
+      "value": "登录失败，请稍后重试"
+    },
+    {
+      "name": "settings_user_logout_action",
+      "value": "退出登录"
+    },
+    {
+      "name": "settings_user_logout_confirm_title",
+      "value": "退出登录"
+    },
+    {
+      "name": "settings_user_logout_confirm_message",
+      "value": "退出后仅清除本机登录状态，信件、草稿与设置仍保存在本机。"
+    },
+    {
+      "name": "settings_user_logout_cancel",
+      "value": "取消"
+    },
+    {
+      "name": "settings_user_logout_confirm",
+      "value": "退出"
+    },
+    {
+      "name": "settings_group_appearance",
+      "value": "外观"
+    },
+    {
+      "name": "settings_group_home",
+      "value": "首页"
+    },
+    {
+      "name": "settings_group_discover",
+      "value": "发现"
+    },
+    {
+      "name": "settings_group_about",
+      "value": "关于"
+    },
+    {
+      "name": "hero_switch_fade",
+      "value": "淡入淡出"
+    },
+    {
+      "name": "hero_switch_fade_desc",
+      "value": "旧图淡出、新图淡入。"
+    },
+    {
+      "name": "hero_switch_zoom",
+      "value": "缩放淡入"
+    },
+    {
+      "name": "hero_switch_zoom_desc",
+      "value": "新图由 94% 放大到原尺寸并淡入。"
+    },
+    {
+      "name": "hero_switch_slide",
+      "value": "横向滑入"
+    },
+    {
+      "name": "hero_switch_slide_desc",
+      "value": "新图从右侧滑入、旧图向左滑出。"
+    },
+    {
+      "name": "hero_switch_rise",
+      "value": "上浮淡入"
+    },
+    {
+      "name": "hero_switch_rise_desc",
+      "value": "新图自下而上浮入并淡入。"
+    },
+    {
+      "name": "hero_switch_none",
+      "value": "无动画"
+    },
+    {
+      "name": "hero_switch_none_desc",
+      "value": "直接切换，无过渡效果。"
+    },
+    {
+      "name": "time_default",
+      "value": "明日清晨"
+    },
+    {
+      "name": "time_open_default",
+      "value": "明早醒来，希望你还记得今天最开心的事。"
+    },
+    {
+      "name": "time_blank",
+      "value": "一周小记"
+    },
+    {
+      "name": "time_open_blank",
+      "value": "这一周，我想为自己留一点时间去"
+    },
+    {
+      "name": "time_ruled",
+      "value": "月末回望"
+    },
+    {
+      "name": "time_open_ruled",
+      "value": "这个月最值得记下来的瞬间是"
+    },
+    {
+      "name": "time_grid",
+      "value": "百日计划"
+    },
+    {
+      "name": "time_open_grid",
+      "value": "从今天起的一百天，我决定坚持"
+    },
+    {
+      "name": "time_vintage",
+      "value": "半年之约"
+    },
+    {
+      "name": "time_open_vintage",
+      "value": "半年后的你，还记得此刻的愿望吗？"
+    },
+    {
+      "name": "time_minimal",
+      "value": "明年今天"
+    },
+    {
+      "name": "time_open_minimal",
+      "value": "一年后的今天，你在哪里看风景？"
+    },
+    {
+      "name": "time_trail",
+      "value": "旅行归来"
+    },
+    {
+      "name": "time_open_trail",
+      "value": "回到家后，别忘了旅途中那一刻，"
+    },
+    {
+      "name": "time_snow",
+      "value": "三个月后"
+    },
+    {
+      "name": "time_open_snow",
+      "value": "三个月后再读这封信，希望那时的我已经"
+    },
+    {
+      "name": "time_write",
+      "value": "写信"
+    },
+    {
+      "name": "time_seal",
+      "value": "确认封存"
+    },
+    {
+      "name": "time_confirm",
+      "value": "信件将于 %1$s 开启，在此之前无法查看正文。确定封存吗？"
+    },
+    {
+      "name": "time_cancel",
+      "value": "取消"
+    },
+
+    {
+      "name": "time_save_error",
+      "value": "保存失败，信件仍在，请重试"
+    },
+    {
+      "name": "time_past",
+      "value": "开启时间须比封存时间至少晚一分钟"
+    },
+    {
+      "name": "time_after_seal",
+      "value": "封存后一分钟开启"
+    },
+    {
+      "name": "time_title",
+      "value": "信件标题"
+    },
+    {
+      "name": "time_body",
+      "value": "写给过去的自己…"
+    },
+    {
+      "name": "time_empty",
+      "value": "这里还没有信件"
+    },
+    {
+      "name": "time_favorite",
+      "value": "收藏"
+    },
+    {
+      "name": "time_undo",
+      "value": "取消收藏"
+    },
+    {
+      "name": "time_reply",
+      "value": "回信"
+    },
+    {
+      "name": "time_remove",
+      "value": "删除"
+    },
+    {
+      "name": "time_delete",
+      "value": "确定删除这封信吗？"
+    },
+    {
+      "name": "time_grid_today",
+      "value": "今"
+    },
+    {
+      "name": "time_prev",
+      "value": "上月"
+    },
+    {
+      "name": "time_next",
+      "value": "下月"
+    },
+    {
+      "name": "time_photo",
+      "value": "影像库"
+    },
+    {
+      "name": "time_photo_dim_time",
+      "value": "时间"
+    },
+    {
+      "name": "time_photo_dim_place",
+      "value": "地点"
+    },
+    {
+      "name": "time_photo_dim_theme",
+      "value": "主题"
+    },
+    {
+      "name": "time_clear",
+      "value": "移除照片"
+    },
+    {
+      "name": "time_done",
+      "value": "完成"
+    },
+    {
+      "name": "time_photo_count",
+      "value": "影像库 %d"
+    },
+    {
+      "name": "time_quick",
+      "value": "一分钟后"
+    },
+    {
+      "name": "time_cal_no_pick",
+      "value": "未选择日期"
+    },
+    {
+      "name": "time_back_today",
+      "value": "回到今天"
+    },
+    {
+      "name": "time_back_today_short",
+      "value": "今"
+    },
+    {
+      "name": "time_required",
+      "value": "请填写标题和正文"
+    },
+    {
+      "name": "time_untitled",
+      "value": "未命名草稿"
+    },
+    {
+      "name": "time_week",
+      "value": "日一二三四五六"
+    },
+    {
+      "name": "time_left",
+      "value": "还剩 %1$d 天 %2$d 小时"
+    },
+    {
+      "name": "time_skip",
+      "value": "跳过"
+    },
+    {
+      "name": "time_sent",
+      "value": "已封存"
+    },
+    {
+      "name": "time_album",
+      "value": "收藏信"
+    },
+    {
+      "name": "time_exit_save_failed",
+      "value": "保存失败，可能是信箱容量不足。退出将丢失未保存的改动。"
+    },
+    {
+      "name": "time_keep_editing",
+      "value": "继续编辑"
+    },
+    {
+      "name": "time_discard_exit",
+      "value": "放弃未保存的改动并退出"
+    },
+    {
+      "name": "time_none",
+      "value": "暂无影像，可点击右上角导入"
+    },
+    {
+      "name": "time_delivery_time",
+      "value": "投递时间"
+    },
+    {
+      "name": "time_mood",
+      "value": "心情"
+    },
+    {
+      "name": "time_photo_chosen",
+      "value": "已选照片"
+    },
+    {
+      "name": "home_photo_position",
+      "value": "%1$s，第 %2$d 张照片"
+    },
+    {
+      "name": "home_delete_changed",
+      "value": "影像库已更新，请重新选择照片"
+    },
+    {
+      "name": "home_delete_all_protected",
+      "value": "所选 %1$d 张照片均用于信件，已全部保留"
+    },
+    {
+      "name": "home_delete_protected",
+      "value": "已选 %1$d 张，其中 %2$d 张用于信件，将保留。移除其余 %3$d 张？系统相册原图会保留。"
+    },
+    {
+      "name": "home_delete_check_failed",
+      "value": "暂时无法核对信件和照片，未删除任何照片"
+    },
+    {
+      "name": "photo_unavailable",
+      "value": "无法打开这张照片，文件可能已被移除"
+    },
+    {
+      "name": "mine_theme_to_dark",
+      "value": "当前跟随系统，切换到深色"
+    },
+    {
+      "name": "mine_theme_to_light",
+      "value": "当前为深色，切换到浅色"
+    },
+    {
+      "name": "mine_theme_to_system",
+      "value": "当前为浅色，切换到跟随系统"
+    },
+    {
+      "name": "discover_sample",
+      "value": "示例地点"
+    },
+    {
+      "name": "discover_online",
+      "value": "在线推荐"
+    },
+    {
+      "name": "discover_cache_unknown",
+      "value": "缓存推荐"
+    },
+    {
+      "name": "discover_cached",
+      "value": "缓存于 %1$s"
+    },
+    {
+      "name": "discover_view_detail",
+      "value": "查看详情"
+    },
+    {
+      "name": "discover_image_loading",
+      "value": "正在加载图片"
+    },
+    {
+      "name": "discover_image_unavailable",
+      "value": "暂无可用图片"
+    },
+    {
+      "name": "time_confirm_quick",
+      "value": "信件将在封存一分钟后开启，在此之前无法查看正文。确定封存吗？"
+    },
+    {
+      "name": "time_reply_original",
+      "value": "原信于 %1$s 抵达"
+    }
+  ]
+}

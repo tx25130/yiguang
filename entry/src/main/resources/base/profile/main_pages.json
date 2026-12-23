@@ -1,0 +1,14 @@
+{
+  "src": [
+    "pages/GuidePage",
+    "pages/Index",
+    "pages/SettingsPage",
+    "pages/MaterialSettingsPage",
+    "pages/NotesSettingsPage",
+    "pages/FeatureSettingsPage",
+    "pages/ProjectSettingsPage",
+    "pages/FeedbackSettingsPage",
+    "pages/ThanksSettingsPage",
+    "pages/UserSettingsPage"
+  ]
+}

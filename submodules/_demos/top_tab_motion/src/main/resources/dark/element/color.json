@@ -1,0 +1,10 @@
+{
+  "color": [
+    { "name": "start_window_background", "value": "#101114" },
+    { "name": "demo_page_bg", "value": "#101114" },
+    { "name": "demo_label", "value": "#F2F3F6" },
+    { "name": "demo_desc", "value": "#A9ADBA" },
+    { "name": "demo_motion_card", "value": "#1E2026" },
+    { "name": "demo_motion_selection", "value": "#253B59" }
+  ]
+}

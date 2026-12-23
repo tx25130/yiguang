@@ -1,0 +1,9 @@
+{
+  "name": "top_nav_library",
+  "version": "1.0.0",
+  "description": "Top navigation bar demo components collected from the official ArkUI guide and UI Design Kit.",
+  "main": "Index.ets",
+  "author": "",
+  "license": "",
+  "dependencies": {}
+}

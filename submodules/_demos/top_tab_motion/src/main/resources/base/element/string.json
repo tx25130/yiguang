@@ -1,0 +1,72 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "顶部标题栏动效对比"
+    },
+    {
+      "name": "DemoTop_tab_motionAbility_desc",
+      "value": "比较三个栏目切换动效"
+    },
+    {
+      "name": "DemoTop_tab_motionAbility_label",
+      "value": "标题栏动效"
+    },
+    {
+      "name": "demo_page_title",
+      "value": "顶部标题栏动效"
+    },
+    {
+      "name": "demo_motion_underline",
+      "value": "跟手下划线"
+    },
+    {
+      "name": "demo_motion_fade",
+      "value": "标题渐变"
+    },
+    {
+      "name": "demo_motion_capsule",
+      "value": "滑动胶囊"
+    },
+    {
+      "name": "demo_motion_hint",
+      "value": "选择一种动效，再点栏目或左右滑动卡片区。"
+    },
+    {
+      "name": "demo_motion_column_one",
+      "value": "栏目一"
+    },
+    {
+      "name": "demo_motion_column_two",
+      "value": "栏目二"
+    },
+    {
+      "name": "demo_motion_column_three",
+      "value": "栏目三"
+    },
+    {
+      "name": "demo_motion_grid_first",
+      "value": "周末去处"
+    },
+    {
+      "name": "demo_motion_grid_second",
+      "value": "日落观景"
+    },
+    {
+      "name": "demo_motion_list_first",
+      "value": "沿河散步"
+    },
+    {
+      "name": "demo_motion_list_second",
+      "value": "逛独立书店"
+    },
+    {
+      "name": "demo_motion_feature_first",
+      "value": "周末城市漫游"
+    },
+    {
+      "name": "demo_motion_feature_second",
+      "value": "午后阅读"
+    }
+  ]
+}

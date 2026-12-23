@@ -1,0 +1,68 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "底部导航栏对比样例"
+    },
+    {
+      "name": "DemoBottom_navAbility_desc",
+      "value": "底部导航栏对比样例"
+    },
+    {
+      "name": "DemoBottom_navAbility_label",
+      "value": "底部导航样例"
+    },
+    {
+      "name": "nav_demo_page_title",
+      "value": "系统级底部导航栏对比"
+    },
+    {
+      "name": "nav_demo_page_desc",
+      "value": "参考官方《常见导航样式案例》，对比三种底部导航实现方式"
+    },
+    {
+      "name": "nav_demo_custom_label",
+      "value": "1. Tabs + 自定义 tabBar（基础底部导航）"
+    },
+    {
+      "name": "nav_demo_system_label",
+      "value": "2. Tabs + BottomTabBarStyle（系统底部页签）"
+    },
+    {
+      "name": "nav_demo_navigation_label",
+      "value": "3. Navigation.toolbarConfiguration（系统底部工具栏）"
+    },
+    {
+      "name": "floating_page_title",
+      "value": "系统级底部悬浮导航栏对比"
+    },
+    {
+      "name": "floating_page_desc",
+      "value": "基于最新官方文档实现，点击上方方案切换查看悬浮效果与交互"
+    },
+    {
+      "name": "floating_scheme_tabs",
+      "value": "Tabs 悬浮"
+    },
+    {
+      "name": "floating_scheme_hds",
+      "value": "HdsTabs 悬浮"
+    },
+    {
+      "name": "floating_scheme_custom",
+      "value": "自定义悬浮"
+    },
+    {
+      "name": "floating_note_tabs",
+      "value": "Tabs.barFloatingStyle（API 26 起）原生悬浮页签栏；需 barOverlap(true) + barPosition.End + vertical(false)"
+    },
+    {
+      "name": "floating_note_hds",
+      "value": "HdsTabs.barFloatingStyle（API 23 起，UI Design Kit）；官方《设置页签栏的悬浮样式》方案，支持迷你栏与沉浸材质"
+    },
+    {
+      "name": "floating_note_custom",
+      "value": "Tabs.barOverlap + CustomBuilder 手写圆角悬浮栏；兼容低版本，背景与阴影需自行实现"
+    }
+  ]
+}

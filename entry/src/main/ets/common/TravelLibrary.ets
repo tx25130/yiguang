@@ -1,0 +1,404 @@
+import { common, abilityAccessCtrl, Permissions, PermissionRequestResult } from '@kit.AbilityKit';
+import { fileIo } from '@kit.CoreFileKit';
+import { UIContext } from '@kit.ArkUI';
+import { image } from '@kit.ImageKit';
+import { preferences } from '@kit.ArkData';
+import { cryptoFramework } from '@kit.CryptoArchitectureKit';
+
+export interface TravelPhoto {
+  id: string;
+  path: string;
+  takenDate: string;
+  place: string;
+  theme: string;
+  /** 照片内容的 SHA-256（小写十六进制）；旧数据可能缺省。 */
+  hash?: string;
+}
+
+/**
+ * 旅行影像库的统一分组结构（时间/地点/主题三个维度共用）。
+ * basisId / showBasisHeader 仅「主题」维度使用：标记所属分组依据以及是否渲染依据分区标题。
+ */
+export interface PhotoGroup {
+  name: string;
+  photos: TravelPhoto[];
+  basisId: string;
+  showBasisHeader: boolean;
+}
+
+const PREF_NAME: string = 'my_app_settings';
+const INDEX_KEY: string = 'travelLibraryIndex';
+const DIR_NAME: string = 'travel_photos';
+const MEDIA_LOCATION: Permissions = 'ohos.permission.MEDIA_LOCATION';
+const UNKNOWN_DATE: string = '未知日期';
+const UNKNOWN_PLACE: string = '未标注地点';
+const HASH_CHUNK_SIZE: number = 256 * 1024;
+
+export function formatDateSec(sec: number): string {
+  const date: Date = new Date(sec * 1000);
+  if (!Number.isFinite(date.getTime())) {
+    return UNKNOWN_DATE;
+  }
+  const year: string = date.getFullYear().toString().padStart(4, '0');
+  const month: string = (date.getMonth() + 1).toString().padStart(2, '0');
+  const day: string = date.getDate().toString().padStart(2, '0');
+  return year + '-' + month + '-' + day;
+}
+
+export function seasonOf(dateStr: string): string {
+  const month: number = Number(dateStr.split('-')[1]);
+  if (month >= 3 && month <= 5) {
+    return '春';
+  }
+  if (month >= 6 && month <= 8) {
+    return '夏';
+  }
+  if (month >= 9 && month <= 11) {
+    return '秋';
+  }
+  if (month === 12 || month === 1 || month === 2) {
+    return '冬';
+  }
+  return '旅行影像';
+}
+
+/**
+ * 申请媒体位置权限（ohos.permission.MEDIA_LOCATION），用于读取照片 EXIF 拍摄地点。
+ * 注意：这是相册媒体位置权限，不是系统实时定位权限（LOCATION / APPROXIMATELY_LOCATION）；
+ * 函数名明确语义，避免后续发现页接入真实定位时混用。
+ * @returns 用户是否授予 MEDIA_LOCATION
+ */
+export async function requestMediaLocationPermission(context: common.UIAbilityContext): Promise<boolean> {
+  try {
+    const manager: abilityAccessCtrl.AtManager = abilityAccessCtrl.createAtManager();
+    const result: PermissionRequestResult = await manager.requestPermissionsFromUser(context, [MEDIA_LOCATION]);
+    return result.authResults[0] === 0;
+  } catch {
+    return false;
+  }
+}
+
+export async function loadPhotos(context: common.UIAbilityContext, strict: boolean = false): Promise<TravelPhoto[]> {
+  try {
+    const pref: preferences.Preferences = await preferences.getPreferences(context, PREF_NAME);
+    const stored: preferences.ValueType = await pref.get(INDEX_KEY, '[]');
+    if (typeof stored !== 'string') {
+      throw new Error('Invalid photo index');
+    }
+    const list: TravelPhoto[] = JSON.parse(stored) as TravelPhoto[];
+    if (!Array.isArray(list) || !list.every((photo: TravelPhoto): boolean =>
+      photo !== null && typeof photo.id === 'string' && typeof photo.path === 'string' &&
+      typeof photo.takenDate === 'string' && typeof photo.place === 'string' && typeof photo.theme === 'string' &&
+      (photo.hash === undefined || typeof photo.hash === 'string'))) {
+      throw new Error('Invalid photo index');
+    }
+    return list;
+  } catch {
+    if (strict) throw new Error('Photo index unavailable');
+    return [];
+  }
+}
+
+export function photoLabel(photo: TravelPhoto, position: number): Resource {
+  return $r('app.string.home_photo_position', photo.takenDate, position + 1);
+}
+
+export async function savePhotos(context: common.UIAbilityContext, list: TravelPhoto[]): Promise<void> {
+  const pref: preferences.Preferences = await preferences.getPreferences(context, PREF_NAME);
+  await pref.put(INDEX_KEY, JSON.stringify(list));
+  await pref.flush();
+}
+
+/** 影像库照片删除结果：持久化必须先行成功；沙箱副本删除失败仅记录，不阻断。 */
+export interface TravelDeleteOutcome {
+  nextList: TravelPhoto[];
+  removedCount: number;
+  fileFailedCount: number;
+}
+
+/**
+ * 删除所选照片的沙箱副本与索引条目，绝不触碰系统相册原图。
+ * 顺序固定：先算 nextList 并持久化 + flush（失败抛异常，此时未改动任何文件）；
+ * 再逐张删除沙箱副本——文件不存在视为删除成功，其它失败仅记录不阻断。
+ */
+export async function removePhotos(context: common.UIAbilityContext,
+  photos: TravelPhoto[], removeIds: string[]): Promise<TravelDeleteOutcome> {
+  const removeSet: Set<string> = new Set<string>(removeIds);
+  const nextList: TravelPhoto[] = [];
+  const removed: TravelPhoto[] = [];
+  for (const photo of photos) {
+    if (removeSet.has(photo.id)) {
+      removed.push(photo);
+    } else {
+      nextList.push(photo);
+    }
+  }
+  await savePhotos(context, nextList);
+  let fileFailedCount: number = 0;
+  for (const photo of removed) {
+    try {
+      if (await fileIo.access(photo.path)) {
+        await fileIo.unlink(photo.path);
+      }
+    } catch {
+      fileFailedCount++;
+    }
+  }
+  return { nextList, removedCount: removed.length, fileFailedCount };
+}
+
+/**
+ * 清理导入失败/保存索引失败后遗留的沙箱副本（只删传入的新增照片文件，不影响系统相册）。
+ * 文件不存在或删除失败静默忽略。
+ */
+export async function discardImportedPhotos(photos: TravelPhoto[]): Promise<void> {
+  for (const photo of photos) {
+    try {
+      if (await fileIo.access(photo.path)) {
+        await fileIo.unlink(photo.path);
+      }
+    } catch {
+      // 清理失败不影响主流程，避免因清理异常覆盖导入结果提示。
+    }
+  }
+}
+
+function parseGps(value: string): number | null {
+  const parts: string[] = value.split(',');
+  if (parts.length !== 3) {
+    return null;
+  }
+
+  const components: number[] = [];
+  for (const part of parts) {
+    const fraction: string[] = part.trim().split('/');
+    if (fraction.length > 2 || fraction[0].trim() === '' ||
+      (fraction.length === 2 && fraction[1].trim() === '')) {
+      return null;
+    }
+    const numerator: number = Number(fraction[0]);
+    const denominator: number = fraction.length === 2 ? Number(fraction[1]) : 1;
+    if (!Number.isFinite(numerator) || numerator < 0 || !Number.isFinite(denominator) || denominator <= 0) {
+      return null;
+    }
+    const component: number = numerator / denominator;
+    if (!Number.isFinite(component)) {
+      return null;
+    }
+    components.push(component);
+  }
+  return components[0] + components[1] / 60 + components[2] / 3600;
+}
+
+async function readGpsProperty(source: image.ImageSource, key: image.PropertyKey): Promise<string> {
+  try {
+    return await source.getImageProperty(key, { index: 0, defaultValue: '' });
+  } catch {
+    return '';
+  }
+}
+
+/** 读取 EXIF 拍摄时间（YYYY:MM:DD HH:MM:SS），返回 YYYY-MM-DD；缺失或非法时返回空串。 */
+async function readTakenDate(path: string): Promise<string> {
+  try {
+    const source: image.ImageSource = image.createImageSource(path);
+    try {
+      const value: string = await readGpsProperty(source, image.PropertyKey.DATE_TIME_ORIGINAL);
+      const match: RegExpMatchArray | null = value.trim().match(/^(\d{4}):(\d{2}):(\d{2})/);
+      if (match === null) {
+        return '';
+      }
+      return match[1] + '-' + match[2] + '-' + match[3];
+    } finally {
+      await source.release();
+    }
+  } catch {
+    return '';
+  }
+}
+
+async function readPlace(path: string): Promise<string> {
+  try {
+    const source: image.ImageSource = image.createImageSource(path);
+    try {
+      const latitude: number | null = parseGps(await readGpsProperty(source, image.PropertyKey.GPS_LATITUDE));
+      const longitude: number | null = parseGps(await readGpsProperty(source, image.PropertyKey.GPS_LONGITUDE));
+      const latRef: string = (await readGpsProperty(source, image.PropertyKey.GPS_LATITUDE_REF)).trim().toUpperCase();
+      const lonRef: string = (await readGpsProperty(source, image.PropertyKey.GPS_LONGITUDE_REF)).trim().toUpperCase();
+      if (latitude === null || longitude === null || latitude > 90 || longitude > 180) {
+        return UNKNOWN_PLACE;
+      }
+      const signedLatitude: number = latRef === 'S' || latRef === '83' ? -latitude : latitude;
+      const signedLongitude: number = lonRef === 'W' || lonRef === '87' ? -longitude : longitude;
+      return signedLatitude.toFixed(3) + ',' + signedLongitude.toFixed(3);
+    } finally {
+      await source.release();
+    }
+  } catch {
+    return UNKNOWN_PLACE;
+  }
+}
+
+function bytesToHex(bytes: Uint8Array): string {
+  let hex: string = '';
+  for (let i: number = 0; i < bytes.length; i++) {
+    hex += bytes[i].toString(16).padStart(2, '0');
+  }
+  return hex;
+}
+
+/** 对文件字节按 SHA-256 求摘要，返回小写十六进制；读取或计算失败返回空串。全异步 I/O，避免阻塞 UI 线程。 */
+export async function computeFileHash(path: string): Promise<string> {
+  try {
+    const md: cryptoFramework.Md = cryptoFramework.createMd('SHA256');
+    const src: fileIo.File = await fileIo.open(path, fileIo.OpenMode.READ_ONLY);
+    try {
+      const buffer: ArrayBuffer = new ArrayBuffer(HASH_CHUNK_SIZE);
+      let read: number = await fileIo.read(src.fd, buffer);
+      while (read > 0) {
+        const chunk: cryptoFramework.DataBlob = { data: new Uint8Array(buffer, 0, read) };
+        await md.update(chunk);
+        read = await fileIo.read(src.fd, buffer);
+      }
+    } finally {
+      await fileIo.close(src);
+    }
+    const digest: cryptoFramework.DataBlob = await md.digest();
+    return bytesToHex(digest.data);
+  } catch {
+    return '';
+  }
+}
+
+/** 照片导入结果：新增照片、重复数量与失败 uri 列表（供重试失败项）。 */
+export interface ImportOutcome {
+  added: TravelPhoto[];
+  duplicates: number;
+  failedUris: string[];
+}
+
+export function removablePhotoIds(photos: TravelPhoto[], selected: string[], protectedPaths: Set<string>): string[] {
+  const selectedIds: Set<string> = new Set<string>(selected);
+  const result: string[] = [];
+  for (let i: number = 0; i < photos.length; i++) {
+    const photo: TravelPhoto = photos[i];
+    if (selectedIds.has(photo.id) && !protectedPaths.has(photo.path)) {
+      result.push(photo.id);
+    }
+  }
+  return result;
+}
+
+export function showImportResult(ui: UIContext, ctx: common.UIAbilityContext, outcome: ImportOutcome, denied: boolean, retry: (uris: string[]) => void): void {
+  const addedCount: number = outcome.added.length;
+  const duplicateCount: number = outcome.duplicates;
+  const failedCount: number = outcome.failedUris.length;
+  const label: Resource = denied
+    ? $r('app.string.home_import_summary_location_denied')
+    : $r('app.string.home_import_summary');
+  const summary: string = ctx.resourceManager.getStringSync(label.id, addedCount, duplicateCount, failedCount);
+  if (failedCount > 0) {
+    ui.showAlertDialog({
+      title: $r('app.string.home_import_photos'),
+      message: summary,
+      primaryButton: {
+        value: $r('app.string.home_import_close'),
+        action: (): void => {}
+      },
+      secondaryButton: {
+        value: $r('app.string.home_import_retry'),
+        action: (): void => {
+          retry(outcome.failedUris.slice());
+        }
+      }
+    });
+    return;
+  }
+  const message: ResourceStr = addedCount === 0 && duplicateCount > 0
+    ? $r('app.string.home_import_all_duplicates')
+    : summary;
+  ui.getPromptAction().showToast({ message: message });
+}
+
+/**
+ * 从相册 uri 导入照片：先为 existing 中缺 hash 的照片补算哈希（写回对象供持久化），
+ * 再逐个 uri 按内容 SHA-256 去重——哈希非空且已存在计为重复并跳过；
+ * 哈希为空（计算失败）不误判，照常导入；复制失败计入 failedUris。
+ * EXIF 时间/地点/主题逻辑与原实现一致。
+ */
+export async function importFromUris(context: common.UIAbilityContext, uris: string[],
+  existing: TravelPhoto[]): Promise<ImportOutcome> {
+  const dir: string = context.filesDir + '/' + DIR_NAME;
+  if (!(await fileIo.access(dir))) {
+    await fileIo.mkdir(dir, true);
+  }
+
+  for (const photo of existing) {
+    if (photo.hash === undefined || photo.hash === '') {
+      const backfill: string = await computeFileHash(photo.path);
+      if (backfill !== '') {
+        photo.hash = backfill;
+      }
+    }
+  }
+  const hashSet: Set<string> = new Set<string>();
+  for (const photo of existing) {
+    if (photo.hash !== undefined && photo.hash !== '') {
+      hashSet.add(photo.hash);
+    }
+  }
+
+  const added: TravelPhoto[] = [];
+  let duplicates: number = 0;
+  const failedUris: string[] = [];
+  for (let idx: number = 0; idx < uris.length; idx++) {
+    const uri: string = uris[idx];
+    const sourceHash: string = await computeFileHash(uri);
+    if (sourceHash !== '' && hashSet.has(sourceHash)) {
+      duplicates++;
+      continue;
+    }
+    const uriPath: string = uri.split('?')[0];
+    const dot: number = uriPath.lastIndexOf('.');
+    const suffix: string = dot > uriPath.lastIndexOf('/') ? uriPath.slice(dot + 1) : '';
+    const ext: string = /^[a-zA-Z0-9]+$/.test(suffix) ? suffix : 'jpg';
+    const id: string = Date.now().toString() + '_' + idx;
+    const dest: string = dir + '/' + id + '.' + ext;
+    try {
+      const src: fileIo.File = await fileIo.open(uri, fileIo.OpenMode.READ_ONLY);
+      try {
+        await fileIo.copyFile(src.fd, dest);
+      } finally {
+        await fileIo.close(src);
+      }
+    } catch {
+      try {
+        if (await fileIo.access(dest)) {
+          await fileIo.unlink(dest);
+        }
+      } catch {
+        // Continue importing the remaining photos if cleanup fails.
+      }
+      failedUris.push(uri);
+      continue;
+    }
+
+    let takenDate: string = await readTakenDate(dest);
+    if (takenDate === '') {
+      try {
+        const stat: fileIo.Stat = await fileIo.stat(dest);
+        takenDate = formatDateSec(stat.mtime);
+      } catch {
+        takenDate = UNKNOWN_DATE;
+      }
+    }
+    const place: string = await readPlace(dest);
+    const theme: string = seasonOf(takenDate);
+    const photo: TravelPhoto = { id, path: dest, takenDate, place, theme, hash: sourceHash };
+    added.push(photo);
+    if (sourceHash !== '') {
+      hashSet.add(sourceHash);
+    }
+  }
+  return { added, duplicates, failedUris };
+}

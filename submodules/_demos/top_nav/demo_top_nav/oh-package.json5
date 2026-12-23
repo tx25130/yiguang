@@ -1,0 +1,11 @@
+{
+  "name": "demo_top_nav",
+  "version": "1.0.0",
+  "description": "Top navigation bar comparison sample. Can be built and run on its own.",
+  "main": "",
+  "author": "",
+  "license": "",
+  "dependencies": {
+    "top_nav_library": "file:../top_nav_library"
+  }
+}

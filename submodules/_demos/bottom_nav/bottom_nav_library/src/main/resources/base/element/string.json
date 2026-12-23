@@ -1,0 +1,52 @@
+{
+  "string": [
+    {
+      "name": "nav_demo_home",
+      "value": "首页"
+    },
+    {
+      "name": "nav_demo_discover",
+      "value": "发现"
+    },
+    {
+      "name": "nav_demo_mine",
+      "value": "我的"
+    },
+    {
+      "name": "nav_demo_home_content",
+      "value": "当前为「首页」内容区\n点击底部导航切换页面"
+    },
+    {
+      "name": "nav_demo_discover_content",
+      "value": "当前为「发现」内容区\n点击底部导航切换页面"
+    },
+    {
+      "name": "nav_demo_mine_content",
+      "value": "当前为「我的」内容区\n点击底部导航切换页面"
+    },
+    {
+      "name": "nav_demo_navigation_title",
+      "value": "Navigation 工具栏"
+    },
+    {
+      "name": "floating_tab_home",
+      "value": "首页"
+    },
+    {
+      "name": "floating_tab_discover",
+      "value": "发现"
+    },
+    {
+      "name": "floating_tab_mine",
+      "value": "我的"
+    },
+    {
+      "name": "floating_card_content",
+      "value": "内容卡片 %d"
+    },
+    {
+      "name": "floating_mini_hint",
+      "value": "迷你栏（可折叠）"
+    }
+  ]
+}

@@ -1,0 +1,920 @@
+import { photoAccessHelper } from '@kit.MediaLibraryKit';
+import { common } from '@kit.AbilityKit';
+import { systemShare } from '@kit.ShareKit';
+import { uniformTypeDescriptor } from '@kit.ArkData';
+import { fileIo, fileUri } from '@kit.CoreFileKit';
+import { BasicPrefetcher, curves } from '@kit.ArkUI';
+import { BlurredTitlePage, CONTENT_MAX_WIDTH, PAGE_SIDE_PADDING, TITLE_LIST_START_OFFSET } from '../components/BlurredTitlePage';
+import { GlassCapsule } from '../components/GlassCapsule';
+import { TitlePageTabs } from '../components/TitlePageTabs';
+import { TravelPhoto, PhotoGroup, TravelDeleteOutcome, ImportOutcome, importFromUris, loadPhotos, savePhotos, removePhotos, removablePhotoIds, showImportResult, requestMediaLocationPermission, discardImportedPhotos } from '../common/TravelLibrary';
+import {
+  photoGroupA11yName, photoGroupKey, photoGroupTitle, resolvePhotoGroups, themeBasisTitle
+} from '../common/PhotoGrouping';
+import { PhotoGroupDataSource } from '../common/PhotoGroupDataSource';
+import { PhotoCard } from '../components/PhotoCard';
+import { PhotoPreview, PhotoPreviewOrigin } from '../components/PhotoPreview';
+import { KEY_DEFAULT_TITLE, DEFAULT_TITLE_INDEX, titleIndexFromKey } from '../common/DefaultTitle';
+import { loadLetters, referencedPhotoPaths } from '../common/TimeLetter';
+import { PhotoPreloader } from '../common/PhotoPreloader';
+
+const INACTIVE_TITLE_OPACITY: number = 0.58;
+const CARD_GAP: number = 12;
+const HEADER_ICON_SIZE: number = 20;
+const PHOTO_SELECTION_SIZE: number = 16;
+const PHOTO_SELECTION_INSET: number = 5;
+const LOCATION_DIMENSION_INDEX: number = 1;
+const DELETE_BATCH_LIMIT: number = 50;
+// 滑动多选：横向位移超过此阈值且大于纵向位移才判定为滑动（vp）；未超过视为点按，走列表命中逻辑。
+const SLIDE_SELECT_THRESHOLD: number = 12;
+
+/** 单个分组网格的窗口坐标几何（onAreaChange 采集，滑动多选命中换算用）。 */
+interface GridGeometry {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+// 分享临时目录名（tempDir 下，系统清理）；照片从这里换共享 URI 供接收应用读取。
+const SHARE_TMP_DIR: string = 'share_tmp';
+
+@Component
+export struct HomePage {
+  @Prop bottomInset: number = 0;
+  @Prop @Watch('scrollToTop') scrollTopRequest: number = 0;
+  @Link @Watch('onMultiSelectingChange') multiSelecting: boolean;
+  @StorageLink(KEY_DEFAULT_TITLE) defaultTitleKey: string = 'place';
+  @State private dimension: number = DEFAULT_TITLE_INDEX;
+  @State private travelPhotos: TravelPhoto[] = [];
+  @State private selectedPhotoIds: Set<string> = new Set<string>();
+  private loadingPhotos: Promise<void> | undefined = undefined;
+  @State private importingPhotos: boolean = false;
+  @State private deletingPhotos: boolean = false;
+  private libraryScrollers: Scroller[] = [new Scroller(), new Scroller(), new Scroller()];
+  private tabsScroller: Scroller = new Scroller();
+  private pageTabsController: TabsController = new TabsController();
+  private photoGroupDataSources: PhotoGroupDataSource[] = [
+    new PhotoGroupDataSource(),
+    new PhotoGroupDataSource(),
+    new PhotoGroupDataSource()
+  ];
+  private prefetchers: BasicPrefetcher[] = [
+    new BasicPrefetcher(this.photoGroupDataSources[0]),
+    new BasicPrefetcher(this.photoGroupDataSources[1]),
+    new BasicPrefetcher(this.photoGroupDataSources[2])
+  ];
+  @State private mainIndex: number = DEFAULT_TITLE_INDEX;
+  // 滑动多选会话状态（仅多选态生效）。
+  private slideSelecting: boolean = false;
+  private slideSelectLastId: string = '';
+  private slideSelectTargetValue: boolean = true;
+  private slideSelectCardW: number = 0;
+  private slideSelectCardH: number = 0;
+  private slideSelectCols: number = 3;
+  // 触摸起点（窗口坐标）：Move 累计超过阈值才判定为滑动多选，避免与点按单选混淆。
+  private slideTouchActive: boolean = false;
+  private slideStartX: number = 0;
+  private slideStartY: number = 0;
+  private slideDirectionLocked: boolean = false;
+  // 本次触摸是否已产生拖动（超过阈值）——用于区分点按与列表滚动/滑动，避免滑动误触打开预览。
+  private slideTapMoved: boolean = false;
+  // 图片点击展开预览（照 purapily FullImagePreview）：当前预览列表/索引/一镜到底起点矩形。
+  @State private previewVisible: boolean = false;
+  @State private previewPhotos: TravelPhoto[] = [];
+  @State private previewIndex: number = 0;
+  @State private previewOrigin: PhotoPreviewOrigin = { x: 0, y: 0, w: 0, h: 0 };
+  // 各网格几何按「维度:分组名」独立记录（onAreaChange 每网格各自触发，不可共用一组字段）。
+  private slideGridGeometry: Map<string, GridGeometry> = new Map<string, GridGeometry>();
+
+  private scrollToTop(): void {
+    const scroller: Scroller = this.libraryScrollers[this.dimension];
+    scroller.scrollTo({ xOffset: 0, yOffset: -TITLE_LIST_START_OFFSET, animation: true });
+  }
+
+  aboutToAppear(): void {
+    // 应用「默认打开标题栏」设置：首页初始落在所选影像库维度
+    this.mainIndex = titleIndexFromKey(this.defaultTitleKey);
+    this.dimension = this.mainIndex;
+    const ctx: common.UIAbilityContext | undefined = this.getUIContext().getHostContext() as
+      common.UIAbilityContext | undefined;
+    if (ctx) {
+      this.loadingPhotos = loadPhotos(ctx).then((list: TravelPhoto[]): void => {
+        this.travelPhotos = list;
+        this.refreshAllDataSources();
+      });
+    }
+  }
+
+  /**
+   * 刷新三个维度的照片分组数据源，通知 LazyForEach 重新加载。
+   */
+  private refreshAllDataSources(): void {
+    for (let dim = 0; dim < 3; dim++) {
+      this.photoGroupDataSources[dim].notifyDataReload(this.groups(dim));
+    }
+  }
+
+  private async importPhotos(): Promise<void> {
+    if (this.importingPhotos || this.deletingPhotos) {
+      return;
+    }
+    this.importingPhotos = true;
+    try {
+      const ctx: common.UIAbilityContext | undefined = this.getUIContext().getHostContext() as
+        common.UIAbilityContext | undefined;
+      if (!ctx) {
+        this.getUIContext().getPromptAction().showToast({ message: $r('app.string.home_import_failed') });
+        return;
+      }
+      const options: photoAccessHelper.PhotoSelectOptions = new photoAccessHelper.PhotoSelectOptions();
+      options.MIMEType = photoAccessHelper.PhotoViewMIMETypes.IMAGE_TYPE;
+      options.maxSelectNumber = 50;
+      const result: photoAccessHelper.PhotoSelectResult = await new photoAccessHelper.PhotoViewPicker().select(options);
+      if (result.photoUris.length === 0) {
+        // 用户取消系统相册选择：静默返回，不误报「导入失败」。
+        return;
+      }
+      // 选好照片后再申请媒体位置权限，避免首次点导入就先弹权限框；拒绝不阻断导入，只在汇总中提示。
+      const mediaLocationGranted: boolean = await requestMediaLocationPermission(ctx);
+      await this.importUris(ctx, result.photoUris, true, !mediaLocationGranted);
+    } catch {
+      this.getUIContext().getPromptAction().showToast({ message: $r('app.string.home_import_failed') });
+    } finally {
+      this.importingPhotos = false;
+    }
+  }
+
+  /**
+   * 导入给定 uri 集合并合并结果：去重与失败清单由 importFromUris 给出。
+   * showProgress 为 true 时先弹「正在导入…」轻提示；失败>0 弹汇总对话框可重试失败项；
+   * 无失败时 toast 汇总（全部重复提示「所选照片均已导入」，有新增也提示汇总）。
+   * mediaLocationDenied=true 时在汇总文案中提示「照片地点将显示为未标注地点」。
+   */
+  private async importUris(ctx: common.UIAbilityContext, uris: string[], showProgress: boolean,
+    mediaLocationDenied: boolean = false): Promise<void> {
+    if (showProgress) {
+      this.getUIContext().getPromptAction().showToast({ message: $r('app.string.home_import_in_progress') });
+    }
+    await this.loadingPhotos;
+    const current: TravelPhoto[] = await loadPhotos(ctx, true);
+    const outcome: ImportOutcome = await importFromUris(ctx, uris, current);
+    const addedCount: number = outcome.added.length;
+    if (addedCount > 0) {
+      const nextList: TravelPhoto[] = current.concat(outcome.added);
+      try {
+        // 先持久化成功，再更新内存状态；失败则清理本次新增沙箱副本，避免孤儿文件。
+        await savePhotos(ctx, nextList);
+      } catch {
+        await discardImportedPhotos(outcome.added);
+        this.getUIContext().getPromptAction().showToast({ message: $r('app.string.home_import_save_failed') });
+        return;
+      }
+      this.travelPhotos = nextList;
+      this.refreshAllDataSources();
+      // 新导入照片在缓存剩余容量内预解码（上限 50，不重复解码）。
+      PhotoPreloader.getInstance().preload(outcome.added, 50);
+      this.goToTab(0);
+    }
+    showImportResult(this.getUIContext(), ctx, outcome, mediaLocationDenied, (failed: string[]): void => {
+      this.retryFailedImports(failed, mediaLocationDenied);
+    });
+  }
+
+  /** 重试上次导入失败的项并合并结果；重试中再次出现失败会再次弹出汇总对话框。 */
+  private async retryFailedImports(uris: string[], denied: boolean): Promise<void> {
+    if (this.importingPhotos || this.deletingPhotos || uris.length === 0) {
+      return;
+    }
+    const ctx: common.UIAbilityContext | undefined = this.getUIContext().getHostContext() as
+      common.UIAbilityContext | undefined;
+    if (!ctx) {
+      this.getUIContext().getPromptAction().showToast({ message: $r('app.string.home_import_failed') });
+      return;
+    }
+    this.importingPhotos = true;
+    try {
+      await this.importUris(ctx, uris, true, denied);
+    } catch {
+      this.getUIContext().getPromptAction().showToast({ message: $r('app.string.home_import_failed') });
+    } finally {
+      this.importingPhotos = false;
+    }
+  }
+
+  private onDeletePhotosAction(): void {
+    const ids: string[] = Array.from(this.selectedPhotoIds);
+    if (ids.length === 0 || ids.length > DELETE_BATCH_LIMIT) {
+      this.getUIContext().getPromptAction().showToast({
+        message: ids.length === 0 ? $r('app.string.home_delete_no_selection') : $r('app.string.home_delete_batch_limit')
+      });
+      return;
+    }
+    this.checkPhotoDeletion(ids);
+  }
+
+  // 首次预检和确认共用同一入口。引用或可删集合变化时重新确认，绝不扩大原选择。
+  private async checkPhotoDeletion(ids: string[], confirmed?: string[]): Promise<void> {
+    if (this.deletingPhotos || this.importingPhotos) return;
+    const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
+    if (!ctx) return;
+    this.deletingPhotos = true;
+    let checked: boolean = false;
+    try {
+      await this.loadingPhotos;
+      const current: TravelPhoto[] = await loadPhotos(ctx, true);
+      const referenced: Set<string> = referencedPhotoPaths(await loadLetters(ctx));
+      const removingIds: string[] = removablePhotoIds(current, ids, referenced);
+      const selected: Set<string> = new Set<string>(ids);
+      const count: number = current.filter((p: TravelPhoto): boolean => selected.has(p.id)).length;
+      if (count !== ids.length) {
+        this.travelPhotos = current;
+        this.selectedPhotoIds = new Set<string>();
+        this.refreshAllDataSources();
+        this.getUIContext().getPromptAction().showToast({ message: $r('app.string.home_delete_changed') });
+        return;
+      }
+      if (removingIds.length === 0) {
+        this.getUIContext().getPromptAction().showToast({ message: $r('app.string.home_delete_all_protected', count) });
+        return;
+      }
+      if (!confirmed || confirmed.length !== removingIds.length ||
+        !confirmed.every((id: string): boolean => removingIds.includes(id))) {
+        const kept: number = count - removingIds.length;
+        this.getUIContext().showAlertDialog({
+          title: $r('app.string.home_delete_photos_title'),
+          message: kept > 0 ? $r('app.string.home_delete_protected', count, kept, removingIds.length) :
+            $r('app.string.home_delete_photos_message', count),
+          primaryButton: { value: $r('app.string.time_cancel'), action: (): void => {} },
+          secondaryButton: { value: $r('app.string.home_delete_photos_confirm'), action: (): void => {
+            this.checkPhotoDeletion(ids, removingIds);
+          } }
+        });
+        return;
+      }
+      checked = true;
+      const outcome: TravelDeleteOutcome = await removePhotos(ctx, current, removingIds);
+      // 索引已持久化成功：同步驱逐预解码缓存，释放被删照片的 PixelMap。
+      PhotoPreloader.getInstance().evictMany(removingIds);
+      this.travelPhotos = outcome.nextList;
+      this.selectedPhotoIds = new Set<string>();
+      this.refreshAllDataSources();
+      if (outcome.fileFailedCount === 0) {
+        this.getUIContext().getPromptAction().showToast({
+          message: $r('app.string.home_deleted_count', outcome.removedCount)
+        });
+      } else {
+        this.getUIContext().getPromptAction().showToast({
+          message: $r('app.string.home_delete_partial',
+            outcome.removedCount - outcome.fileFailedCount, outcome.fileFailedCount)
+        });
+      }
+    } catch {
+      this.getUIContext().getPromptAction().showToast({
+        message: checked ? $r('app.string.home_delete_save_failed') : $r('app.string.home_delete_check_failed')
+      });
+    } finally {
+      this.deletingPhotos = false;
+    }
+  }
+
+  private groups(dim: number): PhotoGroup[] {
+    return resolvePhotoGroups(this.travelPhotos, dim);
+  }
+
+  /** 圈选圆无障碍文案里的分组名字符串：兜底分组与标题一致走资源字符串。 */
+  private groupA11yName(group: PhotoGroup, dim: number): string {
+    const ctx: common.UIAbilityContext | undefined = this.getUIContext().getHostContext() as
+      common.UIAbilityContext | undefined;
+    return photoGroupA11yName(group, dim, ctx);
+  }
+
+  private onMultiSelectingChange(): void {
+    if (!this.multiSelecting) {
+      this.selectedPhotoIds = new Set<string>();
+    }
+    // 退出多选时复位滑动会话，避免残留状态影响下一次进入。
+    this.slideSelecting = false;
+    this.slideSelectLastId = '';
+  }
+
+  /** 记录单个网格几何（onAreaChange 每网格独立触发，按 key 存 Map，互不覆盖）。
+   *  Area.globalPosition 是网格左上角在窗口坐标系的 Position（字段为可选 x?/y?: Length）。 */
+  private updateSlideSelectGrid(key: string, area: Area): void {
+    const gridWidth: number = area.width as number;
+    // 卡片边长 = 网格宽 / 列数（含 8vp 间距均摊，命中判定用边界近似足够）。
+    this.slideSelectCardW = gridWidth / this.slideSelectCols;
+    this.slideSelectCardH = this.slideSelectCardW;
+    this.slideGridGeometry.set(key, {
+      left: area.globalPosition.x as number,
+      top: area.globalPosition.y as number,
+      width: gridWidth,
+      height: area.height as number
+    });
+  }
+
+  /** 系统图库式滑动多选（onTouch 事件流实现）：List 内建滚动会抢消费 PanGesture，
+   *  故不依赖手势识别，直接用可达的触摸流——Down 记起点、Move 超阈值锁横向后逐卡命中、Up 结束。
+   *  点按（未超阈值）与辅助操作共用 activatePhoto，二者不冲突。 */
+  private onSlideTouch(event: TouchEvent, dim: number): void {
+    // List 统一处理指针点按与滑选；子卡焦点/非指针辅助激活走 activatePhoto，不依赖触点数组。
+    const touch: TouchObject | undefined = event.touches[0] ?? event.changedTouches[0];
+    if (event.type === TouchType.Cancel || event.touches.length > 1) {
+      this.resetPhotoTouch();
+      return;
+    }
+    if (event.type === TouchType.Down) {
+      this.resetPhotoTouch();
+      if (!touch) return;
+      this.slideStartX = touch.windowX;
+      this.slideStartY = touch.windowY;
+      this.slideTouchActive = true;
+      return;
+    }
+    if (!this.slideTouchActive) return;
+    if (event.type === TouchType.Move) {
+      if (!touch) return;
+      const x: number = touch.windowX;
+      const y: number = touch.windowY;
+      // 任一方向位移超过阈值即视为拖动（列表滚动/滑动多选），不再当作点按。
+      if (!this.slideTapMoved &&
+        (Math.abs(x - this.slideStartX) > SLIDE_SELECT_THRESHOLD ||
+          Math.abs(y - this.slideStartY) > SLIDE_SELECT_THRESHOLD)) {
+        this.slideTapMoved = true;
+      }
+      if (!this.multiSelecting) {
+        // 非多选态：不处理滑动多选，仅保留上面的点按判定标记。
+        return;
+      }
+      if (!this.slideDirectionLocked) {
+        // 横向位移先于纵向且超过阈值才判定为滑动多选；否则放行给列表滚动/点按。
+        if (Math.abs(x - this.slideStartX) > SLIDE_SELECT_THRESHOLD &&
+          Math.abs(x - this.slideStartX) > Math.abs(y - this.slideStartY)) {
+          this.slideDirectionLocked = true;
+          this.slideSelecting = true;
+          const startHit: TravelPhoto | undefined = this.hitPhotoAt(dim, this.slideStartX, this.slideStartY);
+          if (startHit !== undefined) {
+            this.slideSelectLastId = startHit.id;
+            // 起点已选中则本次滑动为取消方向，否则为选中方向。
+            this.slideSelectTargetValue = !this.selectedPhotoIds.has(startHit.id);
+            this.setPhotosSelected([startHit], this.slideSelectTargetValue);
+          }
+        }
+        return;
+      }
+      if (!this.slideSelecting) {
+        return;
+      }
+      const hit: TravelPhoto | undefined = this.hitPhotoAt(dim, x, y);
+      if (hit === undefined || hit.id === this.slideSelectLastId) {
+        return;
+      }
+      this.slideSelectLastId = hit.id;
+      this.setPhotosSelected([hit], this.slideSelectTargetValue);
+      return;
+    }
+    if (event.type === TouchType.Up) {
+      // Up 最后位置位移超阈值（含 Move 未派发的情况）不触发点按；无触点也继续收尾。
+      if (touch !== undefined &&
+        (Math.abs(touch.windowX - this.slideStartX) > SLIDE_SELECT_THRESHOLD ||
+          Math.abs(touch.windowY - this.slideStartY) > SLIDE_SELECT_THRESHOLD)) {
+        this.slideTapMoved = true;
+      }
+      const shouldTap: boolean = this.slideTouchActive && !this.slideTapMoved &&
+        !this.slideDirectionLocked && !this.slideSelecting;
+      this.resetPhotoTouch();
+      if (shouldTap) {
+        const hit: TravelPhoto | undefined = this.hitPhotoAt(dim, this.slideStartX, this.slideStartY);
+        if (hit !== undefined) {
+          this.activatePhoto(dim, hit, this.slideStartX, this.slideStartY);
+        }
+      }
+      return;
+    }
+  }
+
+  private resetPhotoTouch(): void {
+    this.slideTouchActive = false;
+    this.slideTapMoved = false;
+    this.slideSelecting = false;
+    this.slideDirectionLocked = false;
+    this.slideSelectLastId = '';
+  }
+
+  private activatePhoto(dim: number, photo: TravelPhoto, x: number = 0, y: number = 0): void {
+    // 供 List 点按与焦点/辅助激活共用：多选态切换选中，否则打开预览。
+    if (this.multiSelecting) {
+      this.setPhotosSelected([photo], !this.selectedPhotoIds.has(photo.id));
+    } else {
+      this.openPreview(dim, photo, x, y);
+    }
+  }
+
+  /** 打开图片预览：当前维度全部照片为预览列表，被点照片为初始项；
+   *  起点矩形用点击窗口坐标 + 卡片边长近似（网格正方形卡片，见 dimensionPage）。 */
+  private openPreview(dim: number, photo: TravelPhoto, tapX: number, tapY: number): void {
+    const sequence: TravelPhoto[] = [];
+    for (const group of this.groups(dim)) {
+      for (const item of group.photos) {
+        sequence.push(item);
+      }
+    }
+    const index: number = sequence.findIndex((item: TravelPhoto): boolean => item.id === photo.id);
+    if (index < 0) {
+      return;
+    }
+    // 卡片边长 ≈ 网格宽/3（命中换算已用同一近似）；以点击点为中心构造起点矩形。
+    const cardSide: number = this.slideSelectCardW > 0 ? this.slideSelectCardW : 120;
+    this.previewPhotos = sequence;
+    this.previewIndex = index;
+    this.previewOrigin = {
+      x: tapX - cardSide / 2,
+      y: tapY - cardSide / 2,
+      w: cardSide,
+      h: cardSide
+    };
+    this.previewVisible = true;
+  }
+
+  /** 按窗口坐标命中照片：先找包含该点的网格，再按行列换算（跨分组按文档序展开）。 */
+  private hitPhotoAt(dim: number, x: number, y: number): TravelPhoto | undefined {
+    if (this.slideSelectCardW <= 0) {
+      return undefined;
+    }
+    let hitGroup: PhotoGroup | undefined = undefined;
+    let geo: GridGeometry | undefined = undefined;
+    for (const group of this.groups(dim)) {
+      const candidate: GridGeometry | undefined = this.slideGridGeometry.get(this.gridKey(dim, group.name));
+      if (candidate === undefined) {
+        continue;
+      }
+      if (x >= candidate.left && x <= candidate.left + candidate.width &&
+        y >= candidate.top && y <= candidate.top + candidate.height) {
+        hitGroup = group;
+        geo = candidate;
+        break;
+      }
+    }
+    if (hitGroup === undefined || geo === undefined) {
+      return undefined;
+    }
+    const col: number = Math.floor((x - geo.left) / (geo.width / this.slideSelectCols));
+    const row: number = Math.floor((y - geo.top) / this.slideSelectCardH);
+    if (col < 0 || col >= this.slideSelectCols || row < 0) {
+      return undefined;
+    }
+    const index: number = row * this.slideSelectCols + col;
+    return index < hitGroup.photos.length ? hitGroup.photos[index] : undefined;
+  }
+
+  /** 网格几何 Map 的 key：维度 + 分组名（同名分组跨维度不冲突）。 */
+  private gridKey(dim: number, groupName: string): string {
+    return `${dim}:${groupName}`;
+  }
+
+  private arePhotosSelected(photos: TravelPhoto[]): boolean {
+    return photos.length > 0 && photos.every((photo: TravelPhoto): boolean => this.selectedPhotoIds.has(photo.id));
+  }
+
+  private setPhotosSelected(photos: TravelPhoto[], selected: boolean): void {
+    if (!this.multiSelecting || photos.length === 0) {
+      return;
+    }
+    const next: Set<string> = new Set<string>(this.selectedPhotoIds);
+    for (const photo of photos) {
+      if (selected) {
+        next.add(photo.id);
+      } else {
+        next.delete(photo.id);
+      }
+    }
+    this.selectedPhotoIds = next;
+  }
+
+  /** 多选态分享选中照片：沙箱文件拷 tempDir 换共享 URI，批量 IMAGE 记录，
+   *  每条 description 承载该照片在当前维度的分组信息（照 GesturesShare 官方示例 getShareRecord）。 */
+  private async shareSelectedPhotos(): Promise<void> {
+    const ctx: common.UIAbilityContext | undefined = this.getUIContext().getHostContext() as
+      common.UIAbilityContext | undefined;
+    if (!ctx) {
+      this.getUIContext().getPromptAction().showToast({ message: $r('app.string.home_share_failed') });
+      return;
+    }
+    if (this.selectedPhotoIds.size === 0) {
+      this.getUIContext().getPromptAction().showToast({ message: $r('app.string.home_delete_no_selection') });
+      return;
+    }
+    const selected: TravelPhoto[] = this.travelPhotos.filter((photo: TravelPhoto): boolean =>
+      this.selectedPhotoIds.has(photo.id));
+    // 当前维度分组：照片 id → 分组名（跨维度选中时分组可能不同，按各自分组描述）。
+    const groupNames: Map<string, string> = this.groupNamesByPhotoId();
+    const tmpDir: string = `${ctx.tempDir}/${SHARE_TMP_DIR}`;
+    try {
+      if (!(await fileIo.access(tmpDir))) {
+        await fileIo.mkdir(tmpDir, true);
+      }
+    } catch {
+      this.getUIContext().getPromptAction().showToast({ message: $r('app.string.home_share_failed') });
+      return;
+    }
+    // SharedData 构造须传首条记录，后续 addRecord（SDK 无无参构造）。
+    let shareData: systemShare.SharedData | undefined = undefined;
+    for (const photo of selected) {
+      try {
+        // 沙箱 path 对其它应用不可读：拷到 tempDir 后换共享 URI（官方示例同款 fileUri.getUriFromPath）。
+        const slash: number = photo.path.lastIndexOf('/');
+        const dot: number = photo.path.lastIndexOf('.');
+        const suffix: string = dot > slash ? photo.path.substring(dot) : '.jpg';
+        const tmpPath: string = `${tmpDir}/${photo.id}${suffix}`;
+        if (!(await fileIo.access(tmpPath))) {
+          await fileIo.copyFile(photo.path, tmpPath);
+        }
+        const record: systemShare.SharedRecord = {
+          utd: uniformTypeDescriptor.UniformDataType.IMAGE,
+          uri: fileUri.getUriFromPath(tmpPath),
+          title: groupNames.get(photo.id) ?? photo.takenDate,
+          description: this.shareDescription(photo, groupNames.get(photo.id) ?? '')
+        };
+        if (shareData === undefined) {
+          shareData = new systemShare.SharedData(record);
+        } else {
+          shareData.addRecord(record);
+        }
+      } catch {
+        console.info(`[HomePage] shareSelectedPhotos copy failed: ${photo.path}`);
+      }
+    }
+    if (shareData === undefined) {
+      this.getUIContext().getPromptAction().showToast({ message: $r('app.string.home_share_failed') });
+      return;
+    }
+    const controller: systemShare.ShareController = new systemShare.ShareController(shareData);
+    controller.show(ctx, {
+      selectionMode: systemShare.SelectionMode.BATCH,
+      previewMode: systemShare.SharePreviewMode.DETAIL
+    }).catch((err: BusinessError) => {
+      console.info(`[HomePage] shareSelectedPhotos failed: code=${err.code}, message=${err.message}`);
+      this.getUIContext().getPromptAction().showToast({ message: $r('app.string.home_share_failed') });
+    });
+  }
+
+  /** 当前维度下 照片 id → 分组名（兜底分组已映射为可读资源字符串）。 */
+  private groupNamesByPhotoId(): Map<string, string> {
+    const map: Map<string, string> = new Map<string, string>();
+    for (const group of this.groups(this.dimension)) {
+      const name: string = this.groupA11yName(group, this.dimension);
+      for (const photo of group.photos) {
+        map.set(photo.id, name);
+      }
+    }
+    return map;
+  }
+
+  /** 分享描述：分组名 + 拍摄日期（分组信息随 description 进分享面板，接收方是否展示由对方决定）。 */
+  private shareDescription(photo: TravelPhoto, groupName: string): string {
+    const datePart: string = photo.takenDate === '' ? '' : ` ${photo.takenDate}`;
+    return groupName === '' ? datePart.trim() : `${groupName}${datePart}`;
+  }
+
+  /** 拉起系统分享面板分享应用信息（照 hmos_sample ShareUtil 官方示例：SharedData + ShareController.show）。 */
+  private shareApp(): void {
+    const ctx: common.UIAbilityContext | undefined = this.getUIContext().getHostContext() as
+      common.UIAbilityContext | undefined;
+    if (!ctx) {
+      this.getUIContext().getPromptAction().showToast({ message: $r('app.string.home_share_failed') });
+      return;
+    }
+    const record: systemShare.SharedRecord = {
+      utd: uniformTypeDescriptor.UniformDataType.PLAIN_TEXT,
+      content: ctx.resourceManager.getStringSync($r('app.string.home_share_text').id),
+      title: ctx.resourceManager.getStringSync($r('app.string.home_share').id)
+    };
+    const shareData: systemShare.SharedData = new systemShare.SharedData(record);
+    const controller: systemShare.ShareController = new systemShare.ShareController(shareData);
+    controller.show(ctx, {
+      selectionMode: systemShare.SelectionMode.SINGLE,
+      previewMode: systemShare.SharePreviewMode.DEFAULT
+    }).catch((err: BusinessError) => {
+      console.info(`[HomePage] shareApp failed: code=${err.code}, message=${err.message}`);
+      this.getUIContext().getPromptAction().showToast({ message: $r('app.string.home_share_failed') });
+    });
+  }
+
+  private onPhotoSelectionAction(): void {
+    if (!this.multiSelecting) {
+      this.multiSelecting = true;
+      return;
+    }
+    this.setPhotosSelected(this.travelPhotos, !this.arePhotosSelected(this.travelPhotos));
+  }
+
+  @Builder
+  photoSelectionCircle(photos: TravelPhoto[], label: Resource, isThumbnail: boolean) {
+    Checkbox()
+      .shape(CheckBoxShape.CIRCLE)
+      .select(this.arePhotosSelected(photos))
+      .unselectedColor(isThumbnail ? $r('sys.color.icon_on_primary') : $r('sys.color.icon_secondary'))
+      .width(PHOTO_SELECTION_SIZE)
+      .height(PHOTO_SELECTION_SIZE)
+      .borderRadius(PHOTO_SELECTION_SIZE / 2)
+      .backgroundColor(isThumbnail ? $r('sys.color.ohos_id_color_mask_light') : Color.Transparent)
+      .margin({ right: isThumbnail ? PHOTO_SELECTION_INSET : 0, bottom: isThumbnail ? PHOTO_SELECTION_INSET : 0 })
+      .hitTestBehavior(isThumbnail ? HitTestMode.None : HitTestMode.Default)
+      .accessibilityLevel(isThumbnail ? 'no' : 'auto')
+      .accessibilityText(label)
+      .onChange((selected: boolean) => {
+        if (!isThumbnail) {
+          this.setPhotosSelected(photos, selected);
+        }
+      })
+  }
+
+  @Builder
+  dimensionPage(dim: number) {
+    List({ space: CARD_GAP, scroller: this.libraryScrollers[dim] }) {
+      if (this.travelPhotos.length === 0) {
+        ListItem() {
+          Text($r('app.string.home_empty_import_hint'))
+            .fontSize(15)
+            .fontColor($r('sys.color.font_secondary'))
+            .textAlign(TextAlign.Center)
+            .width('100%')
+            .padding({ top: 16, bottom: 16 })
+        }
+      } else {
+        LazyForEach(this.photoGroupDataSources[dim], (group: PhotoGroup) => {
+          ListItem() {
+            Column({ space: 8 }) {
+              if (group.showBasisHeader) {
+                Text(themeBasisTitle(group.basisId))
+                  .fontSize(13)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor($r('sys.color.font_secondary'))
+                  .width('100%')
+                  .padding({ top: 14 })
+              }
+              Row() {
+                Text(photoGroupTitle(group, dim))
+                  .fontSize(18)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor($r('app.color.floating_card_text'))
+
+                if (this.multiSelecting) {
+                  Blank()
+                  this.photoSelectionCircle(group.photos, $r('app.string.home_select_photo_group', this.groupA11yName(group, dim)), false)
+                }
+              }
+              .width('100%')
+
+              Grid() {
+                ForEach(group.photos, (photo: TravelPhoto, position: number) => {
+                  GridItem() {
+                    PhotoCard({
+                      photo: photo,
+                      isSelected: this.selectedPhotoIds.has(photo.id),
+                      isMultiSelecting: this.multiSelecting,
+                      positionInGroup: position,
+                      onSelect: (p: TravelPhoto): void => this.activatePhoto(dim, p)
+                    })
+                  }
+                }, (photo: TravelPhoto): string => photo.id)
+              }
+              .columnsTemplate('1fr 1fr 1fr')
+              .columnsGap(8)
+              .rowsGap(8)
+              .width('100%')
+              .onAreaChange((_oldValue: Area, newValue: Area): void => {
+                this.updateSlideSelectGrid(this.gridKey(dim, group.name), newValue);
+              })
+            }
+            .width('100%')
+            .alignItems(HorizontalAlign.Start)
+          }
+        }, (group: PhotoGroup, index: number): string => photoGroupKey(group, index))
+      }
+    }
+    .width('100%')
+    .height('100%')
+    .constraintSize({ maxWidth: CONTENT_MAX_WIDTH })
+    .padding({ left: PAGE_SIDE_PADDING, right: PAGE_SIDE_PADDING })
+    .contentStartOffset(TITLE_LIST_START_OFFSET)
+    .contentEndOffset(this.bottomInset)
+    .cachedCount(6)
+    .scrollBar(BarState.Off)
+    .onScrollIndex((start: number, end: number) => {
+      // 动态预加载：通知 BasicPrefetcher 当前可视区范围，触发 prefetch/cancel
+      this.prefetchers[dim].visibleAreaChanged(start, end);
+    })
+    // 系统图库式滑动多选：List 内建滚动会抢消费 PanGesture（实机诊断：priorityGesture 的 Pan 不触发、
+    // onTouch 触摸流可达），故用 onTouch 事件流实现——Down 记起点、Move 超阈值锁横向后逐卡命中、Up 结束。
+    .onTouch((event: TouchEvent): void => this.onSlideTouch(event, dim))
+    .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
+  }
+
+  @Builder
+  headerButton(icon: Resource, a11y: Resource, cb: () => void, useMediaIcon: boolean = false,
+    enabled: boolean = true) {
+    Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.TEXTUAL }) {
+      if (useMediaIcon) {
+        Image(icon)
+          .width(HEADER_ICON_SIZE)
+          .height(HEADER_ICON_SIZE)
+          .fillColor($r('sys.color.icon_emphasize'))
+      } else {
+        SymbolGlyph(icon)
+          .fontSize(HEADER_ICON_SIZE)
+          .fontColor([$r('sys.color.icon_emphasize')])
+      }
+    }
+    .width(40)
+    .height(36)
+    .padding(0)
+    .enabled(enabled)
+    .opacity(enabled ? 1 : 0.4)
+    .accessibilityText(a11y)
+    .onClick(cb)
+  }
+
+  /** 把当前选中的页签滚动到可视区中间（点页签或滑内容页都会触发）。 */
+  private scrollTabsToActive(): void {
+    try {
+      this.tabsScroller.scrollToIndex(this.mainIndex, true, ScrollAlign.CENTER);
+    } catch (err) {
+      console.info(`[HomePage] scrollTabsToActive failed: ${JSON.stringify(err)}`);
+    }
+  }
+
+  private applyTabIndex(index: number): void {
+    this.mainIndex = index;
+    this.dimension = index;
+    this.scrollTabsToActive();
+  }
+
+  private goToTab(index: number): void {
+    try {
+      this.pageTabsController.changeIndex(index);
+    } catch (err) {
+      console.info(`[HomePage] goToTab changeIndex failed: ${JSON.stringify(err)}`);
+    }
+    if (index === this.mainIndex) {
+      this.scrollTabsToActive();
+    }
+  }
+
+  @Builder
+  navTab(label: ResourceStr, index: number) {
+    Column() {
+      Text(label)
+        .fontSize(16)
+        .fontWeight(FontWeight.Medium)
+        .fontColor(this.mainIndex === index
+          ? $r('sys.color.font_emphasize') : $r('app.color.floating_card_text'))
+        .textAlign(TextAlign.Center)
+        .maxLines(1)
+        .opacity(this.mainIndex === index ? 1 : INACTIVE_TITLE_OPACITY)
+    }
+    .height('100%')
+    .constraintSize({ minWidth: 62 })
+    .padding({ left: 10, right: 10 })
+    .justifyContent(FlexAlign.Center)
+    .accessibilitySelected(this.mainIndex === index)
+    .onClick(() => this.goToTab(index))
+  }
+
+  @Builder
+  headerContent() {
+    Row() {
+      List({ space: 0, scroller: this.tabsScroller }) {
+        ListItem() {
+          this.navTab('时间', 0)
+        }
+        ListItem() {
+          this.navTab('地点', 1)
+        }
+        ListItem() {
+          this.navTab('主题', 2)
+        }
+      }
+      .listDirection(Axis.Horizontal)
+      .scrollBar(BarState.Off)
+      .edgeEffect(EdgeEffect.Spring)
+      .layoutWeight(1)
+      .height('100%')
+      .onAppear(() => {
+        this.scrollTabsToActive();
+      })
+
+      GlassCapsule({
+        capsuleWidth: 128,
+        capsuleHeight: 36,
+        content: (): void => {
+          this.capsuleActions();
+        }
+      })
+      .margin({ left: 8 })
+    }
+    .width('100%')
+    .height('100%')
+    .alignItems(VerticalAlign.Center)
+  }
+
+  @Builder
+  capsuleActions() {
+    Row() {
+      if (!this.multiSelecting) {
+        this.headerButton($r('sys.symbol.checkmark_square'), $r('app.string.home_multi_select'),
+          (): void => this.onPhotoSelectionAction(), false, !this.importingPhotos && !this.deletingPhotos)
+      } else if (this.arePhotosSelected(this.travelPhotos)) {
+        this.headerButton($r('sys.symbol.checkmark_circle_fill'), $r('app.string.home_deselect_all_photos'),
+          (): void => this.onPhotoSelectionAction(), false, !this.importingPhotos && !this.deletingPhotos)
+      } else {
+        this.headerButton($r('sys.media.ohos_ic_public_select_all'), $r('app.string.home_select_all_photos'),
+          (): void => this.onPhotoSelectionAction(), true, !this.importingPhotos && !this.deletingPhotos)
+      }
+      // 中间按钮：多选态为删除，非多选态为导入。
+      if (this.multiSelecting) {
+        this.headerButton($r('sys.symbol.trash'), $r('app.string.home_delete_photos'), (): void => {
+          this.onDeletePhotosAction();
+        }, false, !this.importingPhotos && !this.deletingPhotos)
+      } else {
+        this.headerButton($r('sys.symbol.plus'), $r('app.string.home_import_photos'), (): void => {
+          this.importPhotos();
+        }, false, !this.importingPhotos && !this.deletingPhotos)
+      }
+      // 右侧分享按钮：多选态分享选中照片（含分组信息），否则分享应用信息（两态保持不变）。
+      this.headerButton($r('sys.symbol.share'), $r('app.string.home_share'), (): void => {
+        if (this.multiSelecting) {
+          this.shareSelectedPhotos();
+        } else {
+          this.shareApp();
+        }
+      }, false, !this.importingPhotos && !this.deletingPhotos)
+    }
+    .height('100%')
+    .padding({ left: 4, right: 4 })
+    .justifyContent(FlexAlign.Center)
+  }
+
+  @Builder
+  titlePages() {
+    TabContent() {
+      this.dimensionPage(0)
+    }
+    .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
+    TabContent() {
+      this.dimensionPage(1)
+    }
+    .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
+    TabContent() {
+      this.dimensionPage(2)
+    }
+    .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
+  }
+
+  @Builder
+  pageBody() {
+    TitlePageTabs({
+      controller: this.pageTabsController,
+      initialIndex: this.mainIndex,
+      // 多选态禁用正文横滑：滑动留给网格滑动多选（点页签切换不受影响）。
+      scrollEnabled: !this.multiSelecting,
+      pages: (): void => this.titlePages(),
+      onPageChange: (index: number): void => this.applyTabIndex(index)
+    })
+  }
+
+  build() {
+    BlurredTitlePage({
+      scrollers: this.libraryScrollers,
+      titleContent: (): void => this.headerContent(),
+      pageContent: (): void => this.pageBody()
+    })
+    // 图片点击展开预览（照 purapily FullImagePreview）：bindContentCover 全屏覆盖层挂在本组件（状态持有方），
+    // $$this.previewVisible 在调用方合法；PhotoPreview 内部对 this.isShow 用 $$ 会 ReferenceError（实机 jscrash 归因）。
+    // 单击/手势关闭经 onPreviewDisappear 翻 false；PhotoPreview 的 build 即全屏预览 UI 本身。
+    .bindContentCover($$this.previewVisible, this.previewContent(), {
+      transition: TransitionEffect.asymmetric(
+        TransitionEffect.opacity(0).animation({ duration: 250, curve: curves.interpolatingSpring(0, 1, 228, 22) }),
+        TransitionEffect.opacity(0).animation({ duration: 250, curve: curves.interpolatingSpring(0, 1, 228, 22) })
+      ),
+      onDisappear: (): void => {
+        if (!this.previewVisible) {
+          this.previewPhotos = [];
+        }
+      }
+    })
+  }
+
+  /** 预览全屏内容：渲染 PhotoPreview（build 即全屏预览 UI，由 bindContentCover 承载）。 */
+  @Builder
+  previewContent() {
+    PhotoPreview({
+      isShow: this.previewVisible,
+      photos: this.previewPhotos,
+      initialIndex: this.previewIndex,
+      origin: this.previewOrigin,
+      onPreviewDisappear: (): void => {
+        this.previewVisible = false;
+      }
+    })
+  }
+}

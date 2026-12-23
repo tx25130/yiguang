@@ -1,0 +1,20 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "AI 候选 demo：refreshcompare"
+    },
+    {
+      "name": "DemoRefreshcompareAbility_desc",
+      "value": "AI 候选 demo：refreshcompare"
+    },
+    {
+      "name": "DemoRefreshcompareAbility_label",
+      "value": "demo refreshcompare"
+    },
+    {
+      "name": "demo_page_title",
+      "value": "候选方案：refreshcompare"
+    }
+  ]
+}

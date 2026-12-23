@@ -1,0 +1,52 @@
+{
+  "color": [
+    {
+      "name": "nav_bar_bg",
+      "value": "#202224"
+    },
+    {
+      "name": "nav_selected",
+      "value": "#5EA1FF"
+    },
+    {
+      "name": "nav_normal",
+      "value": "#99FFFFFF"
+    },
+    {
+      "name": "nav_page_bg",
+      "value": "#000000"
+    },
+    {
+      "name": "nav_page_text",
+      "value": "#E6FFFFFF"
+    },
+    {
+      "name": "floating_page_bg",
+      "value": "#000000"
+    },
+    {
+      "name": "floating_card_bg",
+      "value": "#1C1C1E"
+    },
+    {
+      "name": "floating_card_text",
+      "value": "#E6FFFFFF"
+    },
+    {
+      "name": "floating_mask",
+      "value": "#99000000"
+    },
+    {
+      "name": "floating_bar_bg",
+      "value": "#F2202224"
+    },
+    {
+      "name": "floating_selected",
+      "value": "#5EA1FF"
+    },
+    {
+      "name": "floating_normal",
+      "value": "#99FFFFFF"
+    }
+  ]
+}

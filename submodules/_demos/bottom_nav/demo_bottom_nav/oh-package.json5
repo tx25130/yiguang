@@ -1,0 +1,11 @@
+{
+  "name": "demo_bottom_nav",
+  "version": "1.0.0",
+  "description": "Bottom navigation comparison sample. Can be built and run on its own.",
+  "main": "",
+  "author": "",
+  "license": "",
+  "dependencies": {
+    "bottom_nav_library": "file:../bottom_nav_library"
+  }
+}

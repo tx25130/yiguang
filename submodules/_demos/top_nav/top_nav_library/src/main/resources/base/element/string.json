@@ -1,0 +1,56 @@
+{
+  "string": [
+    {
+      "name": "top_nav_card_content",
+      "value": "内容卡片 %d"
+    },
+    {
+      "name": "top_nav_nav_title",
+      "value": "设置"
+    },
+    {
+      "name": "top_nav_nav_home_hint",
+      "value": "Navigation 内容区：Mini 标题栏 + 页面级路由"
+    },
+    {
+      "name": "top_nav_push_button",
+      "value": "跳转详情页（标题栏带返回键）"
+    },
+    {
+      "name": "top_nav_detail_title",
+      "value": "详情页"
+    },
+    {
+      "name": "top_nav_detail_content",
+      "value": "NavDestination 内容区\n标题栏自动显示返回键"
+    },
+    {
+      "name": "top_nav_tab_follow",
+      "value": "关注"
+    },
+    {
+      "name": "top_nav_tab_video",
+      "value": "视频"
+    },
+    {
+      "name": "top_nav_tab_digital",
+      "value": "数码"
+    },
+    {
+      "name": "top_nav_tab_follow_hint",
+      "value": "「关注」页签内容\n点击顶部页签或左右滑动切换"
+    },
+    {
+      "name": "top_nav_tab_video_hint",
+      "value": "「视频」页签内容\n点击顶部页签或左右滑动切换"
+    },
+    {
+      "name": "top_nav_tab_digital_hint",
+      "value": "「数码」页签内容\n点击顶部页签或左右滑动切换"
+    },
+    {
+      "name": "top_nav_hds_title",
+      "value": "HdsNavigation 动态模糊"
+    }
+  ]
+}

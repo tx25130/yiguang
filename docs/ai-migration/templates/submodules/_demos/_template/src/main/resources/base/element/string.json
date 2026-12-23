@@ -1,0 +1,20 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "AI 候选 demo：<slug>"
+    },
+    {
+      "name": "Demo<Slug>Ability_desc",
+      "value": "AI 候选 demo：<slug>"
+    },
+    {
+      "name": "Demo<Slug>Ability_label",
+      "value": "demo <slug>"
+    },
+    {
+      "name": "demo_page_title",
+      "value": "候选方案：<slug>"
+    }
+  ]
+}

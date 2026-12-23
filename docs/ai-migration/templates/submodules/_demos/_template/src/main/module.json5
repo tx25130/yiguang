@@ -1,0 +1,28 @@
+{
+  "module": {
+    "name": "demo_<slug>",
+    "type": "feature",
+    "description": "$string:module_desc",
+    "mainElement": "Demo<Slug>Ability",
+    "deviceTypes": [
+      "phone",
+      "tablet",
+      "2in1"
+    ],
+    "deliveryWithInstall": true,
+    "installationFree": false,
+    "pages": "$profile:main_pages",
+    "abilities": [
+      {
+        "name": "Demo<Slug>Ability",
+        "srcEntry": "./ets/entryability/Demo<Slug>Ability.ets",
+        "description": "$string:Demo<Slug>Ability_desc",
+        "icon": "$media:layered_image",
+        "label": "$string:Demo<Slug>Ability_label",
+        "startWindowIcon": "$media:startIcon",
+        "startWindowBackground": "$color:start_window_background",
+        "exported": true
+      }
+    ]
+  }
+}

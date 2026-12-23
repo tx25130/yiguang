@@ -1,0 +1,2971 @@
+import { photoAccessHelper } from '@kit.MediaLibraryKit';
+import { image } from '@kit.ImageKit';
+import {
+  PhotoGroup, TravelPhoto, loadPhotos, ImportOutcome, importFromUris, savePhotos, discardImportedPhotos,
+  requestMediaLocationPermission, showImportResult, photoLabel
+} from '../common/TravelLibrary';
+import { PhotoPreloader } from '../common/PhotoPreloader';
+import {
+  PHOTO_DIM_PLACE, PHOTO_DIM_THEME, PHOTO_DIM_TIME, photoGroupKey, photoGroupTitle,
+  resolvePhotoGroups, themeBasisTitle
+} from '../common/PhotoGrouping';
+import { KEY_HERO_SWITCH_ANIMATION, DEFAULT_HERO_SWITCH_ANIMATION, heroSwitchTransition } from '../common/HeroSwitchAnimation';
+import { loadMailboxRevealSeen, saveMailboxRevealSeen } from '../common/MailboxReveal';
+import { abilityAccessCtrl, common, Permissions } from '@kit.AbilityKit';
+import { BusinessError } from '@kit.BasicServicesKit';
+import { curves, display, window, uiMaterial } from '@kit.ArkUI';
+import { motion as holdingMotion } from '@kit.MultimodalAwarenessKit';
+import {
+  loadMailboxWriteFabPosition, saveMailboxWriteFabPosition,
+  WRITE_FAB_SIDE_INSET, WRITE_FAB_SIZE, WRITE_FAB_TOP_RESERVE
+} from '../common/MailboxWriteFab';
+import { BlurredTitlePage, CONTENT_MAX_WIDTH, PAGE_SIDE_PADDING, TITLE_LIST_START_OFFSET } from '../components/BlurredTitlePage';
+import { GlassCapsule, immersiveCapsuleMaterial } from '../components/GlassCapsule';
+import { PhotoPreview, PhotoPreviewOrigin } from '../components/PhotoPreview';
+import { RefreshableList } from '../components/RefreshableList';
+import { TitlePageTabs } from '../components/TitlePageTabs';
+import {
+  TimeLetter, TimeMailboxStats, TimeMailboxFilter,
+  calculateMailboxStats, filterLetters, loadLetters, saveLetters,
+  getFootprints, getStampPreview, getLetterPhotoPaths,
+  TimeMood, getTimeMoods, formatCountdown, formatDateTime, createDraft, createReplyDraft, copyLetter, updateLetterArrival,
+  getMinimumArriveTime
+} from '../common/TimeLetter';
+import { getAllPaperTemplates, TimePaperTemplate } from '../common/TimePaper';
+
+const INACTIVE_TITLE_OPACITY: number = 0.58;
+const MAILBOX_COVER_ASPECT_RATIO: number = 16 / 9;
+const MAILBOX_SLOT_BOTTOM_MARGIN: number = 18;
+const MAILBOX_SLOT_CENTER_INSET: number = 32;
+const MAILBOX_SPRITE_HEIGHT: number = 44;
+const MAILBOX_PINNED_WRAPPER_HEIGHT: number = 94;
+const MAILBOX_PINNED_CARD_HEIGHT: number = 84;
+
+@Component
+export struct MinePage {
+  @Prop bottomInset: number = 0;
+  @Consume navigationIndicatorHeight: number;
+  @Prop @Watch('scrollTop') scrollTopRequest: number = 0;
+  @Prop @Watch('requestRefresh') refreshRequest: number = 0;
+  @Prop @Watch('onTabActiveChange') pageActive: boolean = false;
+  @Prop @Watch('onRouteResume') routeResumeTick: number = 0;
+
+  @State private currentColumnIndex: number = 0;
+  @State private columnRefreshRequests: number[] = [0, 0, 0];
+  @State @Watch('onMailboxChange') private letters: TimeLetter[] = [];
+  @State @Watch('onMailboxFilterChange') private mailboxFilter: TimeMailboxFilter = 'arrived';
+  @State private revealedIds: string[] = [];
+  @State private pinnedAreaHeight: number = 0;
+  @State private mailboxHeadHeight: number = 207;
+  @State private mailboxCoverHeight: number = 207;
+  @State private revealSpriteVisible: boolean = false;
+  @State private revealSpriteOpacity: number = 0;
+  @State private revealSpriteX: number = 0;
+  @State private revealSpriteY: number = 0;
+  @State private revealSpriteScale: number = 1;
+  @State private revealSpriteRotate: number = 0;
+  @State private revealSpriteGlow: number = 0;
+  @State private revealSpriteImage: ResourceStr = $r('app.media.discover_lake_autumn');
+  @State private revealSlotGlow: number = 0;
+  @State private revealSlotGlowScale: number = 1;
+  @State private revealRippleVisible: boolean = false;
+  @State private revealRippleOpacity: number = 0;
+  @State private revealRippleScale: number = 0.6;
+  @State private revealAnimating: boolean = false;
+  @State private revealPulseId: string = '';
+  @State private revealPulseRadius: number = 0;
+
+  private pageTabsController: TabsController = new TabsController();
+  private columnScrollers: Scroller[] = [new Scroller(), new Scroller(), new Scroller()];
+  private letterScroller: Scroller = new Scroller();
+  private bodyController: TextAreaController = new TextAreaController();
+
+  @StorageLink(KEY_HERO_SWITCH_ANIMATION) motion: string = DEFAULT_HERO_SWITCH_ANIMATION;
+  @State private panelKind: string = 'paper';
+  @State private statusBarHeight: number = 0;
+  @State private now: number = Date.now();
+  @State private day: number = Date.now();
+  @State private ready: boolean = false;
+  @State private closing: boolean = false;
+  @State private busy: boolean = false;
+  @State private visible: boolean = false;
+  @State private sheet: boolean = false;
+  @State private calPicked: boolean = false;
+  @State private active: TimeLetter = createDraft('', '', 0, 'default', 'calm');
+  @State private favoriteIconScale: number = 1;
+  @State private photos: TravelPhoto[] = [];
+  @State private photoDimension: number = PHOTO_DIM_TIME;
+  @State private photoThumbsTick: number = 0;
+  @State private photoMultiSelect: boolean = false;
+  @State private replyOriginTime: number = 0;
+  @State private photoImporting: boolean = false;
+  @State private letterPreviewVisible: boolean = false;
+  @State private letterPreviewPhotos: TravelPhoto[] = [];
+  @State private letterPreviewIndex: number = 0;
+  private letterPreviewOrigin: PhotoPreviewOrigin = { x: 0, y: 0, w: 0, h: 0 };
+  @State private writeFabLeft: number = -1;
+  @State private writeFabBottom: number = -1;
+  @State private writeFabDragX: number = 0;
+  @State private writeFabDragY: number = 0;
+  @State private writeFabDragging: boolean = false;
+  @State private viewportWidth: number = 0;
+  @State private viewportHeight: number = 0;
+  private writeFabDragStartLeft: number = 0;
+  private writeFabDragStartBottom: number = 0;
+  private writeFabLastDragEndAt: number = 0;
+  private pendingGripSide: string = '';
+  private gripHand: holdingMotion.HoldingHandStatus = holdingMotion.HoldingHandStatus.UNKNOWN_STATUS;
+  private gripCallback: ((status: holdingMotion.HoldingHandStatus) => void) | null = null;
+  private clock: number = -1;
+  private autosave: number = -1;
+  private pendingWrites: number = 0;
+  private arrivalDirty: boolean = false;
+  private writeVersion: number = 0;
+  private draftEdited: boolean = false;
+  private detached: boolean = false;
+  private retryArrivalAfter: number = 0;
+  private papers: TimePaperTemplate[] = getAllPaperTemplates();
+  private titles: Scroller = new Scroller();
+  private revealSeenIds: string[] = [];
+  private revealQueue: TimeLetter[] = [];
+  private revealCurrent?: TimeLetter;
+  private revealTimers: number[] = [];
+
+  private contextForLetters(): common.UIAbilityContext {
+    return this.getUIContext().getHostContext() as common.UIAbilityContext;
+  }
+
+  private toast(message: Resource): void {
+    this.getUIContext().getPromptAction().showToast({ message: message });
+  }
+
+  aboutToAppear(): void {
+    this.detached = false;
+    this.revealSeenIds = loadMailboxRevealSeen(this.contextForLetters());
+    this.reload();
+    this.loadStatusBarHeight();
+    this.loadWriteFabState();
+    this.subscribeHoldingHand();
+    this.clock = setInterval(() => this.tick(), 1000);
+  }
+
+  private async loadStatusBarHeight(): Promise<void> {
+    try {
+      const context = this.getUIContext().getHostContext();
+      if (!context) return;
+      const win = await window.getLastWindow(context);
+      const area = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM);
+      this.statusBarHeight = this.getUIContext().px2vp(area.topRect.height);
+    } catch {
+      this.statusBarHeight = 0;
+    }
+  }
+
+  private listStartOffset(): number {
+    return TITLE_LIST_START_OFFSET + this.statusBarHeight;
+  }
+
+  /** 把光标所在行带进写信页可视区：List 接管滚动后系统不再自动补偿键盘遮挡。 */
+  private revealCaret(): void {
+    setTimeout(() => {
+      try {
+        const caret = this.bodyController.getCaretOffset();
+        if (!caret) return;
+        const utils = this.getUIContext().getComponentUtils();
+        const body = utils.getRectangleById('letterBody');
+        const list = utils.getRectangleById('letterList');
+        const linePx = this.getUIContext().vp2px(28);
+        const limitBottom = list.windowOffset.y + list.size.height - linePx;
+        const caretTop = body.windowOffset.y + caret.y;
+        if (caretTop > limitBottom) {
+          this.letterScroller.scrollBy(0, this.getUIContext().px2vp(caretTop - limitBottom));
+        } else if (caretTop < list.windowOffset.y + linePx) {
+          this.letterScroller.scrollBy(0, -this.getUIContext().px2vp(list.windowOffset.y + linePx - caretTop));
+        }
+      } catch {
+        // 布局未就绪时拿不到组件矩形：本次不补偿，输入照常。
+      }
+    }, 32);
+  }
+
+  private tick(): void {
+    this.now = Date.now();
+    if (!this.ready || this.detached || this.busy || this.pendingWrites > 0) return;
+    if (this.letters.some((l: TimeLetter) => l.status === 'waiting' && l.arriveAt <= this.now)) {
+      this.letters = updateLetterArrival(this.letters);
+      this.arrivalDirty = true;
+      this.scheduleReveal(() => { this.checkMailboxReveal(); }, 60);
+    }
+    // 先展示到期的信。持久化失败只推迟写回，不阻断其他信件的读取。
+    if (!this.arrivalDirty || this.now < this.retryArrivalAfter) return;
+    this.pendingWrites++;
+    saveLetters(this.contextForLetters()).then((saved: TimeLetter[] | undefined) => {
+      this.pendingWrites--;
+      this.arrivalDirty = !saved;
+      this.retryArrivalAfter = saved ? 0 : Date.now() + 30000;
+    });
+  }
+
+  aboutToDisappear(): void {
+    clearInterval(this.clock);
+    clearTimeout(this.autosave);
+    this.clearRevealTimers();
+    this.unsubscribeHoldingHand();
+    this.detached = true;
+    if (this.visible && !this.closing && this.active.status === 'draft' && this.hasDraft(this.active)) {
+      this.persist(this.active);
+    }
+  }
+
+  /** 初始化写信按钮视口并读取持久化位置。 */
+  private loadWriteFabState(): void {
+    try {
+      const context = this.contextForLetters();
+      const saved = loadMailboxWriteFabPosition(context);
+      if (saved.left !== undefined) this.writeFabLeft = saved.left;
+      if (saved.bottom !== undefined) this.writeFabBottom = saved.bottom;
+    } catch {
+      // 读取失败走默认位置。
+    }
+    try {
+      const d = display.getDefaultDisplaySync();
+      const w = this.getUIContext().px2vp(d.width);
+      const h = this.getUIContext().px2vp(d.height);
+      if (Number.isFinite(w) && Number.isFinite(h) && w > 0 && h > 0) {
+        this.viewportWidth = w;
+        this.viewportHeight = h;
+        this.applyPendingGripSide();
+      }
+    } catch {
+      // 首帧视口留待根容器 onAreaChange 补全。
+    }
+  }
+
+  private writeFabMinBottom(): number {
+    return this.bottomInset + this.navigationIndicatorHeight;
+  }
+
+  private writeFabMaxBottom(): number {
+    const topReserve = this.statusBarHeight + WRITE_FAB_TOP_RESERVE;
+    const maxByTop = this.viewportHeight - WRITE_FAB_SIZE - topReserve;
+    return Math.max(this.writeFabMinBottom(), maxByTop);
+  }
+
+  private clampWriteFabLeft(value: number): number {
+    if (this.viewportWidth <= 0) return WRITE_FAB_SIDE_INSET;
+    const max = Math.max(WRITE_FAB_SIDE_INSET, this.viewportWidth - WRITE_FAB_SIZE - WRITE_FAB_SIDE_INSET);
+    return Math.min(max, Math.max(WRITE_FAB_SIDE_INSET, value));
+  }
+
+  private clampWriteFabBottom(value: number): number {
+    const min = this.writeFabMinBottom();
+    const max = this.writeFabMaxBottom();
+    if (max <= min) return min;
+    return Math.min(max, Math.max(min, value));
+  }
+
+  private currentWriteFabLeft(): number {
+    const left = this.writeFabLeft >= 0 ? this.writeFabLeft : this.writeFabDefaultLeft();
+    return this.clampWriteFabLeft(left);
+  }
+
+  private writeFabDefaultLeft(): number {
+    if (this.viewportWidth <= 0) return WRITE_FAB_SIDE_INSET;
+    return Math.max(WRITE_FAB_SIDE_INSET, this.viewportWidth - WRITE_FAB_SIZE - WRITE_FAB_SIDE_INSET);
+  }
+
+  private currentWriteFabBottom(): number {
+    const bottom = this.writeFabBottom >= 0 ? this.writeFabBottom : this.writeFabMinBottom();
+    return this.clampWriteFabBottom(bottom);
+  }
+
+  private persistWriteFabPosition(left: number, bottom: number): void {
+    try {
+      saveMailboxWriteFabPosition(this.contextForLetters(), left, bottom);
+    } catch {
+      // 持久化失败不影响当前会话。
+    }
+  }
+
+  private onRootAreaChange(newValue: Area): void {
+    const w = Number(newValue.width);
+    const h = Number(newValue.height);
+    if (Number.isFinite(w) && w > 0) this.viewportWidth = w;
+    if (Number.isFinite(h) && h > 0) this.viewportHeight = h;
+    if (this.viewportWidth <= 0 || this.viewportHeight <= 0) return;
+    if (this.writeFabLeft >= 0) {
+      const clampedLeft = this.clampWriteFabLeft(this.writeFabLeft);
+      if (clampedLeft !== this.writeFabLeft) this.writeFabLeft = clampedLeft;
+    }
+    if (this.writeFabBottom >= 0) {
+      const clampedBottom = this.clampWriteFabBottom(this.writeFabBottom);
+      if (clampedBottom !== this.writeFabBottom) this.writeFabBottom = clampedBottom;
+    }
+    this.applyPendingGripSide();
+    if (this.gripHand === holdingMotion.HoldingHandStatus.LEFT_HAND_HELD) {
+      this.applyGripSide('left');
+    } else if (this.gripHand === holdingMotion.HoldingHandStatus.RIGHT_HAND_HELD) {
+      this.applyGripSide('right');
+    }
+  }
+
+  private startWriteFabDrag(): void {
+    this.writeFabDragging = true;
+    this.writeFabDragStartLeft = this.currentWriteFabLeft();
+    this.writeFabDragStartBottom = this.currentWriteFabBottom();
+    this.writeFabDragX = 0;
+    this.writeFabDragY = 0;
+  }
+
+  private updateWriteFabDrag(event: GestureEvent): void {
+    if (!this.writeFabDragging) return;
+    const nextLeft = this.clampWriteFabLeft(this.writeFabDragStartLeft + event.offsetX);
+    const nextBottom = this.clampWriteFabBottom(this.writeFabDragStartBottom - event.offsetY);
+    this.writeFabDragX = nextLeft - this.writeFabDragStartLeft;
+    this.writeFabDragY = this.writeFabDragStartBottom - nextBottom;
+  }
+
+  private endWriteFabDrag(commit: boolean): void {
+    if (!this.writeFabDragging) return;
+    this.writeFabDragging = false;
+    if (commit) {
+      const left = this.clampWriteFabLeft(this.writeFabDragStartLeft + this.writeFabDragX);
+      const bottom = this.clampWriteFabBottom(this.writeFabDragStartBottom - this.writeFabDragY);
+      this.writeFabLeft = left;
+      this.writeFabBottom = bottom;
+      this.persistWriteFabPosition(left, bottom);
+      this.writeFabLastDragEndAt = Date.now();
+    }
+    this.writeFabDragX = 0;
+    this.writeFabDragY = 0;
+  }
+
+  private applyGripSide(side: string): void {
+    if (this.viewportWidth <= 0) {
+      this.pendingGripSide = side;
+      return;
+    }
+    const target = side === 'left'
+      ? WRITE_FAB_SIDE_INSET
+      : this.clampWriteFabLeft(this.viewportWidth - WRITE_FAB_SIZE - WRITE_FAB_SIDE_INSET);
+    const bottom = this.currentWriteFabBottom();
+    if (this.writeFabLeft === target && this.writeFabBottom === bottom) return;
+    const ui = this.getUIContext();
+    ui.animateTo({ duration: 260, curve: Curve.FastOutSlowIn }, () => {
+      this.writeFabLeft = target;
+      this.writeFabBottom = bottom;
+    });
+    this.persistWriteFabPosition(target, bottom);
+  }
+
+  private applyPendingGripSide(): void {
+    if (this.pendingGripSide === '' || this.viewportWidth <= 0) return;
+    const side = this.pendingGripSide;
+    this.pendingGripSide = '';
+    this.applyGripSide(side);
+  }
+
+  /** 订阅智感握姿：左手握持靠左、右手握持靠右；不支持或未授权时静默保持可拖动。 */
+  private subscribeHoldingHand(requestPermissionOnDenied: boolean = true): void {
+    if (this.gripCallback || this.detached) return;
+    if (!canIUse('SystemCapability.MultimodalAwareness.Motion')) return;
+    const callback = (status: holdingMotion.HoldingHandStatus): void => {
+      if (this.detached || this.writeFabDragging) return;
+      if (status === holdingMotion.HoldingHandStatus.LEFT_HAND_HELD) {
+        this.gripHand = status;
+        this.applyGripSide('left');
+      } else if (status === holdingMotion.HoldingHandStatus.RIGHT_HAND_HELD) {
+        this.gripHand = status;
+        this.applyGripSide('right');
+      }
+    };
+    try {
+      holdingMotion.on('holdingHandChanged', callback);
+      this.gripCallback = callback;
+    } catch (err) {
+      this.gripCallback = null;
+      const code = (err as BusinessError).code;
+      // 权限未授予（201）时按需申请一次，授权成功后重试订阅；其余失败（如 801）直接静默降级。
+      if (requestPermissionOnDenied && (code === 201 || code === 20100001)) {
+        this.requestHoldingHandPermission();
+      }
+    }
+  }
+
+  private requestHoldingHandPermission(): void {
+    try {
+      const manager = abilityAccessCtrl.createAtManager();
+      const permission: Permissions = 'ohos.permission.DETECT_GESTURE';
+      manager.requestPermissionsFromUser(this.contextForLetters(), [permission])
+        .then((): void => {
+          if (!this.detached) this.subscribeHoldingHand(false);
+        })
+        .catch((): void => {
+          // 用户拒绝或申请失败时不再重试，按钮维持普通可拖动。
+        });
+    } catch {
+      // 无法发起申请时静默降级。
+    }
+  }
+
+  private unsubscribeHoldingHand(): void {
+    const callback = this.gripCallback;
+    this.gripCallback = null;
+    if (!callback) return;
+    try {
+      holdingMotion.off('holdingHandChanged', callback);
+    } catch {
+      // 页面销毁或能力不可用时忽略取消订阅异常。
+    }
+  }
+
+  private async reload(): Promise<void> {
+    if (this.busy || this.visible || this.pendingWrites > 0) return;
+    this.busy = true;
+    this.ready = false;
+    try {
+      this.letters = await loadLetters(this.contextForLetters());
+      this.ready = true;
+    } catch {
+      this.toast($r('app.string.time_refresh_failed'));
+    } finally {
+      this.busy = false;
+      if (this.ready) {
+        this.tick();
+        this.initRevealed();
+        this.checkMailboxReveal();
+      }
+    }
+  }
+
+  private clearRevealTimers(): void {
+    for (const timer of this.revealTimers) {
+      clearTimeout(timer);
+    }
+    this.revealTimers = [];
+  }
+
+  private scheduleReveal(action: () => void, delay: number): void {
+    const timer = setTimeout(() => {
+      this.revealTimers = this.revealTimers.filter((id: number): boolean => id !== timer);
+      action();
+    }, delay);
+    this.revealTimers.push(timer);
+  }
+
+  private isArrivedLetter(letter: TimeLetter): boolean {
+    return letter.status === 'arrived';
+  }
+
+  /** 初始化已展示过掉落的已抵达信件（不按自然日重置；按到达时间倒序：最新在最上面）。 */
+  private initRevealed(): void {
+    const seenArrived: TimeLetter[] = this.letters.filter((l: TimeLetter): boolean =>
+      this.isArrivedLetter(l) && this.revealSeenIds.includes(l.id));
+    seenArrived.sort((a: TimeLetter, b: TimeLetter): number => b.arriveAt - a.arriveAt);
+    const merged: string[] = [];
+    for (const id of this.revealedIds) {
+      if (seenArrived.some((l: TimeLetter): boolean => l.id === id)) merged.push(id);
+    }
+    for (const letter of seenArrived) {
+      if (!merged.includes(letter.id)) merged.push(letter.id);
+    }
+    this.revealedIds = merged;
+    this.syncPinnedHeight();
+  }
+
+  /** 当前在邮箱式布局中置顶展示的已播掉落已抵达信件（含已读，保持位置不跳）。 */
+  private pinnedLetters(): TimeLetter[] {
+    if (this.mailboxFilter !== 'arrived') return [];
+    const result: TimeLetter[] = [];
+    for (const id of this.revealedIds) {
+      const letter = this.letters.find((l: TimeLetter): boolean => l.id === id && this.isArrivedLetter(l));
+      if (letter) result.push(letter);
+    }
+    return result;
+  }
+
+  private syncPinnedHeight(): void {
+    if (this.revealAnimating) return;
+    this.pinnedAreaHeight = this.pinnedLetters().length * MAILBOX_PINNED_WRAPPER_HEIGHT;
+  }
+
+  /** 列表实际渲染的信件：排除已置顶的已抵达信件，以及正在/等待播放掉落动画的新信。 */
+  private mailboxListLetters(): TimeLetter[] {
+    const filtered = this.getFilteredLetters();
+    const excluded: Set<string> = new Set<string>(
+      this.pinnedLetters().map((l: TimeLetter): string => l.id));
+    if (this.revealAnimating && this.revealCurrent !== undefined) {
+      excluded.add(this.revealCurrent.id);
+    }
+    for (const queued of this.revealQueue) {
+      excluded.add(queued.id);
+    }
+    return filtered.filter((l: TimeLetter): boolean => !excluded.has(l.id));
+  }
+
+  private onTabActiveChange(): void {
+    if (!this.pageActive) {
+      this.cancelRevealAnimation();
+      return;
+    }
+    this.checkMailboxReveal();
+  }
+
+  private onRouteResume(): void {
+    this.checkMailboxReveal();
+  }
+
+  /** 仅在首页路由位于栈顶时播放；设置等二级页覆盖时不提前播掉动画。
+   *  RouterState.index 从 1 开始计数（栈底为 1），首页根路由恒为 1，二级页覆盖时为 2。 */
+  private isTimePageOnTop(): boolean {
+    try {
+      const state = this.getUIContext().getRouter().getState();
+      return state.index <= 1;
+    } catch {
+      return true;
+    }
+  }
+
+  private onMailboxFilterChange(): void {
+    if (this.mailboxFilter !== 'arrived') {
+      this.cancelRevealAnimation();
+      this.syncPinnedHeight();
+      return;
+    }
+    this.syncPinnedHeight();
+    this.checkMailboxReveal();
+  }
+
+  private resetRevealVisuals(): void {
+    this.revealSpriteVisible = false;
+    this.revealSpriteOpacity = 0;
+    this.revealSpriteX = 0;
+    this.revealSpriteGlow = 0;
+    this.revealSlotGlow = 0;
+    this.revealSlotGlowScale = 1;
+    this.revealRippleVisible = false;
+    this.revealRippleOpacity = 0;
+    this.revealRippleScale = 0.6;
+  }
+
+  private cancelRevealAnimation(): void {
+    this.clearRevealTimers();
+    this.revealAnimating = false;
+    this.revealCurrent = undefined;
+    this.revealQueue = [];
+    this.resetRevealVisuals();
+  }
+
+  private canPlayReveal(): boolean {
+    return this.ready && this.pageActive && this.currentColumnIndex === 0 &&
+      this.isTimePageOnTop() &&
+      this.mailboxFilter === 'arrived' && !this.visible && !this.sheet;
+  }
+
+  /** 检查未读已抵达、且尚未播放过掉落动画的信件（不按自然日限制），按到达时间先后入队。 */
+  private checkMailboxReveal(): void {
+    if (!this.canPlayReveal()) return;
+    const candidates: TimeLetter[] = this.letters.filter((l: TimeLetter): boolean =>
+      this.isArrivedLetter(l) && l.isRead !== true &&
+      !this.revealSeenIds.includes(l.id) && !this.revealedIds.includes(l.id) &&
+      !this.revealQueue.some((q: TimeLetter): boolean => q.id === l.id));
+    candidates.sort((a: TimeLetter, b: TimeLetter): number => a.arriveAt - b.arriveAt);
+    const wasEmpty = this.revealQueue.length === 0;
+    for (const letter of candidates) {
+      this.revealQueue.push(letter);
+    }
+    if (!this.revealAnimating && this.revealQueue.length > 0) {
+      if (wasEmpty) {
+        try {
+          this.columnScrollers[0].scrollEdge(Edge.Top);
+        } catch {
+          // 滚动容器未就绪时忽略：列表顶部通常已可见。
+        }
+      }
+      this.startNextReveal();
+    }
+  }
+
+  private mailboxSlotCenterY(): number {
+    return Math.max(MAILBOX_SPRITE_HEIGHT, this.mailboxCoverHeight - MAILBOX_SLOT_CENTER_INSET);
+  }
+
+  private startNextReveal(): void {
+    if (this.revealAnimating) return;
+    if (!this.canPlayReveal()) return;
+    const next = this.revealQueue.shift();
+    if (!next) return;
+    this.revealCurrent = next;
+    this.revealAnimating = true;
+    this.revealSpriteImage = this.paper(next.paperId).image;
+    this.resetRevealVisuals();
+    this.revealSpriteVisible = true;
+    this.revealSpriteScale = 0.78;
+    this.revealSpriteRotate = -8;
+    this.revealSlotGlowScale = 0.9;
+    const slotY = this.mailboxSlotCenterY();
+    const peekY = slotY - MAILBOX_SPRITE_HEIGHT / 2 - 26;
+    const hoverY = slotY - MAILBOX_SPRITE_HEIGHT / 2 - 68;
+    const landY = this.mailboxHeadHeight + 36;
+    this.revealSpriteY = slotY - MAILBOX_SPRITE_HEIGHT / 2 + 6;
+
+    // 1. 投递口光晕缓缓亮起（呼吸蓄势）
+    this.scheduleReveal(() => {
+      this.getUIContext().animateTo({ duration: 420, curve: Curve.EaseInOut }, () => {
+        this.revealSlotGlow = 1;
+        this.revealSlotGlowScale = 1.12;
+      });
+      // 2. 信封慢慢探出投递口
+      this.scheduleReveal(() => {
+        this.getUIContext().animateTo({ duration: 560, curve: Curve.Friction }, () => {
+          this.revealSpriteOpacity = 1;
+          this.revealSpriteY = peekY;
+          this.revealSpriteScale = 0.94;
+          this.revealSpriteRotate = -5;
+          this.revealSpriteGlow = 0.4;
+        });
+        // 3. 悬停蓄力：抬升、放大、轻微回正
+        this.scheduleReveal(() => {
+          this.getUIContext().animateTo({ duration: 560, curve: Curve.EaseInOut }, () => {
+            this.revealSpriteY = hoverY;
+            this.revealSpriteScale = 1.04;
+            this.revealSpriteRotate = -2;
+            this.revealSpriteGlow = 1;
+            this.revealSlotGlow = 0.45;
+            this.revealSlotGlowScale = 1;
+          });
+          // 4. 沿弧线摆动飘落到列表顶部
+          this.scheduleReveal(() => {
+            this.getUIContext().animateTo({ duration: 320, curve: Curve.EaseIn }, () => {
+              this.revealSpriteY = hoverY + (landY - hoverY) * 0.45;
+              this.revealSpriteX = 16;
+              this.revealSpriteRotate = 5;
+              this.revealSpriteScale = 0.99;
+              this.revealSlotGlow = 0.2;
+            });
+            this.scheduleReveal(() => {
+              this.getUIContext().animateTo({ duration: 400, curve: Curve.EaseOut }, () => {
+                this.revealSpriteY = landY;
+                this.revealSpriteX = 0;
+                this.revealSpriteRotate = 0;
+                this.revealSpriteScale = 0.92;
+                this.revealSlotGlow = 0;
+              });
+              // 5. 落入置顶区：置顶卡展开回弹 + 光晕脉冲 + 涟漪扩散
+              this.scheduleReveal(() => {
+                this.revealRippleVisible = true;
+                this.revealRippleOpacity = 0.5;
+                this.revealRippleScale = 0.55;
+                this.getUIContext().animateTo({ duration: 520, curve: Curve.EaseOut }, () => {
+                  this.revealSpriteOpacity = 0;
+                  this.revealSpriteScale = 0.86;
+                  this.revealSpriteGlow = 0;
+                  if (!this.revealedIds.includes(next.id)) {
+                    this.revealedIds = [next.id, ...this.revealedIds];
+                  }
+                  this.pinnedAreaHeight = this.pinnedLetters().length * MAILBOX_PINNED_WRAPPER_HEIGHT;
+                  this.revealPulseId = next.id;
+                  this.revealPulseRadius = 22;
+                });
+                this.scheduleReveal(() => {
+                  this.getUIContext().animateTo({ duration: 620, curve: Curve.EaseOut }, () => {
+                    this.revealRippleOpacity = 0;
+                    this.revealRippleScale = 1.55;
+                  });
+                }, 40);
+                this.scheduleReveal(() => {
+                  this.finishReveal(next);
+                }, 580);
+              }, 420);
+            }, 340);
+          }, 600);
+        }, 600);
+      }, 460);
+    }, 60);
+  }
+
+  /** 完成当前掉落：记录已展示并继续队列中的下一封。 */
+  private finishReveal(letter: TimeLetter): void {
+    const rest = this.revealSeenIds.filter((id: string): boolean => id !== letter.id);
+    rest.push(letter.id);
+    this.revealSeenIds = rest;
+    saveMailboxRevealSeen(this.contextForLetters(), this.revealSeenIds);
+    this.revealCurrent = undefined;
+    this.revealAnimating = false;
+    this.resetRevealVisuals();
+    if (this.revealPulseRadius > 0) {
+      this.getUIContext().animateTo({ duration: 900, curve: Curve.EaseOut }, () => {
+        this.revealPulseRadius = 0;
+      });
+    }
+    if (this.revealQueue.length > 0) {
+      this.scheduleReveal(() => { this.startNextReveal(); }, 400);
+    }
+  }
+
+  /** 动画期间点击跳过：直接落到最终态并继续后续队列。 */
+  private skipRevealAnimation(): void {
+    if (!this.revealAnimating || !this.revealCurrent) return;
+    const current = this.revealCurrent;
+    this.clearRevealTimers();
+    this.getUIContext().animateTo({ duration: 140, curve: Curve.EaseOut }, () => {
+      this.resetRevealVisuals();
+      if (!this.revealedIds.includes(current.id)) {
+        this.revealedIds = [current.id, ...this.revealedIds];
+      }
+      this.pinnedAreaHeight = this.pinnedLetters().length * MAILBOX_PINNED_WRAPPER_HEIGHT;
+      this.revealPulseId = current.id;
+      this.revealPulseRadius = 22;
+    });
+    this.finishReveal(current);
+  }
+
+  private hasDraft(item: TimeLetter): boolean {
+    return !!item.title || !!item.content || getLetterPhotoPaths(item).length > 0 || this.draftEdited ||
+      this.letters.some((l: TimeLetter) => l.id === item.id);
+  }
+
+
+
+  private async persist(item: TimeLetter, remove: boolean = false, automatic: boolean = false,
+    readOnlyChange: boolean = false): Promise<boolean> {
+    if (!this.ready || this.busy || (remove && this.visible)) return false;
+    this.pendingWrites++;
+    const version = ++this.writeVersion;
+    if (!automatic) this.busy = true;
+    const existing = this.letters.some((l: TimeLetter) => l.id === item.id);
+    try {
+      const next = await saveLetters(this.contextForLetters(), item, remove, existing, readOnlyChange);
+      const saved = next !== undefined;
+      // 串行写入时，每次成功都推进已保存快照，版本号只用于抑制过期的错误提示。
+      if (next !== undefined && !this.detached) {
+        this.letters = next;
+        this.arrivalDirty = false;
+        this.retryArrivalAfter = 0;
+      }
+      if (!saved && version === this.writeVersion && !this.detached) {
+        this.toast($r('app.string.time_save_error'));
+      }
+      return saved;
+    } finally {
+      this.pendingWrites--;
+      if (!automatic && !this.detached) this.busy = false;
+    }
+  }
+
+  private changed(): void {
+    clearTimeout(this.autosave);
+    if (this.closing || this.detached || !this.visible || this.active.status !== 'draft') return;
+    this.draftEdited = true;
+    const id = this.active.id;
+    this.autosave = setTimeout(() => {
+      if (this.detached || this.closing || !this.visible || this.active.id !== id ||
+        this.active.status !== 'draft' || !this.hasDraft(this.active)) return;
+      this.persist(this.active, false, true);
+    }, 500);
+  }
+
+  private paper(id: string): TimePaperTemplate {
+    return this.papers.find((p: TimePaperTemplate) => p.id === id) ?? this.papers[0];
+  }
+
+  private delivery(p: TimePaperTemplate): number {
+    const d = new Date();
+    if (p.days === 0) {
+      d.setMonth(d.getMonth() + 1, 0);
+      d.setHours(23, 59, 0, 0);
+      if (d.getTime() < getMinimumArriveTime()) d.setMonth(d.getMonth() + 2, 0);
+    } else {
+      if (p.days === 365 || p.days === 180 || p.days === 90) {
+        const months = p.days === 365 ? 12 : p.days / 30;
+        const day = d.getDate();
+        d.setMonth(d.getMonth() + months + 1, 0);
+        d.setDate(Math.min(day, d.getDate()));
+      } else {
+        d.setDate(d.getDate() + p.days);
+      }
+      d.setHours(9, 0, 0, 0);
+    }
+    return d.getTime();
+  }
+
+  private compose(template?: TimePaperTemplate, date?: number): void {
+    if (!this.ready || this.busy) return;
+    if (this.revealAnimating) this.skipRevealAnimation();
+    const p = template ?? this.papers[0];
+    this.openLetter(createDraft('', '', date ?? this.delivery(p), p.id, 'calm'));
+    if (template) this.changed();
+  }
+
+  private openLetter(item: TimeLetter): void {
+    if (!this.ready || item.status === 'waiting' || this.busy) return;
+    if (this.revealAnimating) this.skipRevealAnimation();
+    this.draftEdited = false;
+    this.replyOriginTime = 0;
+    this.photoMultiSelect = false;
+    this.letterPreviewVisible = false;
+    this.letterPreviewPhotos = [];
+    this.active = copyLetter(item);
+    // List 实例复用/输入框抢焦点都会把位置带到别处：布局完成后再把新开信件拉回顶部（信头可见）。
+    setTimeout(() => {
+      this.letterScroller.scrollEdge(Edge.Top);
+    }, 80);
+    this.visible = true;
+    this.sheet = false;
+    this.panelKind = 'paper';
+    if (item.status === 'draft') {
+      loadPhotos(this.contextForLetters()).then((photos: TravelPhoto[]) => {
+        this.photos = photos;
+        this.refreshComposeThumbs();
+      }).catch(() => this.toast($r('app.string.time_refresh_failed')));
+      // 写信与草稿直接进入编辑器。
+    }
+    // 到达信件同样直接进入正文，不播放信纸展开动画。
+  }
+
+  private markRead(): void {
+    if (!this.visible || this.active.status !== 'arrived' || this.active.isRead) return;
+    const opened = copyLetter(this.active);
+    opened.isRead = true;
+    this.persist(opened, false, false, true).then((saved: boolean) => {
+      if (saved && this.active.id === opened.id) this.active.isRead = true;
+    });
+  }
+
+  private async closeLetter(seal: boolean): Promise<void> {
+    if (this.detached || this.busy || this.closing || !this.visible) return;
+    if (this.active.status !== 'draft') {
+      this.letterPreviewVisible = false;
+      this.letterPreviewPhotos = [];
+      this.visible = false;
+      this.checkMailboxReveal();
+      return;
+    }
+    const item = copyLetter(this.active);
+    // 封存要求标题与正文；草稿允许内容为空直接保存。
+    if (seal && (!item.title.trim() || !item.content.trim())) {
+      this.toast($r('app.string.time_required'));
+      return;
+    }
+    if (seal) {
+      if (this.active.quickMinute === true) {
+        item.arriveAt = getMinimumArriveTime();
+        item.quickMinute = false;
+      } else if (!Number.isFinite(item.arriveAt) || item.arriveAt < getMinimumArriveTime()) {
+        this.toast($r('app.string.time_past'));
+        this.openTimeSheet();
+        return;
+      }
+    }
+    clearTimeout(this.autosave);
+    if (seal) item.status = 'waiting';
+    // 草稿无条件持久化：内容为空也保存（封存仍走上方校验）。
+    this.closing = true;
+    const saved = await this.persist(item);
+    if (this.detached) return;
+    this.closing = false;
+    if (!saved) {
+      if (!seal) {
+        this.getUIContext().showAlertDialog({
+          message: $r('app.string.time_exit_save_failed'),
+          primaryButton: { value: $r('app.string.time_keep_editing'), action: () => {} },
+          secondaryButton: { value: $r('app.string.time_discard_exit'), action: () => {
+            clearTimeout(this.autosave);
+            this.visible = false;
+            this.checkMailboxReveal();
+          } }
+        });
+      }
+      return;
+    }
+    if (seal) {
+      // 持久化和列表使用独立副本，封存过渡只保留信封所需信息。
+      item.content = '';
+      item.photoPath = undefined;
+      item.photoPaths = undefined;
+    }
+    this.active = item;
+    if (seal) this.toast($r('app.string.time_sent'));
+    this.visible = false;
+    this.checkMailboxReveal();
+  }
+
+  private async favorite(): Promise<void> {
+    const previous = copyLetter(this.active);
+    const item = copyLetter(this.active);
+    item.isFavorited = !item.isFavorited;
+    this.active = item;
+    this.playFavoriteIconScale(item.isFavorited);
+    const saved = await this.persist(item);
+    if (!saved && !this.detached && this.active.id === item.id) {
+      this.active = previous;
+      this.favoriteIconScale = 1;
+    }
+  }
+
+  /** 收藏/取消收藏：收藏胶囊先放大或收缩再回弹，同时切换实心/空心星标与文案。 */
+  private playFavoriteIconScale(favorited: boolean): void {
+    const ui = this.getUIContext();
+    ui.animateTo({
+      duration: 140,
+      curve: Curve.EaseOut,
+      onFinish: () => {
+        if (this.detached) return;
+        ui.animateTo({ duration: 320, curve: Curve.Friction }, () => {
+          this.favoriteIconScale = 1;
+        });
+      }
+    }, () => {
+      this.favoriteIconScale = favorited ? 1.08 : 0.92;
+    });
+  }
+
+  private scrollTop(): void {
+    const index = this.currentColumnIndex;
+    this.columnScrollers[index].scrollTo({ xOffset: 0, yOffset: -TITLE_LIST_START_OFFSET, animation: true });
+  }
+
+  private requestRefresh(): void {
+    this.columnRefreshRequests[this.currentColumnIndex]++;
+  }
+
+  private getMailboxStats(): TimeMailboxStats {
+    return calculateMailboxStats(this.letters);
+  }
+
+  /** 已抵达且未读的信封数（待开启徽标）；读信写回 isRead 后随 this.letters 自动减一。 */
+  private unreadArrivedCount(): number {
+    return this.letters.filter((l: TimeLetter) => l.status === 'arrived' && l.isRead !== true).length;
+  }
+
+  private getFilteredLetters(): TimeLetter[] {
+    return filterLetters(this.letters, this.mailboxFilter);
+  }
+
+  /** 回到今天：日历选中重置到今天 9 点（按钮仅在日历栏显示，不再跳栏）。 */
+  private goToday(): void {
+    const d = new Date();
+    this.day = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 9).getTime();
+  }
+
+  @Builder
+  todayCircleAction() {
+    Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.TEXTUAL }) {
+      // 系统 symbol 库无字符字形（sysResource 核对），以文字「今」作按钮内容。
+      Text($r('app.string.time_back_today_short'))
+        .fontSize(16)
+        .fontColor($r('sys.color.icon_emphasize'))
+    }
+    .width(36)
+    .height(36)
+    .padding(0)
+    .accessibilityText($r('app.string.time_back_today'))
+    .onClick(() => {
+      this.goToday();
+    })
+  }
+
+  /** 信箱列表项 */
+  @Builder
+  letterItem(letter: TimeLetter) {
+    Row({ space: 12 }) {
+      Image(this.letterImage(letter))
+        .width(68).height(62).objectFit(ImageFit.Cover).borderRadius(12)
+      Column({ space: 4 }) {
+        Text(letter.title || $r('app.string.time_untitled'))
+          .fontSize(15)
+          .fontWeight(FontWeight.Medium)
+          .fontColor($r('app.color.floating_card_text'))
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .width('100%')
+
+        Row({ space: 8 }) {
+          Text(letter.status === 'arrived' ? $r('app.string.time_status_arrived') :
+            letter.status === 'draft' ? $r('app.string.time_status_draft') :
+            $r('app.string.time_status_waiting'))
+            .fontSize(12)
+            .fontColor($r('sys.color.font_secondary'))
+
+          if (letter.status === 'waiting') {
+            Text(formatCountdown(letter.arriveAt, this.now))
+              .fontSize(12)
+              .fontColor($r('sys.color.icon_emphasize'))
+          }
+        }
+        .width('100%')
+        .alignItems(VerticalAlign.Center)
+      }
+      .layoutWeight(1)
+      .alignItems(HorizontalAlign.Start)
+
+      SymbolGlyph($r('sys.symbol.chevron_right'))
+        .fontSize(16)
+        .fontColor([$r('sys.color.font_secondary')])
+    }
+    .width('100%')
+    .padding(12)
+    .borderRadius(14)
+    .backgroundColor($r('app.color.floating_card_bg'))
+    .onClick(() => {
+      this.handleLetterClick(letter);
+    })
+    .gesture(LongPressGesture().onAction(() => {
+      this.confirmDeleteLetter(letter);
+    }))
+  }
+
+  private handleLetterClick(letter: TimeLetter): void {
+    if (letter.status === 'waiting') {
+      this.toastDate(letter);
+      return;
+    }
+    const current = this.letters.find((l: TimeLetter) => l.id === letter.id);
+    if (current) this.openLetter(current);
+  }
+
+  private confirmDeleteLetter(letter: TimeLetter): void {
+    this.getUIContext().showAlertDialog({
+      message: $r('app.string.time_delete'),
+      primaryButton: { value: $r('app.string.time_cancel'), action: () => {} },
+      secondaryButton: { value: $r('app.string.time_remove'), action: () => { this.persist(letter, true); } }
+    });
+  }
+
+  private letterImage(letter: TimeLetter): ResourceStr {
+    const paths: string[] = getLetterPhotoPaths(letter);
+    return letter.status !== 'waiting' && paths.length > 0 ? 'file://' + paths[0] : this.paper(letter.paperId).image;
+  }
+
+  private statusLabel(letter: TimeLetter): Resource {
+    if (letter.status === 'arrived') return $r('app.string.time_status_arrived');
+    if (letter.status === 'draft') return $r('app.string.time_status_draft');
+    return $r('app.string.time_status_waiting');
+  }
+
+  private isUnreadArrived(letter: TimeLetter): boolean {
+    return letter.status === 'arrived' && letter.isRead !== true;
+  }
+
+  /** 行右侧状态图标：待开启/已抵达=信封、等待=时钟、草稿=文档（系统 symbol 优先）。 */
+  private letterStatusIcon(letter: TimeLetter): Resource {
+    if (letter.status === 'waiting') return $r('sys.symbol.clock');
+    if (letter.status === 'draft') return $r('sys.symbol.doc_text');
+    return $r('sys.symbol.envelope_fill');
+  }
+
+  /** 状态图标颜色：未读抵达强调色，其余次色。 */
+  private letterStatusIconColor(letter: TimeLetter): Resource {
+    if (this.isUnreadArrived(letter)) return $r('sys.color.icon_emphasize');
+    return $r('sys.color.font_secondary');
+  }
+
+  private formatShortDay(timestamp: number): string {
+    const d = new Date(timestamp);
+    return `${d.getMonth() + 1}/${d.getDate()}`;
+  }
+
+  private letterTimeText(letter: TimeLetter): ResourceStr {
+    if (letter.status === 'waiting') return formatCountdown(letter.arriveAt, this.now);
+    if (letter.status === 'arrived') return this.formatShortDay(letter.arriveAt);
+    return this.formatShortDay(letter.createdAt);
+  }
+
+  private letterTimeColor(letter: TimeLetter): Resource {
+    return letter.status === 'waiting' ? $r('sys.color.icon_emphasize') : $r('sys.color.font_secondary');
+  }
+
+  private mailboxFilters(): TimeMailboxFilter[] {
+    return ['waiting', 'arrived', 'draft'];
+  }
+
+  private statLabel(filter: TimeMailboxFilter): Resource {
+    const stats = this.getMailboxStats();
+    if (filter === 'waiting') return $r('app.string.time_stat_waiting', stats.waiting);
+    if (filter === 'arrived') return $r('app.string.time_stat_arrived', stats.arrived);
+    return $r('app.string.time_stat_draft', stats.draft);
+  }
+
+  /** 信箱封面右上角状态：有待开启 > 等待中 > 暂无来信（草稿不计入来信状态）。 */
+  private mailboxStatusLabel(): Resource {
+    if (this.unreadArrivedCount() > 0) return $r('app.string.time_mailbox_status_pending');
+    if (this.getMailboxStats().waiting > 0) return $r('app.string.time_mailbox_status_waiting');
+    return $r('app.string.time_mailbox_status_empty');
+  }
+
+  private mailboxStatusColor(): Resource {
+    if (this.unreadArrivedCount() > 0) return $r('sys.color.icon_emphasize');
+    return $r('sys.color.font_secondary');
+  }
+
+  private letterKey(letter: TimeLetter): string {
+    const photoKey: string = letter.status === 'waiting' ? '' : getLetterPhotoPaths(letter).join('|');
+    return letter.id + ':' + letter.status + ':' + letter.arriveAt.toString() + ':' + letter.title + ':' +
+      photoKey + ':' + letter.paperId + ':' +
+      letter.isFavorited.toString() + ':' + String(letter.isRead === true);
+  }
+
+  private wallPairs(items: TimeLetter[]): TimeLetter[][] {
+    const pairs: TimeLetter[][] = [];
+    for (let i = 0; i < items.length; i += 2) {
+      pairs.push(items.slice(i, i + 2));
+    }
+    return pairs;
+  }
+
+  private wallPairKey(pair: TimeLetter[]): string {
+    return pair.map((letter: TimeLetter): string => this.letterKey(letter)).join('|');
+  }
+
+  private toastDate(letter: TimeLetter): void {
+    this.getUIContext().getPromptAction().showToast({
+      message: formatDateTime(letter.arriveAt)
+    })
+  }
+
+  @Builder
+  mailboxStatusBadge() {
+    Row({ space: 6 }) {
+      Column()
+        .width(6)
+        .height(6)
+        .borderRadius(3)
+        .backgroundColor(this.mailboxStatusColor())
+      Text(this.mailboxStatusLabel())
+        .fontSize(12)
+        .fontColor(this.mailboxStatusColor())
+        .maxLines(1)
+    }
+    .padding({ left: 10, right: 10, top: 5, bottom: 5 })
+    .borderRadius(14)
+    .backgroundColor($r('app.color.floating_card_bg'))
+    .alignItems(VerticalAlign.Center)
+  }
+
+  @Builder
+  filterChips() {
+    Row({ space: 6 }) {
+      ForEach(this.mailboxFilters(), (filter: TimeMailboxFilter) => {
+        Text(this.statLabel(filter))
+          .fontSize(12)
+          .fontColor(this.mailboxFilter === filter ?
+            $r('sys.color.font_emphasize') : $r('sys.color.font_secondary'))
+          .textAlign(TextAlign.Center)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .padding({ left: 4, right: 4, top: 7, bottom: 7 })
+          .layoutWeight(1)
+          .borderRadius(13)
+          .backgroundColor(this.mailboxFilter === filter ?
+            $r('app.color.discover_selected_card_bg') : $r('app.color.floating_page_bg'))
+          .accessibilitySelected(this.mailboxFilter === filter)
+          .onClick(() => { this.mailboxFilter = filter; })
+      }, (filter: TimeMailboxFilter) => filter)
+    }
+    .width('100%')
+    .alignItems(VerticalAlign.Center)
+  }
+
+  @Builder
+  emptyState() {
+    ListItem() {
+      Text($r('app.string.time_empty')).width('100%').textAlign(TextAlign.Center).padding(20)
+        .fontColor($r('sys.color.font_secondary'))
+    }
+  }
+
+
+
+  /** 邮箱式列表项：内容卡行（缩略图 + 文案 + 右侧状态图标）。 */
+  @Builder
+  mailRow(letter: TimeLetter) {
+    Row() {
+      Row({ space: 10 }) {
+        Image(this.letterImage(letter))
+          .width(52).height(52).objectFit(ImageFit.Cover).borderRadius(10)
+        Column({ space: 4 }) {
+          Text(letter.title || $r('app.string.time_untitled'))
+            .fontSize(15)
+            .fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.floating_card_text'))
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .width('100%')
+          Row({ space: 6 }) {
+            Text(this.statusLabel(letter)).fontSize(12).fontColor($r('sys.color.font_secondary'))
+            Text(this.letterTimeText(letter))
+              .fontSize(12)
+              .fontColor(this.letterTimeColor(letter))
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+          }
+          .width('100%')
+          .alignItems(VerticalAlign.Center)
+        }
+        .layoutWeight(1)
+        .alignItems(HorizontalAlign.Start)
+        // 右侧状态图标：待开启/已抵达=信封、等待=时钟、草稿=文档；未读抵达用强调色。
+        SymbolGlyph(this.letterStatusIcon(letter))
+          .fontSize(18)
+          .fontColor([this.letterStatusIconColor(letter)])
+      }
+      .layoutWeight(1)
+      .padding(12)
+      .borderRadius(14)
+      .backgroundColor($r('app.color.floating_card_bg'))
+    }
+    .width('100%')
+    .alignItems(VerticalAlign.Top)
+    .onClick(() => {
+      if (this.revealAnimating) {
+        this.skipRevealAnimation();
+      } else {
+        this.handleLetterClick(letter);
+      }
+    })
+    .gesture(LongPressGesture().onAction(() => {
+      if (this.revealAnimating) {
+        this.skipRevealAnimation();
+      } else {
+        this.confirmDeleteLetter(letter);
+      }
+    }))
+  }
+
+  /** 集邮小卡 */
+  @Builder
+  wallCard(letter: TimeLetter) {
+    Column({ space: 6 }) {
+      Image(this.letterImage(letter))
+        .width('100%')
+        .height(84)
+        .objectFit(ImageFit.Cover)
+        .borderRadius(10)
+      Text(letter.title || $r('app.string.time_untitled'))
+        .fontSize(14)
+        .fontWeight(FontWeight.Medium)
+        .fontColor($r('app.color.floating_card_text'))
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .width('100%')
+      Row({ space: 4 }) {
+        if (this.isUnreadArrived(letter)) {
+          Column().width(6).height(6).borderRadius(3).backgroundColor($r('sys.color.icon_emphasize'))
+        }
+        Text(this.statusLabel(letter))
+          .fontSize(11)
+          .fontColor($r('sys.color.font_secondary'))
+        Blank()
+        Text(this.letterTimeText(letter))
+          .fontSize(11)
+          .fontColor(this.letterTimeColor(letter))
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+      }
+      .width('100%')
+      .alignItems(VerticalAlign.Center)
+    }
+    .layoutWeight(1)
+    .padding(10)
+    .borderRadius(14)
+    .backgroundColor($r('app.color.floating_card_bg'))
+    .onClick(() => { this.handleLetterClick(letter); })
+    .gesture(LongPressGesture().onAction(() => { this.confirmDeleteLetter(letter); }))
+  }
+
+  /** 双列卡片行：收藏页集邮小卡共用（末项单卡时补占位保持等宽）。 */
+  @Builder
+  wallPairRow(pair: TimeLetter[]) {
+    Row({ space: 10 }) {
+      this.wallCard(pair[0])
+      if (pair.length > 1) {
+        this.wallCard(pair[1])
+      } else {
+        Column().layoutWeight(1)
+      }
+    }
+    .width('100%')
+    .alignItems(VerticalAlign.Top)
+  }
+
+  /** 信箱封面：16:9 比例、左上标题、右上三态状态、底部投递口。 */
+  @Builder
+  mailboxCover() {
+    Column() {
+      Row({ space: 8 }) {
+        Text($r('app.string.time_mailbox_title'))
+          .fontSize(17)
+          .fontWeight(FontWeight.Medium)
+          .fontColor($r('app.color.floating_card_text'))
+          .layoutWeight(1)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+        this.mailboxStatusBadge()
+      }
+      .width('100%')
+      .padding({ left: 16, right: 16, top: 16 })
+      .alignItems(VerticalAlign.Center)
+
+      Blank()
+
+      // 信箱投递口：深色内凹口 + 细高光边；来信时背后光晕呼吸亮起。
+      Stack({ alignContent: Alignment.Center }) {
+        Row()
+          .width(142)
+          .height(24)
+          .borderRadius(12)
+          .backgroundColor($r('sys.color.icon_emphasize'))
+          .opacity(this.revealSlotGlow * 0.3)
+          .scale({ x: this.revealSlotGlowScale, y: this.revealSlotGlowScale })
+          .shadow({
+            radius: 18 * this.revealSlotGlow,
+            color: $r('sys.color.icon_emphasize'),
+            offsetX: 0,
+            offsetY: 0
+          })
+        // 投递口：仅保留粗线（116×12），下方细线（88×2）已按需求删除。
+        Row()
+          .width(116)
+          .height(12)
+          .borderRadius(6)
+          .backgroundColor($r('app.color.time_paper_text'))
+      }
+      .margin({ bottom: MAILBOX_SLOT_BOTTOM_MARGIN })
+    }
+    .width('100%')
+    .aspectRatio(MAILBOX_COVER_ASPECT_RATIO)
+    .borderRadius(18)
+    .linearGradient({
+      angle: 165,
+      colors: [[$r('app.color.discover_selected_card_bg'), 0], [$r('app.color.floating_card_bg'), 1]]
+    })
+    .clip(true)
+    .onAreaChange((_oldValue: Area, newValue: Area): void => {
+      const h = Number(newValue.height);
+      if (Number.isFinite(h) && h > 0) {
+        this.mailboxCoverHeight = h;
+      }
+    })
+  }
+
+  /** 五种布局共用页头：16:9 封面 + 三档筛选。 */
+  @Builder
+  mailboxHeaderBlock() {
+    Column({ space: 10 }) {
+      this.mailboxCover()
+      this.filterChips()
+    }
+    .width('100%')
+  }
+
+  /** 掉落动画中的信封精灵（贴合投递口与落点居中）。 */
+  @Builder
+  revealEnvelope() {
+    Row() {
+      Stack({ alignContent: Alignment.Center }) {
+        Column() {
+          Image(this.revealSpriteImage)
+            .width(48)
+            .height(26)
+            .objectFit(ImageFit.Cover)
+            .borderRadius(3)
+        }
+        .width(64)
+        .height(42)
+        .justifyContent(FlexAlign.Center)
+        .borderRadius(8)
+        .backgroundColor($r('app.color.time_paper_bg'))
+        .border({ width: 1.5, color: $r('sys.color.icon_emphasize') })
+        .shadow({
+          radius: 10 + this.revealSpriteGlow * 16,
+          color: $r('app.color.time_paper_line'),
+          offsetX: 0,
+          offsetY: 3 + this.revealSpriteGlow * 3
+        })
+      }
+    }
+    .width('100%')
+    .height(MAILBOX_SPRITE_HEIGHT)
+    .justifyContent(FlexAlign.Center)
+    .opacity(this.revealSpriteOpacity)
+    .translate({ x: this.revealSpriteX, y: this.revealSpriteY })
+    .scale({ x: this.revealSpriteScale, y: this.revealSpriteScale })
+    .rotate({ angle: this.revealSpriteRotate })
+    .hitTestBehavior(HitTestMode.None)
+  }
+
+  /** 邮箱式置顶卡：新抵达信件落到列表最上方后的稳定形态。 */
+  @Builder
+  mailboxPinnedCard(letter: TimeLetter) {
+    Row({ space: 12 }) {
+      Image(this.letterImage(letter))
+        .width(56)
+        .height(56)
+        .objectFit(ImageFit.Cover)
+        .borderRadius(12)
+      Column({ space: 5 }) {
+        Row({ space: 6 }) {
+          Text(letter.title || $r('app.string.time_untitled'))
+            .fontSize(15)
+            .fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.floating_card_text'))
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .layoutWeight(1)
+          if (this.isUnreadArrived(letter)) {
+            Text($r('app.string.time_pending_open'))
+              .fontSize(11)
+              .fontColor($r('sys.color.icon_emphasize'))
+              .padding({ left: 8, right: 8, top: 3, bottom: 3 })
+              .borderRadius(10)
+              .backgroundColor($r('app.color.discover_selected_card_bg'))
+          }
+        }
+        .width('100%')
+        .alignItems(VerticalAlign.Center)
+        Row({ space: 6 }) {
+          Text(this.statusLabel(letter)).fontSize(12).fontColor($r('sys.color.font_secondary'))
+          Text(this.letterTimeText(letter))
+            .fontSize(12)
+            .fontColor(this.letterTimeColor(letter))
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+        }
+        .width('100%')
+        .alignItems(VerticalAlign.Center)
+      }
+      .layoutWeight(1)
+      .alignItems(HorizontalAlign.Start)
+      SymbolGlyph($r('sys.symbol.envelope_fill'))
+        .fontSize(18)
+        .fontColor([this.isUnreadArrived(letter) ? $r('sys.color.icon_emphasize') : $r('sys.color.font_secondary')])
+    }
+    .width('100%')
+    .height(MAILBOX_PINNED_CARD_HEIGHT)
+    .padding({ left: 12, right: 12 })
+    .borderRadius(14)
+    .backgroundColor($r('app.color.floating_card_bg'))
+    .border({ width: this.isUnreadArrived(letter) ? 1.5 : 0, color: $r('sys.color.icon_emphasize') })
+    .scale({
+      x: this.revealPulseId === letter.id ? 1 + this.revealPulseRadius * 0.002 : 1,
+      y: this.revealPulseId === letter.id ? 1 + this.revealPulseRadius * 0.002 : 1
+    })
+    .shadow({
+      radius: this.revealPulseId === letter.id ? this.revealPulseRadius : 0,
+      color: $r('sys.color.icon_emphasize'),
+      offsetX: 0,
+      offsetY: 0
+    })
+    .onClick(() => { this.handleLetterClick(letter); })
+    .gesture(LongPressGesture().onAction(() => { this.confirmDeleteLetter(letter); }))
+  }
+
+  /** 邮箱式首个列表项：封面 + 筛选 + 置顶区，信封精灵与点击跳过层叠在最上方。 */
+  @Builder
+  mailboxRevealItem() {
+    Stack({ alignContent: Alignment.Top }) {
+      Column() {
+        Column({ space: 10 }) {
+          this.mailboxCover()
+          this.filterChips()
+        }
+        .width('100%')
+        .onAreaChange((_oldValue: Area, newValue: Area): void => {
+          const h = Number(newValue.height);
+          if (Number.isFinite(h) && h > 0) {
+            this.mailboxHeadHeight = h;
+          }
+        })
+
+        Stack({ alignContent: Alignment.Top }) {
+          Column() {
+            ForEach(this.pinnedLetters(), (letter: TimeLetter) => {
+              Column() {
+                this.mailboxPinnedCard(letter)
+              }
+              .width('100%')
+              .height(MAILBOX_PINNED_WRAPPER_HEIGHT)
+              .padding({ top: 10 })
+            }, (letter: TimeLetter) => 'pinned:' + this.letterKey(letter))
+          }
+          .width('100%')
+        }
+        .width('100%')
+        .height(this.pinnedAreaHeight)
+        .clip(true)
+      }
+      .width('100%')
+
+      if (this.revealRippleVisible) {
+        Row()
+          .width(120)
+          .height(120)
+          .borderRadius(60)
+          .border({ width: 2, color: $r('sys.color.icon_emphasize') })
+          .opacity(this.revealRippleOpacity)
+          .scale({ x: this.revealRippleScale, y: this.revealRippleScale })
+          .translate({ y: this.mailboxHeadHeight - 8 })
+          .hitTestBehavior(HitTestMode.None)
+      }
+      if (this.revealSpriteVisible) {
+        this.revealEnvelope()
+      }
+      if (this.revealAnimating) {
+        Column()
+          .width('100%')
+          .height(this.mailboxHeadHeight + this.pinnedAreaHeight)
+          .backgroundColor(Color.Transparent)
+          .onClick(() => { this.skipRevealAnimation(); })
+      }
+    }
+    .width('100%')
+  }
+
+  /** 邮箱式布局（置顶已掉落的新抵达信件 + 其余信件列表，唯一信箱布局）。 */
+  @Builder
+  mailboxRevealColumn() {
+    ListItem() {
+      this.mailboxRevealItem()
+    }
+    if (this.getFilteredLetters().length === 0) {
+      this.emptyState()
+    }
+    ForEach(this.mailboxListLetters(), (letter: TimeLetter) => {
+      ListItem() {
+        this.mailRow(letter)
+      }
+    }, (letter: TimeLetter) => this.letterKey(letter))
+  }
+
+  @Builder
+  rows(items: TimeLetter[]) {
+    if (items.length === 0) {
+      this.emptyState()
+    }
+    ForEach(items, (letter: TimeLetter) => {
+      ListItem() {
+        this.letterItem(letter)
+      }
+    }, (letter: TimeLetter) => this.letterKey(letter))
+  }
+
+  private daysFor(base: number): number[] {
+    const d = new Date(base);
+    const first = new Date(d.getFullYear(), d.getMonth(), 1, 9);
+    const result: number[] = [];
+    for (let n = 0; n < first.getDay(); n++) result.push(-n);
+    while (first.getMonth() === d.getMonth()) {
+      result.push(first.getTime());
+      first.setDate(first.getDate() + 1);
+    }
+    return result;
+  }
+
+  private days(): number[] {
+    return this.daysFor(this.day);
+  }
+
+  private sameDay(a: number, b: number): boolean {
+    return new Date(a).toDateString() === new Date(b).toDateString();
+  }
+
+  /** 日历只取已抵达信件：草稿与等待中信件不在日历页展示。 */
+  private onDay(day: number): TimeLetter[] {
+    return this.letters.filter((l: TimeLetter): boolean =>
+      l.status === 'arrived' && this.sameDay(l.arriveAt, day));
+  }
+
+  private dayLetters(): TimeLetter[] {
+    return this.onDay(this.day);
+  }
+
+  @Builder
+  calendarColumn() {
+    ListItem() {
+      Column({ space: 10 }) {
+        // 顶部日期区点击拉起日历选择 sheet 切换日期；行高 56vp 同标题行约定，保证 tap target。
+        Row() {
+          Text(formatDateTime(this.day).slice(0, 7).replace('-', '年') + '月').fontSize(24).fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.floating_card_text'))
+        }.width('100%')
+        .height(56)
+        .justifyContent(FlexAlign.Center)
+        .onClick(() => {
+          // 系统对话框确定按钮 SDK 不可禁用：用 onChange 跟踪显式选日，未选过时点确定不应用。
+          this.calPicked = false;
+          CalendarPickerDialog.show({
+            selected: new Date(this.day),
+            onChange: (value: Date) => {
+              this.calPicked = true;
+            },
+            onAccept: (value: Date) => {
+              if (!this.calPicked) {
+                this.toast($r('app.string.time_cal_no_pick'));
+                return;
+              }
+              const d = new Date(value);
+              this.day = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 9).getTime();
+            }
+          });
+        })
+        Grid() {
+          ForEach(this.contextForLetters().resourceManager.getStringSync($r('app.string.time_week').id).split(''),
+            (name: string) => {
+              GridItem() { Text(name).fontSize(12).fontColor($r('sys.color.font_secondary')) }
+            })
+          ForEach(this.days(), (d: number) => {
+            GridItem() {
+              if (d > 0) {
+                // 44vp 包裹层垂直居中：选中圆缩到 32vp 时行内位置不变；点按区整行。
+                Column() {
+                  Text(this.sameDay(d, this.now) ? $r('app.string.time_grid_today') : new Date(d).getDate().toString())
+                    .fontSize(15).textAlign(TextAlign.Center)
+                    .height(this.sameDay(d, this.day) ? 32 : 44)
+                    .width(this.sameDay(d, this.day) ? 32 : '100%')
+                    .decoration({ type: this.onDay(d).length ? TextDecorationType.Underline : TextDecorationType.None })
+                    .borderRadius(this.sameDay(d, this.day) ? 16 : 12)
+                    .backgroundColor(this.sameDay(d, this.day) ?
+                      $r('sys.color.icon_emphasize') : Color.Transparent)
+                    .fontColor(this.sameDay(d, this.day) ? $r('app.color.on_accent') : $r('app.color.floating_card_text'))
+                }.width('100%').height(44).justifyContent(FlexAlign.Center)
+                .onClick(() => { this.day = d; })
+              }
+            }
+          }, (d: number) => d.toString())
+        }.columnsTemplate('1fr 1fr 1fr 1fr 1fr 1fr 1fr').rowsGap(4).width('100%')
+      }.padding(12).borderRadius(16).backgroundColor($r('app.color.floating_card_bg'))
+    }
+    this.rows(this.dayLetters())
+  }
+
+
+
+  @Builder
+  collectionColumn() {
+    ListItem() {
+      Column({ space: 12 }) {
+        Row({ space: 16 }) {
+          this.count($r('app.string.time_album'), getStampPreview(this.letters).length)
+          this.count($r('app.string.time_collection_footprints'), getFootprints(this.letters))
+        }
+        Text($r('app.string.time_collection_stamps')).fontSize(14)
+        Grid() {
+          ForEach(getTimeMoods(), (m: TimeMood) => {
+            GridItem() {
+              Column() {
+                SymbolGlyph(m.icon).fontSize(24).fontColor([$r('sys.color.icon_emphasize')])
+                  .accessibilityText(m.name).opacity(this.hasStamp(m.id) ? 1 : 0.22)
+              }
+              .width('100%')
+              .height(28)
+              .justifyContent(FlexAlign.Center)
+              .alignItems(HorizontalAlign.Center)
+            }
+          }, (m: TimeMood) => m.id)
+        }
+        .columnsTemplate('1fr 1fr 1fr 1fr 1fr 1fr')
+        .rowsGap(10)
+        .width('100%')
+      }.width('100%').padding(16).borderRadius(16).backgroundColor($r('app.color.floating_card_bg'))
+    }
+    if (getStampPreview(this.letters).length === 0) {
+      this.emptyState()
+    }
+    ForEach(this.wallPairs(getStampPreview(this.letters)), (pair: TimeLetter[]) => {
+      ListItem() {
+        this.wallPairRow(pair)
+      }
+    }, (pair: TimeLetter[]) => this.wallPairKey(pair))
+  }
+
+  private hasStamp(id: string): boolean {
+    return getStampPreview(this.letters).some((l: TimeLetter) => l.moodId === id);
+  }
+
+  @Builder
+  count(label: Resource, n: number) {
+    Column({ space: 4 }) {
+      Text(n.toString()).fontSize(18).fontWeight(FontWeight.Bold).fontColor($r('sys.color.font_emphasize'))
+      Text(label).fontSize(12).fontColor($r('sys.color.font_secondary'))
+    }.layoutWeight(1)
+  }
+
+  private schedule(t: number, quick: boolean = false): void {
+    const earliest = getMinimumArriveTime();
+    if (!quick && (!Number.isFinite(t) || t < earliest)) {
+      this.toast($r('app.string.time_past'));
+      return;
+    }
+    // active 是 @State 对象：嵌套字段修改不会触发刷新，整体替换副本以同步底部时间胶囊。
+    const next: TimeLetter = copyLetter(this.active);
+    next.arriveAt = quick ? earliest : t;
+    next.quickMinute = quick;
+    this.active = next;
+    this.sheet = false;
+    this.changed();
+  }
+
+
+  private confirmSeal(): void {
+    if (this.active.quickMinute !== true &&
+      (!Number.isFinite(this.active.arriveAt) || this.active.arriveAt < getMinimumArriveTime())) {
+      this.toast($r('app.string.time_past'));
+      this.openTimeSheet();
+      return;
+    }
+    this.getUIContext().showAlertDialog({
+      message: this.active.quickMinute === true ? $r('app.string.time_confirm_quick') :
+        $r('app.string.time_confirm', formatDateTime(this.active.arriveAt)),
+      primaryButton: { value: $r('app.string.time_cancel'), action: () => {} },
+      secondaryButton: { value: $r('app.string.time_seal'), action: () => { this.closeLetter(true); } }
+    });
+  }
+
+  private choosePaper(p: TimePaperTemplate, closePanel: boolean = false): void {
+    // 只切换信纸，不往正文里写开篇语：模板引导语只在信纸头卡展示，正文保持用户自己写的内容。
+    const next: TimeLetter = copyLetter(this.active);
+    next.paperId = p.id;
+    this.active = next;
+    this.changed();
+    if (closePanel) this.sheet = false;
+  }
+
+  private mood(): TimeMood {
+    const moods = getTimeMoods();
+    return moods.find((m: TimeMood): boolean => m.id === this.active.moodId) ?? moods[0];
+  }
+
+  private formatShortDateTime(timestamp: number): string {
+    const d = new Date(timestamp);
+    const month = (d.getMonth() + 1).toString().padStart(2, '0');
+    const day = d.getDate().toString().padStart(2, '0');
+    const hour = d.getHours().toString().padStart(2, '0');
+    const minute = d.getMinutes().toString().padStart(2, '0');
+    return `${month}-${day} ${hour}:${minute}`;
+  }
+
+  private arrivalText(): ResourceStr {
+    return this.active.quickMinute === true ? $r('app.string.time_after_seal') : formatDateTime(this.active.arriveAt);
+  }
+
+  private openPanel(kind: string): void {
+    this.panelKind = kind;
+    if (kind === 'photo') {
+      this.photoMultiSelect = false;
+      this.refreshComposeThumbs();
+    }
+    this.sheet = true;
+  }
+
+  /** 第四胶囊：系统 showDatePickerDialog（UIContext）选送达日期时间，确定后写回 arriveAt。 */
+  private openTimeSheet(): void {
+    const earliest = getMinimumArriveTime();
+    const selected: number = this.active.quickMinute === true || !Number.isFinite(this.active.arriveAt) ?
+      earliest : Math.max(this.active.arriveAt, earliest);
+    this.getUIContext().showDatePickerDialog({
+      selected: new Date(selected),
+      start: new Date(earliest),
+      end: new Date(2100, 11, 31),
+      showTime: true,
+      useMilitaryTime: true,
+      onDateAccept: (value: Date): void => {
+        this.schedule(value.getTime());
+      }
+    });
+  }
+
+  private selectMood(id: string, closePanel: boolean): void {
+    const next: TimeLetter = copyLetter(this.active);
+    next.moodId = id;
+    this.active = next;
+    this.changed();
+    if (closePanel) this.sheet = false;
+  }
+
+  /** 当前信件附图列表（兼容旧单图 photoPath）。 */
+  private activePhotoPaths(): string[] {
+    return getLetterPhotoPaths(this.active);
+  }
+
+  private isPhotoSelected(path: string): boolean {
+    return this.activePhotoPaths().includes(path);
+  }
+
+  /** 更新当前信件附图：同步 photoPaths 与兼容字段 photoPath，并整体替换 active 触发刷新。 */
+  private applyActivePhotos(paths: string[]): void {
+    const next: TimeLetter = copyLetter(this.active);
+    next.photoPaths = paths.slice();
+    next.photoPath = paths.length > 0 ? paths[0] : undefined;
+    this.active = next;
+    this.changed();
+  }
+
+  /** 影像库网格点按：多选态切换该照片是否作为信件附图；普通态单选并关闭弹窗。 */
+  private onPhotoTap(photo: TravelPhoto, closeOnPick: boolean): void {
+    const current: string[] = this.activePhotoPaths();
+    if (this.photoMultiSelect) {
+      if (current.includes(photo.path)) {
+        this.applyActivePhotos(current.filter((p: string): boolean => p !== photo.path));
+      } else {
+        this.applyActivePhotos(current.concat([photo.path]));
+      }
+      return;
+    }
+    this.applyActivePhotos([photo.path]);
+    if (closeOnPick) this.sheet = false;
+  }
+
+  /** 移除当前信件全部附图（不删除影像库/系统相册原图）。 */
+  private removeActivePhotos(closePanel: boolean): void {
+    this.applyActivePhotos([]);
+    if (closePanel) this.sheet = false;
+  }
+
+  /** 从系统图库导入照片到旅行影像库（复用 TravelLibrary 导入与去重逻辑）。 */
+  private async importComposePhotos(retryUris?: string[], locationDenied: boolean = false): Promise<void> {
+    if (this.photoImporting) return;
+    this.photoImporting = true;
+    try {
+      const ctx: common.UIAbilityContext = this.contextForLetters();
+      let uris: string[] = retryUris ?? [];
+      let denied: boolean = locationDenied;
+      if (retryUris === undefined) {
+        const options: photoAccessHelper.PhotoSelectOptions = new photoAccessHelper.PhotoSelectOptions();
+        options.MIMEType = photoAccessHelper.PhotoViewMIMETypes.IMAGE_TYPE;
+        options.maxSelectNumber = 50;
+        const result = await new photoAccessHelper.PhotoViewPicker().select(options);
+        uris = result.photoUris;
+        if (uris.length === 0) return;
+        denied = !(await requestMediaLocationPermission(ctx));
+      }
+      this.toast($r('app.string.home_import_in_progress'));
+      const current = await loadPhotos(ctx, true);
+      const outcome: ImportOutcome = await importFromUris(ctx, uris, current);
+      const addedCount: number = outcome.added.length;
+      if (addedCount > 0) {
+        const nextList: TravelPhoto[] = current.concat(outcome.added);
+        try {
+          await savePhotos(ctx, nextList);
+        } catch {
+          await discardImportedPhotos(outcome.added);
+          this.getUIContext().getPromptAction().showToast({ message: $r('app.string.home_import_save_failed') });
+          return;
+        }
+        this.photos = nextList;
+        this.refreshComposeThumbs();
+      }
+      if (this.detached || !this.visible) return;
+      showImportResult(this.getUIContext(), ctx, outcome, denied, (failed: string[]): void => {
+        if (this.visible && !this.detached) this.importComposePhotos(failed, denied);
+      });
+    } catch {
+      this.getUIContext().getPromptAction().showToast({ message: $r('app.string.home_import_failed') });
+    } finally {
+      this.photoImporting = false;
+    }
+  }
+
+
+
+  @Builder
+  panelTitleRow(title: Resource) {
+    Text(title)
+      .fontSize(18)
+      .fontWeight(FontWeight.Bold)
+      .fontColor($r('app.color.floating_card_text'))
+      .width('100%')
+  }
+
+
+
+  @Builder
+  paperGrid(closeOnPick: boolean) {
+    Grid() {
+      ForEach(this.papers, (p: TimePaperTemplate) => {
+        GridItem() {
+          Stack({ alignContent: Alignment.TopEnd }) {
+            Column({ space: 6 }) {
+              Image(p.image)
+                .width('100%')
+                .height(62)
+                .objectFit(ImageFit.Cover)
+                .borderRadius(10)
+              Text(p.name)
+                .fontSize(12)
+                .fontColor($r('app.color.floating_card_text'))
+                .maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+                .textAlign(TextAlign.Center)
+                .width('100%')
+            }
+            .width('100%')
+            .padding(6)
+            .borderRadius(14)
+            .backgroundColor(this.active.paperId === p.id ?
+              $r('app.color.discover_selected_card_bg') : $r('app.color.floating_page_bg'))
+            .border({
+              width: this.active.paperId === p.id ? 2 : 0,
+              color: $r('sys.color.icon_emphasize')
+            })
+            if (this.active.paperId === p.id) {
+              SymbolGlyph($r('sys.symbol.checkmark_circle_fill'))
+                .fontSize(18)
+                .fontColor([$r('sys.color.icon_emphasize')])
+                .margin({ top: 2, right: 2 })
+            }
+          }
+          .width('100%')
+          .accessibilitySelected(this.active.paperId === p.id)
+          .onClick(() => { this.choosePaper(p, closeOnPick); })
+        }
+      }, (p: TimePaperTemplate) => p.id)
+    }
+    .columnsTemplate('1fr 1fr 1fr 1fr')
+    .columnsGap(8)
+    .rowsGap(10)
+    .width('100%')
+  }
+
+  @Builder
+  moodChoices(closeOnPick: boolean) {
+    Grid() {
+      ForEach(getTimeMoods(), (m: TimeMood) => {
+        GridItem() {
+          Row({ space: 6 }) {
+            SymbolGlyph(m.icon)
+              .fontSize(22)
+              .fontColor([this.active.moodId === m.id ?
+                $r('sys.color.icon_emphasize') : $r('sys.color.font_secondary')])
+            Text(m.name)
+              .fontSize(14)
+              .fontWeight(this.active.moodId === m.id ? FontWeight.Medium : FontWeight.Normal)
+              .fontColor(this.active.moodId === m.id ?
+                $r('sys.color.icon_emphasize') : $r('app.color.floating_card_text'))
+            if (this.active.moodId === m.id) {
+              SymbolGlyph($r('sys.symbol.checkmark_circle_fill'))
+                .fontSize(16)
+                .fontColor([$r('sys.color.icon_emphasize')])
+            }
+          }
+          .width('100%')
+          .height(60)
+          .justifyContent(FlexAlign.Center)
+          .alignItems(VerticalAlign.Center)
+          .borderRadius(14)
+          .backgroundColor(this.active.moodId === m.id ?
+            $r('app.color.discover_selected_card_bg') : $r('app.color.floating_page_bg'))
+          .border({
+            width: this.active.moodId === m.id ? 2 : 0,
+            color: $r('sys.color.icon_emphasize')
+          })
+          .accessibilitySelected(this.active.moodId === m.id)
+          .onClick(() => { this.selectMood(m.id, closeOnPick); })
+        }
+      }, (m: TimeMood) => m.id)
+    }
+    .columnsTemplate('1fr 1fr 1fr')
+    .columnsGap(8)
+    .rowsGap(8)
+    .width('100%')
+  }
+
+  /** 预取影像库缩略图（沿用首页 200×200 缓存），并等待在途解码完成后刷新网格。 */
+  private async refreshComposeThumbs(): Promise<void> {
+    const list: TravelPhoto[] = this.photos.slice();
+    if (list.length === 0) {
+      return;
+    }
+    const preloader: PhotoPreloader = PhotoPreloader.getInstance();
+    try {
+      await preloader.preload(list, 100);
+      await preloader.waitForPhotos(list);
+    } catch {
+      // 预解码失败时回退原图路径加载，不阻塞选择。
+    }
+    if (!this.detached) {
+      this.photoThumbsTick++;
+    }
+  }
+
+  private photoThumbSource(photo: TravelPhoto): image.PixelMap | string {
+    if (this.photoThumbsTick >= 0) {
+      const cached: image.PixelMap | null = PhotoPreloader.getInstance().getCached(photo.id);
+      if (cached !== null) {
+        return cached;
+      }
+    }
+    return 'file://' + photo.path;
+  }
+
+  /** 影像库弹窗按首页同一分类规则分组（时间/地点/主题）。 */
+  private photoGroups(): PhotoGroup[] {
+    return resolvePhotoGroups(this.photos, this.photoDimension);
+  }
+
+  @Builder
+  photoDimensionTab(label: ResourceStr, dim: number) {
+    Column() {
+      Text(label)
+        .fontSize(16)
+        .fontWeight(FontWeight.Medium)
+        .fontColor(this.photoDimension === dim
+          ? $r('sys.color.font_emphasize') : $r('app.color.floating_card_text'))
+        .textAlign(TextAlign.Center)
+        .maxLines(1)
+        .opacity(this.photoDimension === dim ? 1 : INACTIVE_TITLE_OPACITY)
+    }
+    .height(36)
+    .constraintSize({ minWidth: 62 })
+    .padding({ left: 10, right: 10 })
+    .justifyContent(FlexAlign.Center)
+    .accessibilitySelected(this.photoDimension === dim)
+    .onClick(() => { this.photoDimension = dim; })
+  }
+
+  @Builder
+  photoCell(photo: TravelPhoto, position: number, closeOnPick: boolean) {
+    GridItem() {
+      Stack({ alignContent: Alignment.TopEnd }) {
+        Image(this.photoThumbSource(photo))
+          .width('100%')
+          .aspectRatio(1)
+          .objectFit(ImageFit.Cover)
+          .borderRadius(12)
+          .autoResize(true)
+          .interpolation(ImageInterpolation.Medium)
+          .border({
+            width: this.isPhotoSelected(photo.path) ? 2 : 0,
+            color: $r('sys.color.icon_emphasize')
+          })
+        if (this.isPhotoSelected(photo.path)) {
+          SymbolGlyph($r('sys.symbol.checkmark_circle_fill'))
+            .fontSize(18)
+            .fontColor([$r('sys.color.icon_emphasize')])
+            .margin({ top: 4, right: 4 })
+        }
+      }
+      .width('100%')
+      .accessibilityText(photoLabel(photo, position))
+      .focusable(true)
+      .accessibilitySelected(this.isPhotoSelected(photo.path))
+      .onClick(() => { this.onPhotoTap(photo, closeOnPick); })
+    }
+  }
+
+  @Builder
+  photoGroupSection(group: PhotoGroup, dim: number, closeOnPick: boolean) {
+    Column({ space: 8 }) {
+      if (dim === PHOTO_DIM_THEME && group.showBasisHeader) {
+        Text(themeBasisTitle(group.basisId))
+          .fontSize(13)
+          .fontWeight(FontWeight.Medium)
+          .fontColor($r('sys.color.font_secondary'))
+          .width('100%')
+          .padding({ top: 8 })
+      }
+      Text(photoGroupTitle(group, dim))
+        .fontSize(18)
+        .fontWeight(FontWeight.Medium)
+        .fontColor($r('app.color.floating_card_text'))
+        .width('100%')
+      Grid() {
+        ForEach(group.photos, (photo: TravelPhoto, position: number) => {
+          this.photoCell(photo, position, closeOnPick)
+        }, (photo: TravelPhoto) => photo.id)
+      }
+      .columnsTemplate('1fr 1fr 1fr 1fr')
+      .columnsGap(10)
+      .rowsGap(10)
+      .width('100%')
+    }
+    .width('100%')
+    .alignItems(HorizontalAlign.Start)
+  }
+
+  @Builder
+  photoChoices(closeOnPick: boolean) {
+    if (this.photos.length > 0) {
+      Column({ space: 16 }) {
+        ForEach(this.photoGroups(), (group: PhotoGroup, index: number) => {
+          this.photoGroupSection(group, this.photoDimension, closeOnPick)
+        }, (group: PhotoGroup, index: number): string =>
+          `${this.photoDimension}:${photoGroupKey(group, index)}`)
+      }
+      .width('100%')
+    } else {
+      Column({ space: 8 }) {
+        SymbolGlyph($r('sys.symbol.picture_fill'))
+          .fontSize(32)
+          .fontColor([$r('sys.color.font_secondary')])
+        Text($r('app.string.time_none'))
+          .fontSize(13)
+          .fontColor($r('sys.color.font_secondary'))
+          .textAlign(TextAlign.Center)
+      }
+      .width('100%')
+      .padding({ top: 32, bottom: 32 })
+      .justifyContent(FlexAlign.Center)
+      .alignItems(HorizontalAlign.Center)
+    }
+  }
+
+  @Builder
+  paperPanel(closeOnPick: boolean) {
+    Scroll() {
+      Column({ space: 12 }) {
+        this.panelTitleRow($r('app.string.time_paper'))
+        this.paperGrid(closeOnPick)
+      }
+      .padding({ left: 16, right: 16, top: 12, bottom: 24 })
+      .width('100%')
+    }.width('100%')
+  }
+
+  @Builder
+  moodPanel(closeOnPick: boolean) {
+    Scroll() {
+      Column({ space: 12 }) {
+        this.panelTitleRow($r('app.string.time_mood'))
+        this.moodChoices(closeOnPick)
+      }
+      .padding({ left: 16, right: 16, top: 12, bottom: 24 })
+      .width('100%')
+    }.width('100%')
+  }
+
+  /** 影像库弹窗标题行图标按钮（与首页标题胶囊的操作图标规格一致：20fp 系统 symbol / 40×36 命中区）。
+   *  仅传静态 kind，动态状态在构建函数内现取，避免 @Builder 按值传参不刷新。 */
+  private allPhotosSelected(): boolean {
+    if (this.photos.length === 0) return false;
+    const attached: string[] = this.activePhotoPaths();
+    return this.photos.every((photo: TravelPhoto): boolean => attached.includes(photo.path));
+  }
+
+  /** 首页同款多选入口：未多选时进入多选；多选态再次点击按“全选/取消全选”切换全部照片。 */
+  private onPhotoMultiAction(): void {
+    if (!this.photoMultiSelect) {
+      this.photoMultiSelect = true;
+      return;
+    }
+    if (this.allPhotosSelected()) {
+      this.applyActivePhotos([]);
+    } else {
+      this.applyActivePhotos(this.photos.map((photo: TravelPhoto): string => photo.path));
+    }
+  }
+
+  private photoActionUsesMediaIcon(kind: string): boolean {
+    return kind === 'multi' && this.photoMultiSelect && this.photos.length > 0 && !this.allPhotosSelected();
+  }
+
+  private photoActionIcon(kind: string): Resource {
+    if (kind === 'multi') {
+      if (!this.photoMultiSelect || this.photos.length === 0) return $r('sys.symbol.checkmark_square');
+      return this.allPhotosSelected() ? $r('sys.symbol.checkmark_circle_fill') :
+        $r('sys.media.ohos_ic_public_select_all');
+    }
+    if (kind === 'import') {
+      return this.photoMultiSelect ? $r('sys.symbol.checkmark') : $r('sys.symbol.plus');
+    }
+    return $r('sys.symbol.minus_circle');
+  }
+
+  private photoActionLabel(kind: string): Resource {
+    if (kind === 'multi') {
+      if (!this.photoMultiSelect) return $r('app.string.home_multi_select');
+      return this.allPhotosSelected() ? $r('app.string.home_deselect_all_photos') :
+        $r('app.string.home_select_all_photos');
+    }
+    if (kind === 'import') {
+      return this.photoMultiSelect ? $r('app.string.time_done') : $r('app.string.home_import_photos');
+    }
+    return $r('app.string.time_clear');
+  }
+
+  private photoActionEnabled(kind: string): boolean {
+    if (kind === 'remove') {
+      return !this.photoImporting && this.activePhotoPaths().length > 0;
+    }
+    if (kind === 'import' && this.photoMultiSelect) {
+      return true;
+    }
+    return !this.photoImporting;
+  }
+
+  private photoActionActive(kind: string): boolean {
+    return kind === 'multi' && this.photoMultiSelect;
+  }
+
+  private onPhotoAction(kind: string): void {
+    if (kind === 'multi') {
+      this.onPhotoMultiAction();
+    } else if (kind === 'import') {
+      if (this.photoMultiSelect) {
+        // 多选态「完成」：结束多选并关闭弹窗（已选附图已实时写入 active）。
+        this.photoMultiSelect = false;
+        this.sheet = false;
+      } else {
+        this.importComposePhotos();
+      }
+    } else {
+      this.removeActivePhotos(true);
+    }
+  }
+
+  @Builder
+  photoPanelAction(kind: string) {
+    Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.TEXTUAL }) {
+      if (this.photoActionUsesMediaIcon(kind)) {
+        Image(this.photoActionIcon(kind))
+          .width(20)
+          .height(20)
+          .fillColor(this.photoActionEnabled(kind) ? $r('sys.color.icon_emphasize') : $r('sys.color.font_secondary'))
+      } else {
+        SymbolGlyph(this.photoActionIcon(kind))
+          .fontSize(20)
+          .fontColor([this.photoActionEnabled(kind) ? $r('sys.color.icon_emphasize') : $r('sys.color.font_secondary')])
+      }
+    }
+    .width(40)
+    .height(36)
+    .padding(0)
+    .enabled(this.photoActionEnabled(kind))
+    .opacity(this.photoActionEnabled(kind) ? 1 : 0.4)
+    .backgroundColor(this.photoActionActive(kind) ? $r('app.color.discover_selected_card_bg') : Color.Transparent)
+    .accessibilityText(this.photoActionLabel(kind))
+    .onClick(() => { this.onPhotoAction(kind); })
+  }
+
+  @Builder
+  photoPanel(closeOnPick: boolean) {
+    Column({ space: 12 }) {
+      Row({ space: 4 }) {
+        Text($r('app.string.time_photo'))
+          .fontSize(18)
+          .fontWeight(FontWeight.Bold)
+          .fontColor($r('app.color.floating_card_text'))
+        Blank()
+        this.photoPanelAction('multi')
+        this.photoPanelAction('import')
+        this.photoPanelAction('remove')
+      }
+      .width('100%')
+      .alignItems(VerticalAlign.Center)
+      Row() {
+        this.photoDimensionTab($r('app.string.time_photo_dim_time'), PHOTO_DIM_TIME)
+        this.photoDimensionTab($r('app.string.time_photo_dim_place'), PHOTO_DIM_PLACE)
+        this.photoDimensionTab($r('app.string.time_photo_dim_theme'), PHOTO_DIM_THEME)
+      }
+      .width('100%')
+      .height(36)
+      .alignItems(VerticalAlign.Center)
+      Scroll() {
+        this.photoChoices(closeOnPick)
+      }
+      .width('100%')
+      .layoutWeight(1)
+      .scrollBar(BarState.Off)
+      .align(Alignment.Top)
+      .backgroundColor(Color.Transparent)
+    }
+    .padding({ left: 16, right: 16, top: 12, bottom: 0 })
+    .width('100%')
+    .height('100%')
+    .backgroundColor(Color.Transparent)
+  }
+
+  @Builder
+  editorSheet() {
+    if (this.panelKind === 'paper') {
+      this.paperPanel(true)
+    } else if (this.panelKind === 'mood') {
+      this.moodPanel(true)
+    } else {
+      this.photoPanel(true)
+    }
+  }
+
+  /** 「确认封存」图标内容：信封 symbol（系统图标优先），材质由外层 GlassCapsule THICK 档承载。 */
+  @Builder
+  sealCapsuleContent() {
+    SymbolGlyph($r('sys.symbol.envelope_fill'))
+      .fontSize(20)
+      .fontColor([$r('sys.color.icon_emphasize')])
+  }
+
+  @Builder
+  letterTitleBar() {
+    if (this.active.status === 'draft') {
+      Row({ space: 8 }) {
+        Blank()
+        // 确认封存：圆形玻璃图标按钮（信封 symbol），THICK 档沉浸材质与底部胶囊同源；
+        // 返回按钮已移除，关闭走系统返回手势 / 侧滑（bindContentCover onWillDismiss → closeLetter）。
+        GlassCapsule({
+          capsuleWidth: 40,
+          capsuleHeight: 40,
+          hitTestTransparent: true,
+          useFixedStyle: true,
+          fixedStyle: uiMaterial.ImmersiveStyle.THICK,
+          content: (): void => { this.sealCapsuleContent(); }
+        })
+        .accessibilityText($r('app.string.time_seal'))
+        .enabled(!this.busy && !this.closing)
+        .onClick(() => { this.confirmSeal(); })
+      }
+      .width('100%')
+      .height('100%')
+      .alignItems(VerticalAlign.Center)
+    }
+  }
+
+  @Builder
+  paperLetterhead() {
+    Row({ space: 12 }) {
+      Image(this.paper(this.active.paperId).image)
+        .width(92)
+        .height(74)
+        .borderRadius(12)
+        .objectFit(ImageFit.Cover)
+      Column({ space: 4 }) {
+        Text(this.paper(this.active.paperId).name)
+          .fontSize(16)
+          .fontWeight(FontWeight.Bold)
+          .fontColor($r('app.color.time_paper_text'))
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+        Text(this.paper(this.active.paperId).opening)
+          .fontSize(12)
+          .lineHeight(17)
+          .fontColor($r('app.color.time_paper_muted'))
+          .maxLines(2)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+      }
+      .layoutWeight(1)
+      .alignItems(HorizontalAlign.Start)
+    }
+    .width('100%')
+    .padding(12)
+    // 信纸头卡四角圆角（上圆下圆）。
+    .borderRadius(16)
+    .backgroundColor($r('app.color.time_paper_bg'))
+    .border({ width: 1, color: $r('app.color.time_paper_line') })
+  }
+
+  // 半模态材质只建一次并复用：bindSheet 的 options 每次渲染都会重算，若这里 new 材质，
+  // 面板内每次点选（状态变化）都会重新下发材质、材质层重算一次 → 实机表现为面板轻微抖动。
+  private sheetMaterialCache: uiMaterial.Material | undefined = undefined;
+
+  /**
+   * 半模态面板材质：与胶囊同源（共享工厂），固定 THICK 档——官方推荐弹窗类用较厚材质以清晰分离内容与背景。
+   * interactive 传 false：大面板若开启交互形变/光感反馈，点选面板内容时整块面板会跟着形变（同样是抖动来源）。
+   */
+  private sheetMaterial(): uiMaterial.Material {
+    if (this.sheetMaterialCache === undefined) {
+      this.sheetMaterialCache = immersiveCapsuleMaterial(undefined, uiMaterial.ImmersiveStyle.THICK, false);
+    }
+    return this.sheetMaterialCache;
+  }
+
+
+
+  // 胶囊图标/文案在渲染时按 kind 从 active 现取：@Builder 实参按值传递，若把选中值当参数传入，
+  // 面板里改选后胶囊不会刷新；只传静态 kind，状态读取留在构建函数内才能同步（同 columnItems 注释）。
+  private dockIcon(kind: string): Resource {
+    if (kind === 'paper') return $r('sys.symbol.doc_text');
+    if (kind === 'mood') return this.mood().icon;
+    if (kind === 'photo') return $r('sys.symbol.picture_fill');
+    return $r('sys.symbol.clock');
+  }
+
+  private dockText(kind: string): ResourceStr {
+    if (kind === 'paper') return this.paper(this.active.paperId).name;
+    if (kind === 'mood') return this.mood().name;
+    if (kind === 'photo') {
+      return this.activePhotoPaths().length > 0 ? $r('app.string.time_photo_chosen') : $r('app.string.time_photo');
+    }
+    return this.active.quickMinute === true ? $r('app.string.time_quick') : this.formatShortDateTime(this.active.arriveAt);
+  }
+
+  /** 胶囊显示状态键：任一值变化即为该胶囊换 ForEach key，强制重建 GlassCapsule 内部内容。 */
+  private dockKey(kind: string): string {
+    if (kind === 'paper') return this.active.paperId;
+    if (kind === 'mood') return this.active.moodId;
+    if (kind === 'photo') return this.activePhotoPaths().join('|') || '0';
+    return this.active.quickMinute === true ? 'quick' : this.active.arriveAt.toString();
+  }
+
+  private dockLabel(kind: string): Resource {
+    if (kind === 'paper') return $r('app.string.time_paper');
+    if (kind === 'mood') return $r('app.string.time_mood');
+    if (kind === 'photo') return $r('app.string.time_photo');
+    return $r('app.string.time_delivery_time');
+  }
+
+  /** 底部悬浮胶囊公共内容行：图标 + 文案，固定宽度内居中（写信工具条与回信页共用）。 */
+  @Builder
+  dockCapsuleRow(icon: Resource, text: ResourceStr) {
+    Row({ space: 5 }) {
+      SymbolGlyph(icon)
+        .fontSize(15)
+        .fontColor([$r('sys.color.icon_emphasize')])
+      Text(text)
+        .fontSize(12)
+        .fontWeight(FontWeight.Medium)
+        .fontColor($r('app.color.floating_card_text'))
+        .maxLines(1)
+    }
+    .width('100%')
+    .justifyContent(FlexAlign.Center)
+    .alignItems(VerticalAlign.Center)
+  }
+
+  /** 底部工具条胶囊内容：图标 + 文案，固定宽度内居中。 */
+  @Builder
+  panelCapsuleContent(kind: string) {
+    this.dockCapsuleRow(this.dockIcon(kind), this.dockText(kind))
+  }
+
+  /** 底部工具条胶囊：GlassCapsule 承载材质（与半模态面板同源 THICK 档），宽度固定；kind 决定内容与点击行为。 */
+  @Builder
+  panelCapsule(kind: string, width: number) {
+    GlassCapsule({
+      capsuleHeight: 38,
+      capsuleWidth: width,
+      hitTestTransparent: true,
+      useFixedStyle: true,
+      fixedStyle: uiMaterial.ImmersiveStyle.THICK,
+      content: (): void => { this.panelCapsuleContent(kind); }
+    })
+    .accessibilityText(this.dockLabel(kind))
+    .onClick(() => { if (kind === 'time') { this.openTimeSheet(); } else { this.openPanel(kind); } })
+  }
+
+  @Builder
+  dockSlot(kind: string, width: number) {
+    // GlassCapsule 内部 Navigation title 不随父级状态刷新：按当前显示值换 key 重建胶囊。
+    ForEach([this.dockKey(kind)], (key: string) => {
+      this.panelCapsule(kind, width)
+    }, (key: string) => kind + ':' + key)
+  }
+
+  @Builder
+  paperDock() {
+    // 全出血横滚行：负 margin 让裁切落在屏幕边，内层 Row 恢复 16vp 留白（editor() 同配方）。
+    Scroll() {
+      Row({ space: 4 }) {
+        // 四胶囊宽度与间距按最窄手机宽度收紧：80+56+80+104+3×4+2×16=364vp，366vp 屏（Mate 80 Pro）可四枚同屏；
+        // 更窄机型仍由外层横向 Scroll 兜底。文案最长：信纸/照片 4 字，时间「12-23 09:00」。
+        this.dockSlot('paper', 80)
+        this.dockSlot('mood', 56)
+        this.dockSlot('photo', 80)
+        this.dockSlot('time', 104)
+      }.padding({ left: 16, right: 16 })
+      .constraintSize({ maxWidth: CONTENT_MAX_WIDTH })
+    }
+    .margin({ left: -16, right: -16 })
+    .scrollable(ScrollDirection.Horizontal)
+    .scrollBar(BarState.Off)
+    .width('100%')
+    .align(Alignment.Start)
+    // 去掉浅灰底带：透明背景让信纸/沉浸材质直接透出，不再有白边遮挡。
+    .padding({ top: 8, bottom: 10 + this.navigationIndicatorHeight })
+    .backgroundColor(Color.Transparent)
+  }
+
+  @Builder
+  paperEditor() {
+    Stack({ alignContent: Alignment.Bottom }) {
+      List({ scroller: this.letterScroller }) {
+        ListItem() {
+          Column({ space: 10 }) {
+            this.paperLetterhead()
+            if (this.replyOriginTime > 0) {
+              Text($r('app.string.time_reply_original', formatDateTime(this.replyOriginTime)))
+                .fontSize(13)
+                .fontColor($r('sys.color.font_secondary'))
+                .width('100%')
+            }
+            TextInput({ text: this.active.title, placeholder: $r('app.string.time_title') })
+              .maxLength(80)
+              .height(52)
+              .fontSize(22)
+              .fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.floating_card_text'))
+              .placeholderColor($r('sys.color.font_secondary'))
+              .backgroundColor(Color.Transparent)
+              .padding({ left: 0, right: 0 })
+              .onChange((v: string) => { this.active.title = v; this.changed(); })
+            // 正文不设固定高度/layoutWeight：TextArea 高度随内容自适应，滚动交给外层 List，
+            // 否则 TextArea 内部滚动会在松手后回跳到光标处，长文无法滑回顶部。
+            TextArea({ text: this.active.content, placeholder: $r('app.string.time_body'), controller: this.bodyController })
+              .id('letterBody')
+              .maxLength(20000)
+              .constraintSize({ minHeight: 280 })
+              .fontSize(16)
+              .lineHeight(28)
+              .fontColor($r('app.color.floating_card_text'))
+              .placeholderColor($r('sys.color.font_secondary'))
+              .backgroundColor(Color.Transparent)
+              .padding({ left: 0, right: 0, top: 0, bottom: 0 })
+              // 滚动交给 List 后系统不再自动把光标带入视野：输入后自行把光标行带回可视区。
+              .onChange((v: string) => {
+                this.active.content = v;
+                this.changed();
+                this.revealCaret();
+              })
+          }
+          .width('100%')
+          .padding({ left: 16, right: 16 })
+          .enabled(!this.closing)
+        }
+      }
+      .id('letterList')
+      .width('100%')
+      .height('100%')
+      .constraintSize({ maxWidth: CONTENT_MAX_WIDTH })
+      .clip(true)
+      .contentStartOffset(this.listStartOffset())
+      // 末尾留白让开全出血工具条与手势区。
+      .contentEndOffset(100 + this.navigationIndicatorHeight)
+      .scrollBar(BarState.Off)
+      .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
+      .transition(heroSwitchTransition(this.motion))
+
+      this.paperDock()
+    }
+    .width('100%')
+    .height('100%')
+    // showClose:false 去掉系统半模态右上角关闭按钮；下拉/返回手势仍可关闭。
+    // systemMaterial 让面板与底部胶囊同材质（共享工厂 THICK 档）；高度 MEDIUM=窗口 60%（手机推荐规格）。
+    .bindSheet($$this.sheet, this.editorSheet(), {
+      height: SheetSize.MEDIUM,
+      dragBar: true,
+      showClose: false,
+      systemMaterial: this.sheetMaterial()
+    })
+  }
+
+  @Builder
+  reader() {
+    Text(this.active.title).fontSize(22).fontWeight(FontWeight.Bold)
+    Text(formatDateTime(this.active.arriveAt)).fontSize(13).fontColor($r('sys.color.font_secondary'))
+    ForEach(getTimeMoods().filter((m: TimeMood) => m.id === this.active.moodId), (m: TimeMood) => {
+      Row({ space: 6 }) {
+        SymbolGlyph(m.icon).fontSize(18).fontColor([$r('sys.color.icon_emphasize')])
+        Text(m.name).fontSize(13)
+      }
+    }, (m: TimeMood) => m.id)
+    Text(this.active.content).fontSize(16).lineHeight(28).width('100%')
+      .onAppear(() => { this.markRead(); })
+  }
+
+  private readerDockIcon(kind: string): Resource {
+    if (kind === 'photo') {
+      return $r('sys.symbol.picture_fill');
+    }
+    if (kind === 'favorite') {
+      return this.active.isFavorited ? $r('sys.symbol.star_fill') : $r('sys.symbol.star');
+    }
+    return $r('sys.symbol.arrowshape_turn_up_left');
+  }
+
+  private readerDockText(kind: string): Resource {
+    if (kind === 'photo') {
+      return $r('app.string.time_photo_count', this.readerPhotoPaths().length);
+    }
+    if (kind === 'favorite') {
+      return this.active.isFavorited ? $r('app.string.time_undo') : $r('app.string.time_favorite');
+    }
+    return $r('app.string.time_reply');
+  }
+
+  private readerPhotoPaths(): string[] {
+    return getLetterPhotoPaths(this.active);
+  }
+
+  private readerCapsuleScale(): number {
+    const rawScale: number = this.contextForLetters().config.fontSizeScale ?? 1;
+    if (!Number.isFinite(rawScale) || rawScale < 1) {
+      return 1;
+    }
+    return rawScale;
+  }
+
+  private readerCapsuleWidth(): number {
+    const scale: number = this.readerCapsuleScale();
+    const count: number = this.readerPhotoPaths().length > 0 ? 3 : 2;
+    let windowWidth: number = this.viewportWidth;
+    if (!Number.isFinite(windowWidth) || windowWidth <= 0) {
+      windowWidth = 366;
+    }
+    const limitedWidth: number = Math.min(windowWidth, CONTENT_MAX_WIDTH);
+    const innerWidth: number = limitedWidth - 2 * 16 - (count - 1) * 6;
+    const shared: number = Math.floor(innerWidth / count);
+    const capped: number = Math.min(160, shared);
+    const minWidth: number = 100 * scale;
+    return Math.max(capped, minWidth);
+  }
+
+  private readerCapsuleHeight(): number {
+    return 38 * this.readerCapsuleScale();
+  }
+
+  private readerFavoriteKey(): string {
+    return `${this.active.isFavorited ? '1' : '0'}-${this.readerCapsuleWidth()}`;
+  }
+
+  /** 打开收信页影像库：以信件附图构建临时预览列表（全屏查看/左右滑/双指缩放）。 */
+  private openLetterPhotos(): void {
+    const paths: string[] = this.readerPhotoPaths();
+    if (paths.length === 0) {
+      return;
+    }
+    this.letterPreviewPhotos = paths.map((path: string, index: number): TravelPhoto => ({
+      id: this.active.id + '_photo_' + index.toString(),
+      path: path,
+      takenDate: '',
+      place: '',
+      theme: ''
+    }));
+    this.letterPreviewIndex = 0;
+    this.letterPreviewVisible = true;
+  }
+
+  @Builder
+  letterPhotoPreview() {
+    PhotoPreview({
+      isShow: this.letterPreviewVisible,
+      photos: this.letterPreviewPhotos,
+      initialIndex: this.letterPreviewIndex,
+      origin: this.letterPreviewOrigin,
+      onPreviewDisappear: (): void => {
+        this.letterPreviewVisible = false;
+      }
+    })
+  }
+
+  @Builder
+  readerCapsuleContent(kind: string) {
+    this.dockCapsuleRow(this.readerDockIcon(kind), this.readerDockText(kind))
+  }
+
+  /** 回信页底部悬浮胶囊：与写信工具条同源 THICK 玻璃材质/高度/文案规格；按底部胶囊数量自适应宽度。 */
+  @Builder
+  readerCapsule(kind: string, width: number) {
+    GlassCapsule({
+      capsuleHeight: this.readerCapsuleHeight(),
+      capsuleWidth: width,
+      hitTestTransparent: true,
+      useFixedStyle: true,
+      fixedStyle: uiMaterial.ImmersiveStyle.THICK,
+      content: (): void => { this.readerCapsuleContent(kind); }
+    })
+    .accessibilityText(this.readerDockText(kind))
+    .focusable(true)
+    .enabled(!this.busy && !this.closing)
+    .scale({
+      x: kind === 'favorite' ? this.favoriteIconScale : 1,
+      y: kind === 'favorite' ? this.favoriteIconScale : 1
+    })
+    .onClick(() => {
+      if (kind === 'favorite') {
+        this.favorite();
+      } else if (kind === 'photo') {
+        this.openLetterPhotos();
+      } else {
+        if (!this.ready || this.busy || this.closing) return;
+        const original = this.active;
+        this.openLetter(createReplyDraft(original));
+        this.replyOriginTime = original.arriveAt;
+        this.changed();
+      }
+    })
+  }
+
+  @Builder
+  readerDock() {
+    Scroll() {
+      Row({ space: 6 }) {
+        ForEach([this.readerFavoriteKey()], (key: string) => {
+          this.readerCapsule('favorite', this.readerCapsuleWidth())
+        }, (key: string) => `reader-favorite-${key}`)
+        this.readerCapsule('reply', this.readerCapsuleWidth())
+        if (this.readerPhotoPaths().length > 0) {
+          ForEach([this.readerPhotoPaths().join('|')], (photoKey: string) => {
+            this.readerCapsule('photo', this.readerCapsuleWidth())
+          }, (photoKey: string) => `reader-photo-${photoKey}`)
+        }
+      }
+      .padding({ left: 16, right: 16 })
+    }
+    .margin({ left: -16, right: -16 })
+    .scrollable(ScrollDirection.Horizontal)
+    .scrollBar(BarState.Off)
+    .width('100%')
+    .align(Alignment.Center)
+    .padding({ top: 8, bottom: 10 + this.navigationIndicatorHeight })
+    .backgroundColor(Color.Transparent)
+  }
+
+  @Builder
+  letterScreen() {
+    // 与标签页同一沉浸配方（BlurredTitlePage）：
+    // HdsNavigation 渐变模糊标题栏浮于内容之上；各写信样式自带 List 滚动面，
+    // expandSafeArea 扩展进状态栏与手势区，contentStartOffset/contentEndOffset 定位首末项。
+    BlurredTitlePage({
+      scrollers: [this.letterScroller],
+      titleTopInset: this.statusBarHeight,
+      titleContent: (): void => this.letterTitleBar(),
+      pageContent: (): void => this.letterPage()
+    })
+  }
+
+  @Builder
+  readerPage() {
+    Stack({ alignContent: Alignment.Bottom }) {
+      List({ scroller: this.letterScroller }) {
+        ListItem() {
+          Column({ space: 14 }) {
+            this.paperLetterhead()
+            this.reader()
+          }.width('100%')
+          // 左右留白放在内容 Column 上：横向滚动行随留白内缩，不再贴屏幕边被裁切。
+          .padding({ left: 16, right: 16 })
+          .enabled(!this.closing)
+        }
+      }.width('100%')
+      .height('100%')
+      .constraintSize({ maxWidth: CONTENT_MAX_WIDTH })
+      .clip(true)
+      .contentStartOffset(this.listStartOffset())
+      // 末尾留白让开底部悬浮胶囊与手势区（同写信页工具条）。
+      .contentEndOffset(62 + this.readerCapsuleHeight() + this.navigationIndicatorHeight)
+      .scrollBar(BarState.Off)
+      .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
+      .transition(heroSwitchTransition(this.motion))
+
+      this.readerDock()
+    }
+    .width('100%')
+    .height('100%')
+    .bindContentCover($$this.letterPreviewVisible, this.letterPhotoPreview(), {
+      transition: TransitionEffect.asymmetric(
+        TransitionEffect.opacity(0).animation({ duration: 250, curve: curves.interpolatingSpring(0, 1, 228, 22) }),
+        TransitionEffect.opacity(0).animation({ duration: 250, curve: curves.interpolatingSpring(0, 1, 228, 22) })
+      ),
+      onDisappear: (): void => {
+        if (!this.letterPreviewVisible) {
+          this.letterPreviewPhotos = [];
+        }
+      }
+    })
+  }
+
+  @Builder
+  letterPage() {
+    if (this.active.status === 'draft') {
+      // 写信页固定为沉浸信纸（其余样式已随设置移除）。
+      this.paperEditor()
+    } else if (this.active.status === 'arrived') {
+      this.readerPage()
+    }
+  }
+
+  @State private mailboxRevision: number = 0;
+
+  private onMailboxChange(): void {
+    this.mailboxRevision++;
+    this.syncPinnedHeight();
+  }
+
+  // Builder 实参按值传递，数据变化时同步更新统计与列表，保留外层滚动容器。
+  @Builder
+  columnItems(index: number) {
+    ForEach([this.mailboxRevision], (revision: number) => {
+      if (index === 0) {
+        ForEach([this.mailboxFilter], (filter: TimeMailboxFilter) => {
+          this.mailboxRevealColumn()
+        }, (filter: TimeMailboxFilter) => filter)
+      } else if (index === 1) {
+        ForEach([this.day], (day: number) => {
+          this.calendarColumn()
+        }, (day: number) => day.toString())
+      } else {
+        this.collectionColumn()
+      }
+    }, (revision: number) => revision.toString())
+  }
+
+  @Builder
+  refreshableColumn(index: number) {
+    RefreshableList({
+      refreshRequest: this.columnRefreshRequests[index],
+      bottomInset: this.bottomInset,
+      listItemSpacing: 10,
+      listStartOffset: TITLE_LIST_START_OFFSET,
+      endOffsetExtra: index === 0 ? 68 : 0,
+      scroller: this.columnScrollers[index],
+      onRefresh: (): void => {
+        this.reload();
+      },
+      onRefreshFailure: (): void => {
+        try {
+          this.getUIContext().getPromptAction().showToast({ message: $r('app.string.time_refresh_failed') });
+        } catch (err) {
+          // Toast 不可用时静默
+        }
+      },
+      listItems: (): void => this.columnItems(index)
+    })
+  }
+
+  @Builder
+  titleTab(index: number, label: ResourceStr) {
+    Column() {
+      Text(label)
+        .fontSize(16)
+        .fontWeight(FontWeight.Medium)
+        .fontColor(this.currentColumnIndex === index
+          ? $r('sys.color.font_emphasize')
+          : $r('app.color.floating_card_text'))
+        .textAlign(TextAlign.Center)
+        .width('100%')
+        .opacity(this.currentColumnIndex === index ? 1 : INACTIVE_TITLE_OPACITY)
+    }
+    .height('100%')
+    .width(54)
+    .justifyContent(FlexAlign.Center)
+    .accessibilitySelected(this.currentColumnIndex === index)
+    .onClick(() => {
+      this.pageTabsController.changeIndex(index);
+    })
+  }
+
+  @Builder
+  columnTitles() {
+    Row() {
+      Scroll(this.titles) {
+        Row() {
+          this.titleTab(0, $r('app.string.time_mailbox'))
+          this.titleTab(1, $r('app.string.time_calendar'))
+          this.titleTab(2, $r('app.string.time_collection'))
+        }
+      }.scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off).layoutWeight(1)
+      .align(Alignment.Start).height('100%')
+      // 「今」圆按钮仅日历栏显示：从胶囊分离，同沉浸材质、圆形；不与胶囊重叠（重叠会被胶囊命中区拦截）。
+      if (this.currentColumnIndex === 1) {
+        GlassCapsule({
+          capsuleWidth: 36,
+          capsuleHeight: 36,
+          content: (): void => { this.todayCircleAction(); }
+        })
+      }
+    }
+    .width('100%')
+    .height('100%')
+  }
+
+  @Builder
+  titlePages() {
+    TabContent() {
+      this.refreshableColumn(0)
+    }
+    .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
+    TabContent() {
+      this.refreshableColumn(1)
+    }
+    .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
+    TabContent() {
+      this.refreshableColumn(2)
+    }
+    .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
+  }
+
+  @Builder
+  columnPager() {
+    TitlePageTabs({
+      controller: this.pageTabsController,
+      pages: (): void => this.titlePages(),
+      onPageChange: (index: number): void => {
+        this.currentColumnIndex = index;
+        this.titles.scrollTo({ xOffset: Math.max(0, index - 1) * 54, yOffset: 0, animation: true });
+        if (index === 0) {
+          this.checkMailboxReveal();
+        } else {
+          this.cancelRevealAnimation();
+        }
+      }
+    })
+  }
+
+  @Builder
+  writeAction() {
+    Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.TEXTUAL }) {
+      // 纯 ＋ 图标（「写信」文字随按钮移除，无障碍文案保留）。
+      SymbolGlyph($r('sys.symbol.plus'))
+        .fontSize(28)
+        .fontColor([$r('sys.color.icon_emphasize')])
+    }
+    .width('100%')
+    .height('100%')
+    .padding(0)
+    .enabled(this.ready && !this.busy)
+    .accessibilityText($r('app.string.time_write'))
+    .onClick(() => {
+      if (this.writeFabDragging || Date.now() - this.writeFabLastDragEndAt < 250) return;
+      this.compose();
+    })
+  }
+
+  /** 信箱栏侧边浮动写信按钮：圆形玻璃材质 56×56，可拖动并跟随智感握姿。 */
+  @Builder
+  writeFab() {
+    GlassCapsule({
+      capsuleWidth: WRITE_FAB_SIZE,
+      capsuleHeight: WRITE_FAB_SIZE,
+      content: (): void => { this.writeAction(); }
+    })
+  }
+
+  @Builder
+  writeFabHost() {
+    Stack() {
+      this.writeFab()
+    }
+    .width(WRITE_FAB_SIZE)
+    .height(WRITE_FAB_SIZE)
+    .id('mailboxWriteFab')
+    .position({ left: this.currentWriteFabLeft(), bottom: this.currentWriteFabBottom() })
+    .translate({ x: this.writeFabDragX, y: this.writeFabDragY })
+    .gesture(
+      PanGesture({ fingers: 1, direction: PanDirection.All, distance: 5 })
+        .onActionStart(() => { this.startWriteFabDrag(); })
+        .onActionUpdate((event: GestureEvent) => { this.updateWriteFabDrag(event); })
+        .onActionEnd(() => { this.endWriteFabDrag(true); })
+        .onActionCancel(() => { this.endWriteFabDrag(false); })
+    )
+  }
+
+  build() {
+    Stack({ alignContent: Alignment.BottomEnd }) {
+      BlurredTitlePage({
+        scrollers: this.columnScrollers,
+        titleContent: (): void => this.columnTitles(),
+        pageContent: (): void => this.columnPager()
+      })
+      // 浮动写信按钮仅信箱栏显示。
+      if (this.currentColumnIndex === 0) {
+        this.writeFabHost()
+      }
+    }
+    .width('100%')
+    .height('100%')
+    .onAreaChange((_oldValue: Area, newValue: Area): void => {
+      this.onRootAreaChange(newValue);
+    })
+    .bindContentCover($$this.visible, this.letterScreen(), {
+      modalTransition: ModalTransition.NONE,
+      onWillDismiss: () => { this.closeLetter(false); }
+    })
+  }
+}

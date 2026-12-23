@@ -1,0 +1,9 @@
+{
+  "name": "demo_<slug>",
+  "version": "1.0.0",
+  "description": "AI candidate demo: <slug>. Isolated in sample product.",
+  "main": "",
+  "author": "",
+  "license": "",
+  "dependencies": {}
+}

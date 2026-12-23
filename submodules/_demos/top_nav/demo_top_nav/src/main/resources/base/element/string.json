@@ -1,0 +1,48 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "顶部导航栏对比样例"
+    },
+    {
+      "name": "DemoTop_navAbility_desc",
+      "value": "顶部导航栏对比样例"
+    },
+    {
+      "name": "DemoTop_navAbility_label",
+      "value": "顶部导航样例"
+    },
+    {
+      "name": "top_nav_page_title",
+      "value": "顶部导航栏三方案对比"
+    },
+    {
+      "name": "top_nav_page_desc",
+      "value": "Navigation 标题栏 / Tabs 顶部页签 / HdsNavigation 动态模糊，点击上方方案切换"
+    },
+    {
+      "name": "top_nav_scheme_navigation",
+      "value": "Navigation"
+    },
+    {
+      "name": "top_nav_scheme_tabs",
+      "value": "Tabs 页签"
+    },
+    {
+      "name": "top_nav_scheme_hds",
+      "value": "HdsNavigation"
+    },
+    {
+      "name": "top_nav_note_navigation",
+      "value": "页面级路由导航：Navigation 自带 Mini 标题栏，navDestination 承载子页面并自动显示返回键"
+    },
+    {
+      "name": "top_nav_note_tabs",
+      "value": "同页内容分类：Tabs 页签置于顶部（barPosition.Start），适合关注/视频/数码等内容切换"
+    },
+    {
+      "name": "top_nav_note_hds",
+      "value": "UI Design Kit：HdsNavigation 标题栏随滚动触发通用动态模糊（COMMON_BLUR），需 bindToScrollable 绑定列表"
+    }
+  ]
+}

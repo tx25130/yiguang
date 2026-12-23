@@ -1,0 +1,17 @@
+{
+  "color": [
+    { "name": "start_window_background", "value": "#F4F6F1" },
+    { "name": "demo_page_bg", "value": "#F4F6F1" },
+    { "name": "demo_label", "value": "#172A24" },
+    { "name": "demo_desc", "value": "#465A51" },
+    { "name": "surface", "value": "#FFFFFF" },
+    { "name": "selected_background", "value": "#185A48" },
+    { "name": "selected_text", "value": "#FFFFFF" },
+    { "name": "card_coffee", "value": "#EFDDC4" },
+    { "name": "card_walk", "value": "#D5E7D6" },
+    { "name": "card_bookshop", "value": "#DFE0F1" },
+    { "name": "card_cycle", "value": "#CEE8E9" },
+    { "name": "card_gallery", "value": "#F1DADB" },
+    { "name": "card_terrace", "value": "#F2E6BA" }
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "color": [
+    {
+      "name": "start_window_background",
+      "value": "#101614"
+    },
+    {
+      "name": "demo_page_bg",
+      "value": "#101614"
+    },
+    {
+      "name": "demo_label",
+      "value": "#F2F6F3"
+    },
+    {
+      "name": "demo_desc",
+      "value": "#B8C4BD"
+    },
+    {
+      "name": "surface",
+      "value": "#1C2420"
+    },
+    {
+      "name": "selected_background",
+      "value": "#1F6B57"
+    },
+    {
+      "name": "selected_text",
+      "value": "#FFFFFF"
+    },
+    {
+      "name": "card_coffee",
+      "value": "#4A3A28"
+    },
+    {
+      "name": "card_walk",
+      "value": "#2A3D2D"
+    },
+    {
+      "name": "card_bookshop",
+      "value": "#303248"
+    },
+    {
+      "name": "card_cycle",
+      "value": "#244244"
+    },
+    {
+      "name": "card_gallery",
+      "value": "#463034"
+    },
+    {
+      "name": "card_terrace",
+      "value": "#4A4227"
+    }
+  ]
+}

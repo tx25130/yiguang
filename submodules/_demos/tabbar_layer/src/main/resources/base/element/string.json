@@ -1,0 +1,44 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "AI 候选 demo：tabbar_layer"
+    },
+    {
+      "name": "DemoTabbar_layerAbility_desc",
+      "value": "AI 候选 demo：tabbar_layer"
+    },
+    {
+      "name": "DemoTabbar_layerAbility_label",
+      "value": "demo tabbar_layer"
+    },
+    {
+      "name": "demo_page_title",
+      "value": "候选方案：tabbar_layer"
+    },
+    {
+      "name": "tabbar_layer_variant_a",
+      "value": "A 覆盖层"
+    },
+    {
+      "name": "tabbar_layer_variant_b",
+      "value": "B 原生tabBar"
+    },
+    {
+      "name": "tabbar_layer_tab_time",
+      "value": "时间"
+    },
+    {
+      "name": "tabbar_layer_tab_place",
+      "value": "地点"
+    },
+    {
+      "name": "tabbar_layer_tab_theme",
+      "value": "主题"
+    },
+    {
+      "name": "tabbar_layer_list_row",
+      "value": "列表行 %d（滚动到标题栏下方观察模糊覆盖）"
+    }
+  ]
+}

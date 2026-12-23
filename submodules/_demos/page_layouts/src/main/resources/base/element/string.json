@@ -1,0 +1,124 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "十二种页面布局格式对比"
+    },
+    {
+      "name": "DemoPage_layoutsAbility_desc",
+      "value": "在不同窗口宽度下对比十二种页面布局"
+    },
+    {
+      "name": "DemoPage_layoutsAbility_label",
+      "value": "页面布局对比"
+    },
+    {
+      "name": "demo_page_title",
+      "value": "页面布局对比"
+    },
+    {
+      "name": "layout_list",
+      "value": "单列"
+    },
+    {
+      "name": "layout_columns",
+      "value": "多列"
+    },
+    {
+      "name": "layout_waterfall",
+      "value": "瀑布流"
+    },
+    {
+      "name": "layout_grid",
+      "value": "栅格"
+    },
+    {
+      "name": "layout_split",
+      "value": "分栏"
+    },
+    {
+      "name": "layout_wrap",
+      "value": "换行"
+    },
+    {
+      "name": "card_coffee_title",
+      "value": "晨间咖啡"
+    },
+    {
+      "name": "card_coffee_description",
+      "value": "沿着烘焙香气，找一家街角小店。"
+    },
+    {
+      "name": "card_walk_title",
+      "value": "城市散步路线"
+    },
+    {
+      "name": "card_walk_description",
+      "value": "从梧桐巷走到老邮局，沿途有树荫。"
+    },
+    {
+      "name": "card_bookshop_title",
+      "value": "独立书店"
+    },
+    {
+      "name": "card_bookshop_description",
+      "value": "靠窗的书架摆着本地作者的新作。"
+    },
+    {
+      "name": "card_cycle_title",
+      "value": "河畔骑行补给点"
+    },
+    {
+      "name": "card_cycle_description",
+      "value": "在河湾停一停，补水后继续往桥头骑。"
+    },
+    {
+      "name": "card_gallery_title",
+      "value": "周末展览"
+    },
+    {
+      "name": "card_gallery_description",
+      "value": "旧厂房里展出纸上作品和手工印刷品。"
+    },
+    {
+      "name": "card_terrace_title",
+      "value": "露台落日观景台"
+    },
+    {
+      "name": "card_terrace_description",
+      "value": "傍晚登上露台，可以看到整片屋顶。"
+    },
+    {
+      "name": "layout_stack",
+      "value": "层叠"
+    },
+    {
+      "name": "layout_relative",
+      "value": "相对"
+    },
+    {
+      "name": "layout_sticky",
+      "value": "吸顶"
+    },
+    {
+      "name": "layout_sticky_group_first",
+      "value": "上午安排"
+    },
+    {
+      "name": "layout_sticky_group_second",
+      "value": "下午安排"
+    },
+    {
+      "name": "layout_horizontal_cards",
+      "value": "横滑卡片"
+    },
+    {
+      "name": "layout_sidebar",
+      "value": "可折叠侧栏"
+    },
+    {
+      "name": "layout_timeline",
+      "value": "双列时间线"
+    }
+  ]
+}

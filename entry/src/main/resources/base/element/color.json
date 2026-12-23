@@ -1,0 +1,88 @@
+{
+  "color": [
+    {
+      "name": "start_window_background",
+      "value": "$color:page_surface_light"
+    },
+    {
+      "name": "floating_page_bg",
+      "value": "$color:page_surface_light"
+    },
+    {
+      "name": "page_surface_light",
+      "value": "#F1F3F5"
+    },
+    {
+      "name": "page_surface_dark",
+      "value": "#000000"
+    },
+    {
+      "name": "floating_card_text",
+      "value": "#E6000000"
+    },
+    {
+      "name": "floating_card_bg",
+      "value": "#FFFFFF"
+    },
+    {
+      "name": "home_titlebar_bg",
+      "value": "#99FFFFFF"
+    },
+    {
+      "name": "home_grid_icon_bg",
+      "value": "#E6F0FF"
+    },
+    {
+      "name": "home_feature_city_bg",
+      "value": "#DCEAFE"
+    },
+    {
+      "name": "home_feature_outdoors_bg",
+      "value": "#DCEEE4"
+    },
+    {
+      "name": "home_feature_reading_bg",
+      "value": "#F7E7D6"
+    },
+    {
+      "name": "mine_plan_bg",
+      "value": "#E3EDF9"
+    },
+    {
+      "name": "header_capsule_bg",
+      "value": "#40FFFFFF"
+    },
+    {
+      "name": "photo_placeholder_bg",
+      "value": "#F0F0F0"
+    },
+    {
+      "name": "photo_skeleton_bg",
+      "value": "#E8E8E8"
+    },
+    {
+      "name": "discover_selected_card_bg",
+      "value": "#E6F0FF"
+    },
+    {
+      "name": "time_paper_bg",
+      "value": "#FFFBF2"
+    },
+    {
+      "name": "time_paper_line",
+      "value": "#E8DCC4"
+    },
+    {
+      "name": "time_paper_text",
+      "value": "#3A2E1E"
+    },
+    {
+      "name": "time_paper_muted",
+      "value": "#8A765B"
+    },
+    {
+      "name": "on_accent",
+      "value": "#FFFFFF"
+    }
+  ]
+}

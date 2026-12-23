@@ -1,0 +1,80 @@
+{
+  "color": [
+    {
+      "name": "start_window_background",
+      "value": "$color:page_surface_dark"
+    },
+    {
+      "name": "floating_page_bg",
+      "value": "$color:page_surface_dark"
+    },
+    {
+      "name": "floating_card_text",
+      "value": "#E6FFFFFF"
+    },
+    {
+      "name": "floating_card_bg",
+      "value": "#1C1C1E"
+    },
+    {
+      "name": "home_titlebar_bg",
+      "value": "#55000000"
+    },
+    {
+      "name": "home_grid_icon_bg",
+      "value": "#253750"
+    },
+    {
+      "name": "home_feature_city_bg",
+      "value": "#233852"
+    },
+    {
+      "name": "home_feature_outdoors_bg",
+      "value": "#233D34"
+    },
+    {
+      "name": "home_feature_reading_bg",
+      "value": "#493529"
+    },
+    {
+      "name": "mine_plan_bg",
+      "value": "#1D2B3D"
+    },
+    {
+      "name": "header_capsule_bg",
+      "value": "#40FFFFFF"
+    },
+    {
+      "name": "photo_placeholder_bg",
+      "value": "#2C2C2E"
+    },
+    {
+      "name": "photo_skeleton_bg",
+      "value": "#1C1C1E"
+    },
+    {
+      "name": "discover_selected_card_bg",
+      "value": "#253750"
+    },
+    {
+      "name": "time_paper_bg",
+      "value": "#2A261F"
+    },
+    {
+      "name": "time_paper_line",
+      "value": "#4A4135"
+    },
+    {
+      "name": "time_paper_text",
+      "value": "#F2E8D5"
+    },
+    {
+      "name": "time_paper_muted",
+      "value": "#C4B49B"
+    },
+    {
+      "name": "on_accent",
+      "value": "#FFFFFF"
+    }
+  ]
+}

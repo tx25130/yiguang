@@ -1,0 +1,28 @@
+{
+  "module": {
+    "name": "demo_refreshcompare",
+    "type": "feature",
+    "description": "$string:module_desc",
+    "mainElement": "DemoRefreshcompareAbility",
+    "deviceTypes": [
+      "phone",
+      "tablet",
+      "2in1"
+    ],
+    "deliveryWithInstall": true,
+    "installationFree": false,
+    "pages": "$profile:main_pages",
+    "abilities": [
+      {
+        "name": "DemoRefreshcompareAbility",
+        "srcEntry": "./ets/entryability/DemoRefreshcompareAbility.ets",
+        "description": "$string:DemoRefreshcompareAbility_desc",
+        "icon": "$media:layered_image",
+        "label": "$string:DemoRefreshcompareAbility_label",
+        "startWindowIcon": "$media:startIcon",
+        "startWindowBackground": "$color:start_window_background",
+        "exported": true
+      }
+    ]
+  }
+}

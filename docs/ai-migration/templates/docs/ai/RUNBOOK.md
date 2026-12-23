@@ -1,0 +1,217 @@
+# RUNBOOK
+
+> **模板说明**：本文件的价值在于**纪律**，不在于项目内容。
+> 铁律：**只写实测过的命令**。没实测的命令要么删掉，要么明确标注「未验证」。
+> 一条未验证的命令会让 AI 在报错时反复试错，比不写更糟。
+>
+> 迁移后必须重新实测 §1 / §2 / §3，把真实结果替换掉所有 `<<VERIFIED_...>>` 占位。
+
+最后核对：<<DATE>>（初始化：从迁移包建立，**命令尚未在新工程实测**）
+
+---
+
+## 0. 环境前置（每次开新 shell 都要设）
+
+```bash
+export NODE_HOME=<<NODE_HOME>>
+export DEVECO_SDK_HOME=<<DEVECO_SDK_HOME>>
+export HVIGORW=<<HVIGORW>>
+```
+
+**为什么必须显式设**（这些是真实踩过的坑，不是理论）：
+
+- 本机默认 `NODE_HOME` 可能指向不存在的目录，不覆盖会直接失败。
+- PATH 里的 `hvigorw` 往往是软链接，脚本按软链接所在目录找 `hvigorw.js`，
+  会报 `Couldn't find hvigorw.js`。**始终用绝对路径 `$HVIGORW`，不要用裸 `hvigorw`。**
+- `DEVECO_SDK_HOME` 必须指向工具链自带的 SDK 目录。
+
+### 0.1 自检（换机器、换 shell、怀疑环境时先跑）
+
+```bash
+[ -x "$NODE_HOME/node" ] && echo "node ok" || echo "NODE_HOME 失效"
+[ -d "$DEVECO_SDK_HOME/default" ] && echo "sdk ok" || echo "SDK 失效"
+[ -x "$HVIGORW" ] && echo "hvigorw ok" || echo "hvigorw 失效"
+```
+
+签名材料是否还在（只判断存在，**不输出内容**）：
+
+```bash
+for p in $(grep -oE '"(certpath|profile|storeFile)": *"[^"]+"' build-profile.json5 | grep -oE '/[^"]+'); do
+  [ -f "$p" ] && echo "ok   $(basename "$p")" || echo "缺失 $p"
+done
+```
+
+### 0.2 架构隔离自检
+
+```bash
+bash scripts/check-isolation.sh   # 期望最后一行：== 结果: PASS ==
+```
+
+断言：`default` product 只含 `entry`；非 entry 模块只挂 `sample`；`entry` 无 demo 依赖、无 demo import。
+
+---
+
+## 1. 构建
+
+在项目根目录执行：
+
+```bash
+cd <<PROJECT_ROOT>>
+$HVIGORW --mode module -p product=default -p module=entry@default \
+  -p buildMode=debug assembleHap --no-daemon; echo "exit=$?"
+```
+
+成功判据：输出 `BUILD SUCCESSFUL`、`exit=0`，且以下文件**时间戳更新**：
+
+```text
+entry/build/default/outputs/default/entry-default-signed.hap
+entry/build/default/outputs/default/entry-default-unsigned.hap
+```
+
+> **只看「文件存在」不算成功，必须看 `exit=0` 与时间戳。**
+> 这条纪律是本工作流可信度的基础：`entry/build/` 里的旧产物不能证明当前源码可重建。
+
+### 1.1 首次实测记录（迁移后填写）
+
+```text
+实测时间：<<VERIFIED_TIME>>
+结果：<<VERIFIED_RESULT>>
+耗时：<<VERIFIED_DURATION>>
+```
+
+---
+
+## 2. 安装、启动、验证
+
+### 2.1 选设备
+
+```bash
+hdc list targets                      # 列出所有已连接设备的序列号
+devecocli device list                 # 带型号信息
+```
+
+> **多设备时每条 hdc 命令都必须带 `-t <serial>`**，否则可能装错设备。
+> 这是真实踩过的坑（本机同时连着手机与 2in1 设备）。
+
+```bash
+SERIAL=<<DEVICE_SERIAL>>              # 按 hdc list targets 实际输出替换
+```
+
+### 2.2 安装并启动
+
+```bash
+devecocli run --skip-build --module entry --ability <<ABILITY_NAME>> --device "$SERIAL"
+```
+
+等价的纯 hdc 写法：
+
+```bash
+hdc -t "$SERIAL" install -r entry/build/default/outputs/default/entry-default-signed.hap
+hdc -t "$SERIAL" shell aa start -a <<ABILITY_NAME>> -b <<APP_BUNDLE_NAME>>
+```
+
+### 2.3 核对前台（必做）
+
+```bash
+hdc -t "$SERIAL" shell aa dump -l | grep -A6 '<<APP_BUNDLE_NAME>>:entry'
+```
+
+成功判据：`App installed successfully`、`start ability successfully`，
+且 `aa dump -l` 中该 Ability 显示 **`state #FOREGROUND`**。
+
+### 2.4 截图取证（可选）
+
+```bash
+hdc -t "$SERIAL" shell snapshot_display -f /data/local/tmp/dev.jpeg
+hdc -t "$SERIAL" file recv /data/local/tmp/dev.jpeg /tmp/dev.jpeg
+```
+
+### 2.5 首次实测记录（迁移后填写）
+
+```text
+实测时间：<<VERIFIED_TIME>>
+设备：<<DEVICE_MODEL>>  serial=<<DEVICE_SERIAL>>
+结果：<<VERIFIED_RESULT>>
+```
+
+---
+
+## 3. 测试（ohosTest 三步流程）
+
+本工程测试源码在 `entry/src/ohosTest`，**不在** `entry/src/test`。因此：
+
+- `$HVIGORW test` 跑的是本地单元测试，会去找 `entry/src/test/List.test`；
+  本工程没有该目录，必报 `Could not resolve "../../../src/test/List.test"`。
+  **不要用这条命令判断测试是否通过。**
+- 正确流程是三步：构建测试 HAP → 安装 → `aa test`。
+
+```bash
+# 1. 构建测试 HAP
+$HVIGORW --mode module -p product=default -p module=entry@ohosTest \
+  -p buildMode=debug assembleHap
+# 产物：entry/build/default/outputs/ohosTest/entry-ohosTest-signed.hap
+
+# 2. 安装测试 HAP（要求主包已安装）
+hdc -t "$SERIAL" install -r entry/build/default/outputs/ohosTest/entry-ohosTest-signed.hap
+
+# 3. 运行用例
+hdc -t "$SERIAL" shell aa test -b <<APP_BUNDLE_NAME>> -m entry_test \
+  -s unittest OpenHarmonyTestRunner -s class <<TEST_SUITE>> -w 60
+```
+
+成功判据：`Tests run: N, Failure: 0, Error: 0, Pass: N`，且 `TestFinished-ResultCode: 0`。
+
+> `-s class` 对应 `describe('<<TEST_SUITE>>')` 的套件名。
+> **新增套件时必须同步在 `entry/src/ohosTest/ets/test/List.test.ets` 注册**，并在此处追加命令。
+
+### 3.1 首次实测记录（迁移后填写）
+
+```text
+实测时间：<<VERIFIED_TIME>>
+套件：<<TEST_SUITE>>
+结果：Tests run: <<N>>, Failure: 0, Error: 0, Pass: <<N>>
+```
+
+---
+
+## 4. 报错对照表
+
+> **只登记真实遇到过的报错**。每条必须包含：现象 → 原因 → 处理。
+> 泛泛而谈的「检查配置」没有价值；要写具体到能照做的处理动作。
+
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| `00303028 Unsupported modelVersion <<BLOCKED_SDK_VERSION>>` | 工具链版本表最高为 <<SDK_VERSION>> | 项目统一用 <<SDK_VERSION>>；**不要反过来改工具链文件** |
+| `00303312 Cannot find the corresponding SDK version` | 指向了 SDK 里没有的版本目录 | 用 <<SDK_VERSION>> 的 SDK，或安装对应工具链的 DevEco |
+| `EACCES: permission denied, scandir '/'`（CompileArkTS） | `strictMode.caseSensitiveCheck=true` 会扫描文件系统根目录，本环境无权读取 | 项目设为 `false`；如要改回 `true`，必须先在可读根目录的环境验证 |
+| `NODE_HOME is set to an invalid directory` | 环境变量指向不存在的目录 | 按 §0 覆盖 |
+| `Couldn't find hvigorw.js` | 用了 PATH 里的软链接 `hvigorw` | 用绝对路径 `$HVIGORW` |
+| `modelVersion ... is X, and ... oh-package.json5 is Y` | 两处版本必须一致 | 同时改 `hvigor/hvigor-config.json5` 与 `oh-package.json5` |
+| `Could not resolve "../../../src/test/List.test"`（UnitTestArkTS） | 用 `$HVIGORW test` 跑了本地单元测试，工程只有 ohosTest | 按 §3 三步流程跑 ohosTest |
+| `hdc install` / `aa start` 行为异常、装错设备 | 本机连着多台设备，hdc 未指定目标 | 所有 hdc 命令加 `-t <serial>` |
+| `aa start` / `aa test` 报 `10106102` 且提示 screen is locked | 设备处于锁屏密码界面，开发者模式无法自动解锁 | 先 `power-shell wakeup` + 上滑；仍在密码界面则**请用户手动解锁**，不要猜密码或重启设备 |
+| `11211116 Invalid resource name 'xxx'` | 资源目录内文件名含非 ASCII 字符，restool 只允许 `[a-zA-Z0-9_]` | 移到 `rawfile/`（会打包进 HAP，注意体积）或改 ASCII 名 |
+| 终端打印 `Ensure the project source is trusted before proceeding.` | devecocli 首次信任提示，**不是错误** | 可忽略 |
+| <<YOUR_ERROR>> | <<CAUSE>> | <<FIX>> |
+
+---
+
+## 5. 设备信息
+
+| 项 | 值 |
+|---|---|
+| 主调试目标 | <<DEVICE_MODEL>> |
+| 序列号（会变，每次重新查） | <<DEVICE_SERIAL>> |
+| 系统版本 | <<OS_VERSION>> |
+| 包名 | <<APP_BUNDLE_NAME>> |
+
+> 序列号若是局域网地址，**每次会话都可能变化**，务必用 `hdc list targets` 重新取，不要硬编码旧值。
+
+---
+
+## 6. 更早的核对记录
+
+> 最新条目在最上面。格式与 PROJECT_MAP §7 一致。
+> 只追加，不删除——历史条目是「为什么现在是这样」的唯一证据。
+
+<<PASTE_RECORDS_HERE>>

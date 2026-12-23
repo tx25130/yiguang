@@ -1,0 +1,9 @@
+{
+  "name": "bottom_nav_library",
+  "version": "1.0.0",
+  "description": "Bottom navigation demo components collected from the official ArkUI guide.",
+  "main": "Index.ets",
+  "author": "",
+  "license": "",
+  "dependencies": {}
+}

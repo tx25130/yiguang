@@ -1,0 +1,32 @@
+{
+  "color": [
+    {
+      "name": "start_window_background",
+      "value": "#000000"
+    },
+    {
+      "name": "top_nav_page_bg",
+      "value": "#000000"
+    },
+    {
+      "name": "top_nav_title",
+      "value": "#E6FFFFFF"
+    },
+    {
+      "name": "top_nav_desc",
+      "value": "#99FFFFFF"
+    },
+    {
+      "name": "top_nav_selector_bg",
+      "value": "#33202224"
+    },
+    {
+      "name": "top_nav_selector_active",
+      "value": "#5EA1FF"
+    },
+    {
+      "name": "top_nav_selector_text",
+      "value": "#E6FFFFFF"
+    }
+  ]
+}

@@ -4,6 +4,20 @@
 
 HarmonyOS Stage 应用（ArkTS / ArkUI）：包名 `com.tx.yiguang`，SDK 与 modelVersion 均为 **26.0.0**；主模块 `entry`（product `default` 只含它），`submodules/` 下的示例与 demo 只挂 product `sample`。
 
+## 界面预览
+
+| 首次启动引导页 | 启动页 |
+| :---: | :---: |
+| <img src="preview_image/screenshot_20261224_034702_com.tx.yiguang.jpg" width="240" alt="首次启动引导页" /> | <img src="preview_image/screenshot_20261224_035436_com.huawei.hmos.photos.jpg" width="240" alt="启动页" /> |
+
+| 首页 · 时间 | 首页 · 地点 | 首页 · 主题 |
+| :---: | :---: | :---: |
+| <img src="preview_image/screenshot_20261224_034742_com.tx.yiguang.jpg" width="220" alt="首页 · 时间" /> | <img src="preview_image/screenshot_20261224_034746_com.tx.yiguang.jpg" width="220" alt="首页 · 地点" /> | <img src="preview_image/screenshot_20261224_034752_com.tx.yiguang.jpg" width="220" alt="首页 · 主题" /> |
+
+| 发现 | 时光 · 信箱 |
+| :---: | :---: |
+| <img src="preview_image/screenshot_20261224_035729_com.tx.yiguang.jpg" width="240" alt="发现" /> | <img src="preview_image/screenshot_20261224_040037_com.huawei.hmos.photos.jpg" width="240" alt="时光 · 信箱" /> |
+
 ## 功能概览
 
 - **首次启动引导页**：欢迎标题与「作者想说的话」，点击「开始使用」写入已展示标记并进入主页，后续启动直接进入主页。

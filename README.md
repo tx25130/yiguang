@@ -18,6 +18,10 @@ HarmonyOS Stage 应用（ArkTS / ArkUI）：包名 `com.tx.yiguang`，SDK 与 mo
 | :---: | :---: |
 | <img src="preview_image/screenshot_20261224_035729_com.tx.yiguang.jpg" width="240" alt="发现" /> | <img src="preview_image/screenshot_20261224_040037_com.huawei.hmos.photos.jpg" width="240" alt="时光 · 信箱" /> |
 
+| 时光 · 日历 | 时光 · 收藏 |
+| :---: | :---: |
+| <img src="preview_image/screenshot_20261224_043837_com.tx.yiguang.jpg" width="240" alt="时光 · 日历" /> | <img src="preview_image/screenshot_20261224_043840_com.tx.yiguang.jpg" width="240" alt="时光 · 收藏" /> |
+
 ## 功能概览
 
 - **首次启动引导页**：欢迎标题与「作者想说的话」，点击「开始使用」写入已展示标记并进入主页，后续启动直接进入主页。

@@ -5,9 +5,7 @@ import { KEY_PREVIEW_SESSION, PREVIEW_SESSION_RESTORE_DELAY_MS } from '../common
 import {
   DEFAULT_SHOW_DISCOVER_TAB, KEY_SHOW_DISCOVER_TAB
 } from '../common/ShowDiscoverTab';
-import {
-  PAGE_FADE_CURVE, PAGE_FADE_DURATION, TAB_FADE_CURVE
-} from '../common/PageTransitions';
+import { TAB_PAGE_ANIMATION_DURATION } from '../components/TitlePageTabs';
 import { HomePage } from './HomePage';
 import { DiscoverPage } from './DiscoverPage';
 import { MinePage } from './MinePage';
@@ -23,8 +21,6 @@ const TAB_TEXT_SIZE: number = 11;
 const TAB_TEXT_LINE_HEIGHT: number = 15;
 const TAB_TEXT_MARGIN_TOP: number = 4;
 const TAB_DOUBLE_TAP_INTERVAL: number = 450;
-// 底栏切页淡出保留的最低内容透明度：避免淡到 0 出现整块空白帧。
-const TAB_FADE_MIN_OPACITY: number = 0.18;
 // 图片预览会话标记的 AppStorage 键：PhotoPreview 打开时置 true（递增会话号），关闭时复位 false。
 // Index 监听：打开期间忽略 avoid area 事件值，会话结束后延迟重读（恢复是异步的，事件值不可靠）。
 // 键与延迟常量已抽到 common/PreviewSession.ets（避免 components/PhotoPreview 反向依赖 pages/Index）。
@@ -62,12 +58,7 @@ struct Index {
   @StorageLink(KEY_PREVIEW_SESSION) @Watch('onPreviewSessionChange') previewSession: number = 0;
 
   onPageShow(): void {
-    this.cancelTabFade();
     this.routeResumeTick++;
-  }
-
-  onPageHide(): void {
-    this.cancelTabFade();
   }
 
   private onPreviewSessionChange(_propName: string): void {
@@ -97,15 +88,8 @@ struct Index {
   @State private scrollTopRequests: number[] = [0, 0, 0, 0];
   @State private refreshRequests: number[] = [0, 0, 0];
   @State private homeMultiSelecting: boolean = false;
-  @State private tabContentOpacity: number = 1;
   private hdsController: HdsTabsController = new HdsTabsController();
   private tabDoubleTapTimer: number = -1;
-  private tabFadeActive: boolean = false;
-  private tabFadeCommitted: boolean = false;
-  private tabFadeTarget: number = -1;
-  private tabFadeQueuedTarget: number = -1;
-  private tabFadeToken: number = 0;
-  private tabFadeTimer: number = -1;
   private previewSessionTimer: number = -1;
   private mainWindow?: window.Window;
   private tabList: TabItem[] = [
@@ -136,7 +120,6 @@ struct Index {
   }
 
   aboutToDisappear(): void {
-    this.cancelTabFade();
     this.clearTabDoubleTapTimer();
     if (this.previewSessionTimer !== -1) {
       clearTimeout(this.previewSessionTimer);
@@ -156,110 +139,6 @@ struct Index {
       this.homeMultiSelecting = false;
       return true;
     }
-    return false;
-  }
-
-  private clearTabFadeTimer(): void {
-    if (this.tabFadeTimer !== -1) {
-      clearTimeout(this.tabFadeTimer);
-      this.tabFadeTimer = -1;
-    }
-  }
-
-  private cancelTabFade(): void {
-    this.tabFadeToken++;
-    this.clearTabFadeTimer();
-    this.tabFadeActive = false;
-    this.tabFadeCommitted = false;
-    this.tabFadeTarget = -1;
-    this.tabFadeQueuedTarget = -1;
-    this.tabContentOpacity = 1;
-  }
-
-  private startTabFade(target: number): void {
-    if (this.tabFadeActive || target < 0 || target >= this.tabList.length || target === this.currentIndex) {
-      return;
-    }
-    this.clearTabDoubleTapTimer();
-    this.tabFadeActive = true;
-    this.tabFadeCommitted = false;
-    this.tabFadeTarget = target;
-    this.tabFadeQueuedTarget = -1;
-    const token: number = ++this.tabFadeToken;
-    this.getUIContext().animateTo({
-      curve: TAB_FADE_CURVE,
-      onFinish: () => {
-        if (token !== this.tabFadeToken) {
-          return;
-        }
-        this.commitTabFade(token);
-      }
-    }, () => {
-      // 只淡到较低透明度后立即切页，避免整页空白帧。
-      this.tabContentOpacity = TAB_FADE_MIN_OPACITY;
-    });
-  }
-
-  private commitTabFade(token: number): void {
-    const target: number = this.tabFadeTarget;
-    if (target < 0 || token !== this.tabFadeToken) {
-      return;
-    }
-    this.tabFadeCommitted = true;
-    this.currentIndex = target;
-    try {
-      this.hdsController.changeIndex(target);
-    } catch (err) {
-      // 状态已更新为目标下标时，忽略控制器重复切换异常。
-    }
-    this.clearTabFadeTimer();
-    this.tabFadeTimer = setTimeout(() => {
-      this.tabFadeTimer = -1;
-      if (token !== this.tabFadeToken) {
-        return;
-      }
-      this.getUIContext().animateTo({
-        curve: TAB_FADE_CURVE,
-        onFinish: () => {
-          if (token !== this.tabFadeToken) {
-            return;
-          }
-          this.tabFadeActive = false;
-          this.tabFadeCommitted = false;
-          this.tabFadeTarget = -1;
-          const queued: number = this.tabFadeQueuedTarget;
-          this.tabFadeQueuedTarget = -1;
-          if (queued !== -1 && queued !== this.currentIndex) {
-            this.startTabFade(queued);
-          }
-        }
-      }, () => {
-        this.tabContentOpacity = 1;
-      });
-    }, 16);
-  }
-
-  private onTabContentWillChange(currentIndex: number, comingIndex: number): boolean {
-    if (comingIndex < 0 || comingIndex >= this.tabList.length) {
-      return false;
-    }
-    if (comingIndex === this.currentIndex) {
-      return true;
-    }
-    if (this.tabFadeActive) {
-      if (!this.tabFadeCommitted) {
-        // 淡出阶段连续点按：直接改目标，切页时使用最新目标。
-        this.tabFadeTarget = comingIndex;
-      } else {
-        // 淡入阶段点按：记录最新目标，淡入结束后立即继续下一次切换。
-        this.tabFadeQueuedTarget = comingIndex;
-      }
-      return false;
-    }
-    if (comingIndex === currentIndex) {
-      return true;
-    }
-    this.startTabFade(comingIndex);
     return false;
   }
 
@@ -290,7 +169,6 @@ struct Index {
 
   /** 发现页签显隐切换后，把当前页签下标从旧布局映射到新布局。 */
   private onShowDiscoverChange(): void {
-    this.cancelTabFade();
     let next: number = this.currentIndex;
     if (this.showDiscoverTab) {
       if (this.currentIndex === 1) {
@@ -322,10 +200,6 @@ struct Index {
    * 避免首页无刷新能力却递增无效请求（HomePage 不再接收 refreshRequest）。
    */
   private handleTabBarClick(index: number): void {
-    if (this.tabFadeActive) {
-      this.clearTabDoubleTapTimer();
-      return;
-    }
     if (index !== this.currentIndex) {
       this.clearTabDoubleTapTimer();
       return;
@@ -433,7 +307,6 @@ struct Index {
         }
         .tabBar(this.buildTabBar(this.tabList[0], 'home'))
         .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
-        .opacity(this.tabContentOpacity)
 
         if (this.showDiscoverTab) {
           TabContent() {
@@ -445,7 +318,6 @@ struct Index {
           }
           .tabBar(this.buildTabBar(this.tabList[1], 'discover'))
           .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
-          .opacity(this.tabContentOpacity)
         }
 
         TabContent() {
@@ -459,14 +331,12 @@ struct Index {
         }
         .tabBar(this.buildTabBar(this.tabList[2], 'time'))
         .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
-        .opacity(this.tabContentOpacity)
 
         TabContent() {
           MineTabPage()
         }
         .tabBar(this.buildTabBar(this.tabList[3], 'mine'))
         .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
-        .opacity(this.tabContentOpacity)
       }
       .vertical(false)
       .barPosition(BarPosition.End)
@@ -474,8 +344,7 @@ struct Index {
       .barHeight(TAB_BAR_HEIGHT)
       .barWidth(this.tabBarWidth)
       .scrollable(false)
-      // 关闭 HdsTabs 内置平移，由外层按「淡出 → 切页 → 淡入」控制内容透明度。
-      .animationDuration(0)
+      .animationDuration(TAB_PAGE_ANIMATION_DURATION)
       .barFloatingStyle({
         systemMaterialEffect: {
           materialType: hdsMaterial.MaterialType.IMMERSIVE,
@@ -485,9 +354,6 @@ struct Index {
         barBottomMargin: this.barBottomMargin,
         gradientMask: { maskColor: Color.Transparent, maskHeight: 0 },
         lightColor: $r('sys.color.icon_emphasize')
-      })
-      .onContentWillChange((currentIndex: number, comingIndex: number): boolean => {
-        return this.onTabContentWillChange(currentIndex, comingIndex);
       })
       .onTabBarClick((index: number) => {
         this.handleTabBarClick(index);
@@ -506,15 +372,5 @@ struct Index {
     .height('100%')
     .backgroundColor($r('app.color.floating_page_bg'))
     .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
-  }
-
-  pageTransition() {
-    // 未指定路由类型（如 replaceUrl）时两端同时淡入淡出；Push/Pop 只让顶层页面做透明度，减少整页合成。
-    PageTransitionEnter({ type: RouteType.None, duration: PAGE_FADE_DURATION, curve: PAGE_FADE_CURVE }).opacity(0)
-    PageTransitionExit({ type: RouteType.None, duration: PAGE_FADE_DURATION, curve: PAGE_FADE_CURVE }).opacity(0)
-    PageTransitionEnter({ type: RouteType.Push, duration: PAGE_FADE_DURATION, curve: PAGE_FADE_CURVE }).opacity(0)
-    PageTransitionExit({ type: RouteType.Push, duration: PAGE_FADE_DURATION, curve: PAGE_FADE_CURVE }).opacity(1)
-    PageTransitionEnter({ type: RouteType.Pop, duration: PAGE_FADE_DURATION, curve: PAGE_FADE_CURVE }).opacity(1)
-    PageTransitionExit({ type: RouteType.Pop, duration: PAGE_FADE_DURATION, curve: PAGE_FADE_CURVE }).opacity(0)
   }
 }

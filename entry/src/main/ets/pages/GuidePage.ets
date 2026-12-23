@@ -3,7 +3,6 @@ import {
   BlurredTitlePage, CONTENT_MAX_WIDTH, PAGE_SIDE_PADDING, TITLE_BAR_HEIGHT, TITLE_LIST_START_OFFSET
 } from '../components/BlurredTitlePage';
 import { markFirstLaunchGuideShown } from '../common/FirstLaunchGuide';
-import { PAGE_FADE_CURVE, PAGE_FADE_DURATION } from '../common/PageTransitions';
 
 const GUIDE_BOTTOM_INSET: number = 32;
 const HERO_ICON_SIZE: number = 84;
@@ -149,15 +148,5 @@ struct GuidePage {
     .width('100%')
     .height('100%')
     .backgroundColor($r('app.color.floating_page_bg'))
-  }
-
-  pageTransition() {
-    // 未指定路由类型（如 replaceUrl）时两端同时淡入淡出；Push/Pop 只让顶层页面做透明度，减少整页合成。
-    PageTransitionEnter({ type: RouteType.None, duration: PAGE_FADE_DURATION, curve: PAGE_FADE_CURVE }).opacity(0)
-    PageTransitionExit({ type: RouteType.None, duration: PAGE_FADE_DURATION, curve: PAGE_FADE_CURVE }).opacity(0)
-    PageTransitionEnter({ type: RouteType.Push, duration: PAGE_FADE_DURATION, curve: PAGE_FADE_CURVE }).opacity(0)
-    PageTransitionExit({ type: RouteType.Push, duration: PAGE_FADE_DURATION, curve: PAGE_FADE_CURVE }).opacity(1)
-    PageTransitionEnter({ type: RouteType.Pop, duration: PAGE_FADE_DURATION, curve: PAGE_FADE_CURVE }).opacity(1)
-    PageTransitionExit({ type: RouteType.Pop, duration: PAGE_FADE_DURATION, curve: PAGE_FADE_CURVE }).opacity(0)
   }
 }

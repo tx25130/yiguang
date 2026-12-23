@@ -2500,6 +2500,8 @@ export struct MinePage {
               .fontColor($r('app.color.floating_card_text'))
               .placeholderColor($r('sys.color.font_secondary'))
               .backgroundColor(Color.Transparent)
+              // 去掉输入框默认圆角，避免透明背景时左上/左下圆角裁切文字。
+              .borderRadius(0)
               .padding({ left: 0, right: 0 })
               .onChange((v: string) => { this.active.title = v; this.changed(); })
             // 正文不设固定高度/layoutWeight：TextArea 高度随内容自适应，滚动交给外层 List，
@@ -2513,6 +2515,8 @@ export struct MinePage {
               .fontColor($r('app.color.floating_card_text'))
               .placeholderColor($r('sys.color.font_secondary'))
               .backgroundColor(Color.Transparent)
+              // 去掉输入框默认圆角，避免透明背景时左上/左下圆角裁切文字。
+              .borderRadius(0)
               .padding({ left: 0, right: 0, top: 0, bottom: 0 })
               // 滚动交给 List 后系统不再自动把光标带入视野：输入后自行把光标行带回可视区。
               .onChange((v: string) => {

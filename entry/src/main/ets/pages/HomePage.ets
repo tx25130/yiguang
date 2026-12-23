@@ -3,7 +3,7 @@ import { common } from '@kit.AbilityKit';
 import { systemShare } from '@kit.ShareKit';
 import { uniformTypeDescriptor } from '@kit.ArkData';
 import { fileIo, fileUri } from '@kit.CoreFileKit';
-import { BasicPrefetcher, curves } from '@kit.ArkUI';
+import { BasicPrefetcher } from '@kit.ArkUI';
 import { BlurredTitlePage, CONTENT_MAX_WIDTH, PAGE_SIDE_PADDING, TITLE_LIST_START_OFFSET } from '../components/BlurredTitlePage';
 import { GlassCapsule } from '../components/GlassCapsule';
 import { TitlePageTabs } from '../components/TitlePageTabs';
@@ -17,6 +17,7 @@ import { PhotoPreview, PhotoPreviewOrigin } from '../components/PhotoPreview';
 import { KEY_DEFAULT_TITLE, DEFAULT_TITLE_INDEX, titleIndexFromKey } from '../common/DefaultTitle';
 import { loadLetters, referencedPhotoPaths } from '../common/TimeLetter';
 import { PhotoPreloader } from '../common/PhotoPreloader';
+import { fullScreenFadeTransition } from '../common/TransitionTiming';
 
 const INACTIVE_TITLE_OPACITY: number = 0.58;
 const CARD_GAP: number = 12;
@@ -700,6 +701,7 @@ export struct HomePage {
     .contentEndOffset(this.bottomInset)
     .cachedCount(6)
     .scrollBar(BarState.Off)
+    .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
     .onScrollIndex((start: number, end: number) => {
       // 动态预加载：通知 BasicPrefetcher 当前可视区范围，触发 prefetch/cancel
       this.prefetchers[dim].visibleAreaChanged(start, end);
@@ -796,7 +798,7 @@ export struct HomePage {
       }
       .listDirection(Axis.Horizontal)
       .scrollBar(BarState.Off)
-      .edgeEffect(EdgeEffect.Spring)
+      .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
       .layoutWeight(1)
       .height('100%')
       .onAppear(() => {
@@ -892,10 +894,7 @@ export struct HomePage {
     // $$this.previewVisible 在调用方合法；PhotoPreview 内部对 this.isShow 用 $$ 会 ReferenceError（实机 jscrash 归因）。
     // 单击/手势关闭经 onPreviewDisappear 翻 false；PhotoPreview 的 build 即全屏预览 UI 本身。
     .bindContentCover($$this.previewVisible, this.previewContent(), {
-      transition: TransitionEffect.asymmetric(
-        TransitionEffect.opacity(0).animation({ duration: 250, curve: curves.interpolatingSpring(0, 1, 228, 22) }),
-        TransitionEffect.opacity(0).animation({ duration: 250, curve: curves.interpolatingSpring(0, 1, 228, 22) })
-      ),
+      transition: fullScreenFadeTransition(),
       onDisappear: (): void => {
         if (!this.previewVisible) {
           this.previewPhotos = [];

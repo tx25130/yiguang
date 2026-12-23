@@ -684,6 +684,7 @@ export struct DiscoverPage {
     // 全屏覆盖层下悬浮底栏不可见，底部只让开手势指示区。
     .contentEndOffset(32)
     .scrollBar(BarState.Off)
+    .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
     .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
   }
 

@@ -118,6 +118,8 @@ export struct RefreshableList {
           // Keep the viewport full height during refresh and reserve space only at the end.
           .contentEndOffset(this.bottomInset + this.navigationIndicatorHeight + this.endOffsetExtra)
           .scrollBar(BarState.Off)
+          // 系统弹簧边界回弹；空列表/短列表也允许上拉/下拉到边界有反馈。
+          .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
           .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP])
         }
         .width('100%')

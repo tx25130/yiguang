@@ -34,6 +34,7 @@ export struct SettingsPageLayout {
     .contentStartOffset(TITLE_BAR_HEIGHT + SETTINGS_CARD_GAP)
     .contentEndOffset(SETTINGS_BOTTOM_INSET)
     .scrollBar(BarState.Off)
+    .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
     .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
   }
 

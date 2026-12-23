@@ -13,7 +13,7 @@ import { KEY_HERO_SWITCH_ANIMATION, DEFAULT_HERO_SWITCH_ANIMATION, heroSwitchTra
 import { loadMailboxRevealSeen, saveMailboxRevealSeen } from '../common/MailboxReveal';
 import { abilityAccessCtrl, common, Permissions } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
-import { curves, display, window, uiMaterial } from '@kit.ArkUI';
+import { display, window, uiMaterial } from '@kit.ArkUI';
 import { motion as holdingMotion } from '@kit.MultimodalAwarenessKit';
 import {
   loadMailboxWriteFabPosition, saveMailboxWriteFabPosition,
@@ -32,6 +32,7 @@ import {
   getMinimumArriveTime
 } from '../common/TimeLetter';
 import { getAllPaperTemplates, TimePaperTemplate } from '../common/TimePaper';
+import { fullScreenFadeTransition } from '../common/TransitionTiming';
 
 const INACTIVE_TITLE_OPACITY: number = 0.58;
 const MAILBOX_COVER_ASPECT_RATIO: number = 16 / 9;
@@ -2125,7 +2126,9 @@ export struct MinePage {
       }
       .padding({ left: 16, right: 16, top: 12, bottom: 24 })
       .width('100%')
-    }.width('100%')
+    }
+    .width('100%')
+    .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
   }
 
   @Builder
@@ -2137,7 +2140,9 @@ export struct MinePage {
       }
       .padding({ left: 16, right: 16, top: 12, bottom: 24 })
       .width('100%')
-    }.width('100%')
+    }
+    .width('100%')
+    .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
   }
 
   /** 影像库弹窗标题行图标按钮（与首页标题胶囊的操作图标规格一致：20fp 系统 symbol / 40×36 命中区）。
@@ -2272,6 +2277,7 @@ export struct MinePage {
       .width('100%')
       .layoutWeight(1)
       .scrollBar(BarState.Off)
+      .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
       .align(Alignment.Top)
       .backgroundColor(Color.Transparent)
     }
@@ -2472,6 +2478,7 @@ export struct MinePage {
     .margin({ left: -16, right: -16 })
     .scrollable(ScrollDirection.Horizontal)
     .scrollBar(BarState.Off)
+    .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
     .width('100%')
     .align(Alignment.Start)
     // 去掉浅灰底带：透明背景让信纸/沉浸材质直接透出，不再有白边遮挡。
@@ -2539,6 +2546,7 @@ export struct MinePage {
       // 末尾留白让开全出血工具条与手势区。
       .contentEndOffset(100 + this.navigationIndicatorHeight)
       .scrollBar(BarState.Off)
+      .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
       .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
       .transition(heroSwitchTransition(this.motion))
 
@@ -2712,6 +2720,7 @@ export struct MinePage {
     .margin({ left: -16, right: -16 })
     .scrollable(ScrollDirection.Horizontal)
     .scrollBar(BarState.Off)
+    .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
     .width('100%')
     .align(Alignment.Center)
     .padding({ top: 8, bottom: 10 + this.navigationIndicatorHeight })
@@ -2752,6 +2761,7 @@ export struct MinePage {
       // 末尾留白让开底部悬浮胶囊与手势区（同写信页工具条）。
       .contentEndOffset(62 + this.readerCapsuleHeight() + this.navigationIndicatorHeight)
       .scrollBar(BarState.Off)
+      .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
       .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
       .transition(heroSwitchTransition(this.motion))
 
@@ -2760,10 +2770,7 @@ export struct MinePage {
     .width('100%')
     .height('100%')
     .bindContentCover($$this.letterPreviewVisible, this.letterPhotoPreview(), {
-      transition: TransitionEffect.asymmetric(
-        TransitionEffect.opacity(0).animation({ duration: 250, curve: curves.interpolatingSpring(0, 1, 228, 22) }),
-        TransitionEffect.opacity(0).animation({ duration: 250, curve: curves.interpolatingSpring(0, 1, 228, 22) })
-      ),
+      transition: fullScreenFadeTransition(),
       onDisappear: (): void => {
         if (!this.letterPreviewVisible) {
           this.letterPreviewPhotos = [];
@@ -2861,7 +2868,8 @@ export struct MinePage {
           this.titleTab(1, $r('app.string.time_calendar'))
           this.titleTab(2, $r('app.string.time_collection'))
         }
-      }.scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off).layoutWeight(1)
+      }.scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off)
+      .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true }).layoutWeight(1)
       .align(Alignment.Start).height('100%')
       // 「今」圆按钮仅日历栏显示：从胶囊分离，同沉浸材质、圆形；不与胶囊重叠（重叠会被胶囊命中区拦截）。
       if (this.currentColumnIndex === 1) {

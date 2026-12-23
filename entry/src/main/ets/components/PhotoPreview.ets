@@ -42,6 +42,8 @@ export struct PhotoPreview {
   /** 图片平移偏移量（缩放后拖动用）。 */
   @State private offsetX: number = 0;
   @State private offsetY: number = 0;
+  /** 首/尾图继续向外滑动时的边界抵抗位移（松手后弹簧回位）。 */
+  @State private edgeOffsetX: number = 0;
   private panStartX: number = 0;
   private panStartY: number = 0;
   private pinching: boolean = false;
@@ -160,6 +162,29 @@ export struct PhotoPreview {
     this.zoomScale = 1;
     this.offsetX = 0;
     this.offsetY = 0;
+    this.edgeOffsetX = 0;
+  }
+
+  /** 首图向右滑 / 末图向左滑时视为边界过度滑动。 */
+  private isBoundaryDrag(dx: number): boolean {
+    if (dx === 0) return false;
+    if (dx > 0) return this.previewIndex <= 0;
+    return this.previewIndex >= this.photos.length - 1;
+  }
+
+  /** 边界跟随阻尼：位移越大越拉不动，最多约 48vp。 */
+  private boundaryResist(dx: number): number {
+    const maxOffset: number = 48;
+    const absDx: number = Math.abs(dx);
+    const damped: number = maxOffset * (1 - 1 / (absDx * 0.015 + 1));
+    return dx > 0 ? damped : -damped;
+  }
+
+  private springBackEdge(): void {
+    if (this.edgeOffsetX === 0) return;
+    animateTo({ curve: curves.interpolatingSpring(0, 1, 228, 22) }, () => {
+      this.edgeOffsetX = 0;
+    });
   }
 
   /** 顶层触摸捕获：未缩放时水平滑动切图、轻点关闭；缩放中交给 Pinch/Pan 手势。
@@ -179,6 +204,7 @@ export struct PhotoPreview {
       this.previewStartY = y;
       this.previewSwipeLocked = false;
       this.previewSwiping = false;
+      this.edgeOffsetX = 0;
       return;
     }
     if (event.type === TouchType.Move) {
@@ -189,13 +215,19 @@ export struct PhotoPreview {
           this.previewSwiping = true;
         }
       }
+      if (this.previewSwipeLocked) {
+        const dx: number = x - this.previewStartX;
+        this.edgeOffsetX = this.isBoundaryDrag(dx) ? this.boundaryResist(dx) : 0;
+      }
       return;
     }
     if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
+      const dx: number = x - this.previewStartX;
       if (this.previewSwiping) {
-        // 水平滑动切图：右滑上一张、左滑下一张（边界不循环）。
-        const dx: number = x - this.previewStartX;
-        if (Math.abs(dx) > 30) {
+        // 水平滑动切图：右滑上一张、左滑下一张（边界不循环）；首尾越界给出阻尼回弹反馈。
+        if (this.isBoundaryDrag(dx)) {
+          this.springBackEdge();
+        } else if (Math.abs(dx) > 30) {
           const next: number = dx > 0 ? this.previewIndex - 1 : this.previewIndex + 1;
           if (next >= 0 && next < this.photos.length) {
             this.previewIndex = next;
@@ -203,7 +235,7 @@ export struct PhotoPreview {
             if (!this.previewImgLoaded) this.playFlyIn();
           }
         }
-      } else {
+      } else if (event.type === TouchType.Up) {
         // 未达滑动阈值视为轻点：关闭预览。
         this.onPreviewTap();
       }
@@ -314,7 +346,7 @@ export struct PhotoPreview {
             }
             .width('100%').height('100%')
             .scale({ x: this.zoomScale * this.flyScale, y: this.zoomScale * this.flyScale })
-            .offset({ x: this.offsetX + this.flyOffsetX, y: this.offsetY + this.flyOffsetY })
+            .offset({ x: this.offsetX + this.flyOffsetX + this.edgeOffsetX, y: this.offsetY + this.flyOffsetY })
             // 图片层不挂手势：切图/关闭/缩放统一由顶层 onTouch 捕获层处理（Swiper 内建横滑与图片层手势
             // 在 bindContentCover 内均收不到/争抢注入手势，实机诊断 onChange 零触发、左滑变关闭）。
             .transition(heroSwitchTransition(this.heroSwitchKey))

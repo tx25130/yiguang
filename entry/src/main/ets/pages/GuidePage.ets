@@ -133,6 +133,7 @@ struct GuidePage {
     .contentStartOffset(TITLE_LIST_START_OFFSET)
     .contentEndOffset(GUIDE_BOTTOM_INSET)
     .scrollBar(BarState.Off)
+    .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
     .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
   }
 

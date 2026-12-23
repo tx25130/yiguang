@@ -24,8 +24,21 @@ export function placeGroupName(place: string): string {
 }
 
 /**
+ * 地点分组排序等级：普通地点 0（名称升序）、其他地点 1（固定倒数第二）、未标注地点 2（固定置底）。
+ */
+function placeGroupRank(name: string): number {
+  if (name === PLACE_GROUP_UNKNOWN) {
+    return 2;
+  }
+  if (name === PLACE_GROUP_OTHER) {
+    return 1;
+  }
+  return 0;
+}
+
+/**
  * 生成指定维度的影像库分组（首页与写信页影像库共用单一真源）：
- * 时间按拍摄日期倒序；地点的「未标注地点」固定置底、其余名称升序；
+ * 时间按拍摄日期倒序；地点按名称升序且「其他地点」固定倒数第二、「未标注地点」固定置底；
  * 主题直接复用 ThemeRules.resolveThemeGroups（按行程/城市·景点/节假日·节气依据）。
  */
 export function resolvePhotoGroups(photos: TravelPhoto[], dim: number): PhotoGroup[] {
@@ -44,11 +57,11 @@ export function resolvePhotoGroups(photos: TravelPhoto[], dim: number): PhotoGro
   }
   return Array.from(groupsByName.values()).sort((left: PhotoGroup, right: PhotoGroup): number => {
     if (dim === PHOTO_DIM_PLACE) {
-      // 「未标注地点」固定排在「地点」页最底部，其余分组保持名称升序。
-      const leftUnknown: boolean = left.name === PLACE_GROUP_UNKNOWN;
-      const rightUnknown: boolean = right.name === PLACE_GROUP_UNKNOWN;
-      if (leftUnknown !== rightUnknown) {
-        return leftUnknown ? 1 : -1;
+      // 「其他地点」固定倒数第二，「未标注地点」固定排在「地点」页最底部，其余分组按名称升序。
+      const leftRank: number = placeGroupRank(left.name);
+      const rightRank: number = placeGroupRank(right.name);
+      if (leftRank !== rightRank) {
+        return leftRank - rightRank;
       }
     }
     return dim === PHOTO_DIM_TIME ? right.name.localeCompare(left.name) : left.name.localeCompare(right.name);

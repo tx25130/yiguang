@@ -5,7 +5,9 @@ import { KEY_PREVIEW_SESSION, PREVIEW_SESSION_RESTORE_DELAY_MS } from '../common
 import {
   DEFAULT_SHOW_DISCOVER_TAB, KEY_SHOW_DISCOVER_TAB
 } from '../common/ShowDiscoverTab';
-import { TAB_PAGE_ANIMATION_DURATION } from '../components/TitlePageTabs';
+import {
+  PAGE_FADE_CURVE, PAGE_FADE_DURATION, TAB_FADE_CURVE
+} from '../common/PageTransitions';
 import { HomePage } from './HomePage';
 import { DiscoverPage } from './DiscoverPage';
 import { MinePage } from './MinePage';
@@ -58,7 +60,12 @@ struct Index {
   @StorageLink(KEY_PREVIEW_SESSION) @Watch('onPreviewSessionChange') previewSession: number = 0;
 
   onPageShow(): void {
+    this.cancelTabFade();
     this.routeResumeTick++;
+  }
+
+  onPageHide(): void {
+    this.cancelTabFade();
   }
 
   private onPreviewSessionChange(_propName: string): void {
@@ -88,8 +95,13 @@ struct Index {
   @State private scrollTopRequests: number[] = [0, 0, 0, 0];
   @State private refreshRequests: number[] = [0, 0, 0];
   @State private homeMultiSelecting: boolean = false;
+  @State private tabContentOpacity: number = 1;
   private hdsController: HdsTabsController = new HdsTabsController();
   private tabDoubleTapTimer: number = -1;
+  private tabFadeActive: boolean = false;
+  private tabFadeTarget: number = -1;
+  private tabFadeToken: number = 0;
+  private tabFadeTimer: number = -1;
   private previewSessionTimer: number = -1;
   private mainWindow?: window.Window;
   private tabList: TabItem[] = [
@@ -120,6 +132,7 @@ struct Index {
   }
 
   aboutToDisappear(): void {
+    this.cancelTabFade();
     this.clearTabDoubleTapTimer();
     if (this.previewSessionTimer !== -1) {
       clearTimeout(this.previewSessionTimer);
@@ -139,6 +152,91 @@ struct Index {
       this.homeMultiSelecting = false;
       return true;
     }
+    return false;
+  }
+
+  private clearTabFadeTimer(): void {
+    if (this.tabFadeTimer !== -1) {
+      clearTimeout(this.tabFadeTimer);
+      this.tabFadeTimer = -1;
+    }
+  }
+
+  private cancelTabFade(): void {
+    this.tabFadeToken++;
+    this.clearTabFadeTimer();
+    this.tabFadeActive = false;
+    this.tabFadeTarget = -1;
+    this.tabContentOpacity = 1;
+  }
+
+  private startTabFade(target: number): void {
+    if (this.tabFadeActive || target < 0 || target >= this.tabList.length || target === this.currentIndex) {
+      return;
+    }
+    this.clearTabDoubleTapTimer();
+    this.tabFadeActive = true;
+    this.tabFadeTarget = target;
+    const token: number = ++this.tabFadeToken;
+    this.getUIContext().animateTo({
+      curve: TAB_FADE_CURVE,
+      onFinish: () => {
+        if (token !== this.tabFadeToken) {
+          return;
+        }
+        this.commitTabFade(token);
+      }
+    }, () => {
+      this.tabContentOpacity = 0;
+    });
+  }
+
+  private commitTabFade(token: number): void {
+    const target: number = this.tabFadeTarget;
+    if (target < 0 || token !== this.tabFadeToken) {
+      return;
+    }
+    this.currentIndex = target;
+    try {
+      this.hdsController.changeIndex(target);
+    } catch (err) {
+      // 状态已更新为目标下标时，忽略控制器重复切换异常。
+    }
+    this.clearTabFadeTimer();
+    this.tabFadeTimer = setTimeout(() => {
+      this.tabFadeTimer = -1;
+      if (token !== this.tabFadeToken) {
+        return;
+      }
+      this.getUIContext().animateTo({
+        curve: TAB_FADE_CURVE,
+        onFinish: () => {
+          if (token !== this.tabFadeToken) {
+            return;
+          }
+          this.tabFadeActive = false;
+          this.tabFadeTarget = -1;
+        }
+      }, () => {
+        this.tabContentOpacity = 1;
+      });
+    }, 16);
+  }
+
+  private onTabContentWillChange(currentIndex: number, comingIndex: number): boolean {
+    if (comingIndex < 0 || comingIndex >= this.tabList.length) {
+      return false;
+    }
+    if (comingIndex === this.currentIndex) {
+      return true;
+    }
+    if (this.tabFadeActive) {
+      return false;
+    }
+    if (comingIndex === currentIndex) {
+      return true;
+    }
+    this.startTabFade(comingIndex);
     return false;
   }
 
@@ -169,6 +267,7 @@ struct Index {
 
   /** 发现页签显隐切换后，把当前页签下标从旧布局映射到新布局。 */
   private onShowDiscoverChange(): void {
+    this.cancelTabFade();
     let next: number = this.currentIndex;
     if (this.showDiscoverTab) {
       if (this.currentIndex === 1) {
@@ -200,6 +299,10 @@ struct Index {
    * 避免首页无刷新能力却递增无效请求（HomePage 不再接收 refreshRequest）。
    */
   private handleTabBarClick(index: number): void {
+    if (this.tabFadeActive) {
+      this.clearTabDoubleTapTimer();
+      return;
+    }
     if (index !== this.currentIndex) {
       this.clearTabDoubleTapTimer();
       return;
@@ -307,6 +410,7 @@ struct Index {
         }
         .tabBar(this.buildTabBar(this.tabList[0], 'home'))
         .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
+        .opacity(this.tabContentOpacity)
 
         if (this.showDiscoverTab) {
           TabContent() {
@@ -318,6 +422,7 @@ struct Index {
           }
           .tabBar(this.buildTabBar(this.tabList[1], 'discover'))
           .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
+          .opacity(this.tabContentOpacity)
         }
 
         TabContent() {
@@ -331,12 +436,14 @@ struct Index {
         }
         .tabBar(this.buildTabBar(this.tabList[2], 'time'))
         .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
+        .opacity(this.tabContentOpacity)
 
         TabContent() {
           MineTabPage()
         }
         .tabBar(this.buildTabBar(this.tabList[3], 'mine'))
         .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
+        .opacity(this.tabContentOpacity)
       }
       .vertical(false)
       .barPosition(BarPosition.End)
@@ -344,7 +451,8 @@ struct Index {
       .barHeight(TAB_BAR_HEIGHT)
       .barWidth(this.tabBarWidth)
       .scrollable(false)
-      .animationDuration(TAB_PAGE_ANIMATION_DURATION)
+      // 关闭 HdsTabs 内置平移，由外层按「淡出 → 切页 → 淡入」控制内容透明度。
+      .animationDuration(0)
       .barFloatingStyle({
         systemMaterialEffect: {
           materialType: hdsMaterial.MaterialType.IMMERSIVE,
@@ -354,6 +462,9 @@ struct Index {
         barBottomMargin: this.barBottomMargin,
         gradientMask: { maskColor: Color.Transparent, maskHeight: 0 },
         lightColor: $r('sys.color.icon_emphasize')
+      })
+      .onContentWillChange((currentIndex: number, comingIndex: number): boolean => {
+        return this.onTabContentWillChange(currentIndex, comingIndex);
       })
       .onTabBarClick((index: number) => {
         this.handleTabBarClick(index);
@@ -372,5 +483,10 @@ struct Index {
     .height('100%')
     .backgroundColor($r('app.color.floating_page_bg'))
     .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
+  }
+
+  pageTransition() {
+    PageTransitionEnter({ duration: PAGE_FADE_DURATION, curve: PAGE_FADE_CURVE }).opacity(0)
+    PageTransitionExit({ duration: PAGE_FADE_DURATION, curve: PAGE_FADE_CURVE }).opacity(0)
   }
 }

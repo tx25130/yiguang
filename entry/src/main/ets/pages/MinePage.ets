@@ -13,7 +13,7 @@ import { KEY_HERO_SWITCH_ANIMATION, DEFAULT_HERO_SWITCH_ANIMATION, heroSwitchTra
 import { loadMailboxRevealSeen, saveMailboxRevealSeen } from '../common/MailboxReveal';
 import { abilityAccessCtrl, common, Permissions } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
-import { curves, display, window, uiMaterial } from '@kit.ArkUI';
+import { display, window, uiMaterial } from '@kit.ArkUI';
 import { motion as holdingMotion } from '@kit.MultimodalAwarenessKit';
 import {
   loadMailboxWriteFabPosition, saveMailboxWriteFabPosition,
@@ -32,6 +32,7 @@ import {
   getMinimumArriveTime
 } from '../common/TimeLetter';
 import { getAllPaperTemplates, TimePaperTemplate } from '../common/TimePaper';
+import { fadeSpringTransition } from '../common/PageTransitions';
 
 const INACTIVE_TITLE_OPACITY: number = 0.58;
 const MAILBOX_COVER_ASPECT_RATIO: number = 16 / 9;
@@ -2760,10 +2761,7 @@ export struct MinePage {
     .width('100%')
     .height('100%')
     .bindContentCover($$this.letterPreviewVisible, this.letterPhotoPreview(), {
-      transition: TransitionEffect.asymmetric(
-        TransitionEffect.opacity(0).animation({ duration: 250, curve: curves.interpolatingSpring(0, 1, 228, 22) }),
-        TransitionEffect.opacity(0).animation({ duration: 250, curve: curves.interpolatingSpring(0, 1, 228, 22) })
-      ),
+      transition: fadeSpringTransition(),
       onDisappear: (): void => {
         if (!this.letterPreviewVisible) {
           this.letterPreviewPhotos = [];
@@ -2975,7 +2973,7 @@ export struct MinePage {
       this.onRootAreaChange(newValue);
     })
     .bindContentCover($$this.visible, this.letterScreen(), {
-      modalTransition: ModalTransition.NONE,
+      transition: fadeSpringTransition(),
       onWillDismiss: () => { this.closeLetter(false); }
     })
   }

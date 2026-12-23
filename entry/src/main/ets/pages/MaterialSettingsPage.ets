@@ -14,6 +14,7 @@ import {
   saveHeroSwitchSetting, HeroSwitchOption
 } from '../common/HeroSwitchAnimation';
 import { SettingsPageLayout } from '../components/SettingsPageLayout';
+import { PAGE_FADE_CURVE, PAGE_FADE_DURATION } from '../common/PageTransitions';
 import type { MaterialSettingsRouteParams } from './SettingsPage';
 
 @Entry
@@ -189,5 +190,10 @@ struct MaterialSettingsPage {
     }
     return this.isImmersiveStyle() ? $r('app.string.settings_immersive_style') :
       $r('app.string.settings_bottom_bar_material');
+  }
+
+  pageTransition() {
+    PageTransitionEnter({ duration: PAGE_FADE_DURATION, curve: PAGE_FADE_CURVE }).opacity(0)
+    PageTransitionExit({ duration: PAGE_FADE_DURATION, curve: PAGE_FADE_CURVE }).opacity(0)
   }
 }

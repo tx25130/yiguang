@@ -18,6 +18,7 @@ import {
 import {
   KEY_HERO_SWITCH_ANIMATION, DEFAULT_HERO_SWITCH_ANIMATION, heroSwitchTransition
 } from '../common/HeroSwitchAnimation';
+import { fadeSpringTransition } from '../common/PageTransitions';
 
 const LOG_DOMAIN: number = 0x0000;
 const PERF_TAG: string = 'DiscoverPerf';
@@ -705,7 +706,7 @@ export struct DiscoverPage {
       pageContent: (): void => this.columnPager()
     })
     .bindContentCover($$this.detailVisible, this.detailScreen(), {
-      modalTransition: ModalTransition.DEFAULT,
+      transition: fadeSpringTransition(),
       onWillDismiss: (): void => { this.closeDetail(); },
       onDisappear: (): void => { if (!this.detailVisible) { this.detailPlace = undefined; } }
     })

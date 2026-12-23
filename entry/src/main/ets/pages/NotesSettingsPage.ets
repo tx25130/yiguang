@@ -1,4 +1,5 @@
 import { SettingsPageLayout } from '../components/SettingsPageLayout';
+import { PAGE_FADE_CURVE, PAGE_FADE_DURATION } from '../common/PageTransitions';
 
 interface NotesIssue {
   key: string;
@@ -184,5 +185,10 @@ struct NotesSettingsPage {
     }
     .width('100%')
     .height('100%')
+  }
+
+  pageTransition() {
+    PageTransitionEnter({ duration: PAGE_FADE_DURATION, curve: PAGE_FADE_CURVE }).opacity(0)
+    PageTransitionExit({ duration: PAGE_FADE_DURATION, curve: PAGE_FADE_CURVE }).opacity(0)
   }
 }

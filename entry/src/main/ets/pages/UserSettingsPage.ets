@@ -1,5 +1,6 @@
 import { common } from '@kit.AbilityKit';
 import { SettingsPageLayout } from '../components/SettingsPageLayout';
+import { PAGE_FADE_CURVE, PAGE_FADE_DURATION } from '../common/PageTransitions';
 import {
   clearUserAccount,
   KEY_USER_ACCOUNT_AVATAR_URI,
@@ -193,5 +194,10 @@ struct UserSettingsPage {
     }
     .width('100%')
     .height('100%')
+  }
+
+  pageTransition() {
+    PageTransitionEnter({ duration: PAGE_FADE_DURATION, curve: PAGE_FADE_CURVE }).opacity(0)
+    PageTransitionExit({ duration: PAGE_FADE_DURATION, curve: PAGE_FADE_CURVE }).opacity(0)
   }
 }

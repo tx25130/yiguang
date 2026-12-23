@@ -20,7 +20,7 @@ const TAB_ICON_SIZE: number = 24;
 const TAB_TEXT_SIZE: number = 11;
 const TAB_TEXT_LINE_HEIGHT: number = 15;
 const TAB_TEXT_MARGIN_TOP: number = 4;
-const TAB_DOUBLE_TAP_INTERVAL: number = 450;
+const TAB_DOUBLE_TAP_INTERVAL: number = 350;
 // 图片预览会话标记的 AppStorage 键：PhotoPreview 打开时置 true（递增会话号），关闭时复位 false。
 // Index 监听：打开期间忽略 avoid area 事件值，会话结束后延迟重读（恢复是异步的，事件值不可靠）。
 // 键与延迟常量已抽到 common/PreviewSession.ets（避免 components/PhotoPreview 反向依赖 pages/Index）。
@@ -196,7 +196,7 @@ struct Index {
   }
 
   /**
-   * 底栏点击：单击当前页签回顶；450ms 内双击刷新发现页/时光页；首页（index 0）双击刷新已禁用，
+   * 底栏点击：单击当前页签回顶；350ms 内双击刷新发现页/时光页；首页（index 0）双击刷新已禁用，
    * 避免首页无刷新能力却递增无效请求（HomePage 不再接收 refreshRequest）。
    */
   private handleTabBarClick(index: number): void {

@@ -963,8 +963,8 @@ export struct MinePage {
         .fontSize(16)
         .fontColor($r('sys.color.icon_emphasize'))
     }
-    .width(36)
-    .height(36)
+    .width(40)
+    .height(40)
     .padding(0)
     .accessibilityText($r('app.string.time_back_today'))
     .onClick(() => {
@@ -2866,8 +2866,8 @@ export struct MinePage {
       // 「今」圆按钮仅日历栏显示：从胶囊分离，同沉浸材质、圆形；不与胶囊重叠（重叠会被胶囊命中区拦截）。
       if (this.currentColumnIndex === 1) {
         GlassCapsule({
-          capsuleWidth: 36,
-          capsuleHeight: 36,
+          capsuleWidth: 40,
+          capsuleHeight: 40,
           content: (): void => { this.todayCircleAction(); }
         })
       }
@@ -2975,7 +2975,7 @@ export struct MinePage {
       this.onRootAreaChange(newValue);
     })
     .bindContentCover($$this.visible, this.letterScreen(), {
-      modalTransition: ModalTransition.NONE,
+      modalTransition: ModalTransition.DEFAULT,
       onWillDismiss: () => { this.closeLetter(false); }
     })
   }

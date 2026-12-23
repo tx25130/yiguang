@@ -85,7 +85,7 @@ export struct MineTabPage {
           .fontColor([$r('sys.color.icon_emphasize')])
       }
       .width(40)
-      .height(36)
+      .height(40)
       .padding(0)
       .accessibilityText(this.themeActionLabel())
       .onClick(() => {
@@ -98,7 +98,7 @@ export struct MineTabPage {
           .fontColor([$r('sys.color.icon_emphasize')])
       }
       .width(40)
-      .height(36)
+      .height(40)
       .padding(0)
       .accessibilityText($r('app.string.mine_settings'))
       .onClick(() => {
@@ -226,7 +226,7 @@ export struct MineTabPage {
       Blank()
       GlassCapsule({
         capsuleWidth: 88,
-        capsuleHeight: 36,
+        capsuleHeight: 40,
         content: (): void => { this.capsuleActions(); }
       })
     }

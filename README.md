@@ -60,7 +60,6 @@ hdc -t <设备序列号> shell aa start -a EntryAbility -b com.tx.yiguang
 | [docs/REA_CAPABILITIES.md](docs/REA_CAPABILITIES.md) | 逆向/能力分析记录 |
 | [docs/api/discover-places-api-contract.md](docs/api/discover-places-api-contract.md) | 发现页 Place API 2.0 数据契约 |
 | [docs/ai-migration/README.md](docs/ai-migration/README.md) | 工作流脚手架迁移说明与模板 |
-| [docs/竞品分析/future-letter/FUTURE_LETTER_APPS.md](docs/竞品分析/future-letter/FUTURE_LETTER_APPS.md) | 未来信件应用交互与设计实测 |
 | [submodules/README.md](submodules/README.md) | 示例/demo 区职责、隔离规则与命名规范 |
 | [upload/icon.png](upload/icon.png) | AGC 上传用 216×216 应用图标 |
 
@@ -70,6 +69,12 @@ hdc -t <设备序列号> shell aa start -a EntryAbility -b com.tx.yiguang
 - `reusable_components/` 是只读参考快照，不参与编译。
 - `submodules/_archive/`、`_evidence/`、`_collab_eval/`、`.atomcode/`、`docs/ai/`、`docs/assets/` 等本机备份/过程资料不纳入本仓库。
 - `docs/ai-migration/` 为纳入版本控制的工作流模板与迁移说明。
+
+## 许可证
+
+本项目采用 **GPL-3.0-only** 许可证，详见 [LICENSE](LICENSE)。
+
+部分组件的来源与出处声明见对应源文件头（例如 `entry/src/main/ets/components/PhotoPreview.ets`，参考 PuraPily，GPL-3.0-only）。
 
 ## 仓库
 

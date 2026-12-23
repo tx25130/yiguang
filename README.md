@@ -1,71 +1,76 @@
 # 驿光
 
-HarmonyOS Stage 应用示例：`entry` 主模块（product `default` 只含它）+ ArkTS + ArkUI，SDK 与 modelVersion 均为 **26.0.0**。
-入口链 `EntryAbility -> pages/Index`：HdsTabs 沉浸悬浮底栏（首页 / 发现 / 时光）。
-首页 = 「时间/地点/主题」旅行影像库（3 页 `TitlePageTabs` 与单行横向滚动页签；相册导入复制沙箱、EXIF 地点、
-季节/主题分组、SHA-256 去重、多选删除、系统分享、原图预览）；发现页两栏「附近/本城市热门」
-（选中图片卡 + 两列推荐网格，有 rawfile 配置时经 `common/DiscoverRemote.ets` 请求百度 Place API 2.0，无配置/失败回退 `common/DiscoverPlaces.ets` 本地数据；详情浮层）；时光页 = 信箱 / 信纸 / 日历 / 收藏
-（本机写信、封存与到期阅读，顶栏玻璃胶囊=主题三态循环 + 设置入口）。设置拆两级
-`pages/SettingsPage` → `pages/MaterialSettingsPage`，设置首页七个入口：底栏 HDS 4 档、胶囊沉浸样式 5 档、
-照片加载动画 2 档、默认打开标题栏 3 档、图片切换动画 5 档、信箱布局 5 档、只读「说明」页。三个页签共用
-`components/BlurredTitlePage.ets`（HdsNavigation 渐变模糊顶栏）；首页与时光页用 `components/GlassCapsule.ets`
-（原生玻璃胶囊）；发现与时光列表共用 `components/RefreshableList.ets`（Refresh 自定义刷新头，支持异步刷新协议）；
-首页与发现页共用 `components/TitlePageTabs.ets`（标题页正文切换）。
-（2026-12-21 审查修复后核对，详见 [docs/ai/REVIEW_FIXES_2026-12-21.md](docs/ai/REVIEW_FIXES_2026-12-21.md)）
+![应用图标](upload/icon.png)
+
+HarmonyOS Stage 应用（ArkTS / ArkUI）：包名 `com.tx.yiguang`，SDK 与 modelVersion 均为 **26.0.0**；主模块 `entry`（product `default` 只含它），`submodules/` 下的示例与 demo 只挂 product `sample`。
+
+## 功能概览
+
+- **首次启动引导页**：欢迎标题与「作者想说的话」，点击「开始使用」写入已展示标记并进入主页，后续启动直接进入主页。
+- **首页 · 旅行影像库**：按「时间 / 地点 / 主题」浏览照片，支持相册导入复制到沙箱、EXIF 拍摄地点、主题分组、SHA-256 去重、多选删除、系统分享、原图预览。
+- **发现**：附近与本城热门两栏推荐，可选接入百度 Place API 2.0（配置见下），无配置/失败时回退本地数据；可在设置中控制底部导航栏是否显示发现页签。
+- **时光**：信箱、信纸、日历、收藏。支持本机写信/封存/到期阅读、8 套信纸模板、12 种心情、投递时间；写信页影像库支持按时间/地点/主题选择多图、导入与移除附图；回信/收信页支持影像库预览与收藏。
+- **我的**：用户入口支持**华为账号登录/退出**（UnionID/OpenID、昵称、头像仅保存在本机，不存授权码/idToken、未接云同步）；提供已知问题、功能介绍、作者说明、反馈建议、感谢；右上角玻璃胶囊为主题三态循环 + 设置入口。
+- **设置**：外观（底栏材质档、沉浸样式、显示发现页）、首页（默认打开标题栏、照片加载动画）、发现（图片切换动画）。
+- **应用图标**：软件包使用分层图标 `AppScope/app.json5` 的 `$media:layered_image`；`upload/icon.png` 为与软件包图标一致的 216×216 单层 PNG，供上架 AppGallery Connect 上传使用。
+
+## 本地准备
+
+仓库不包含本机签名材料、`build-profile.json5`、`local.properties` 和 `docs/ai/` 内部工作文档，克隆后需先生成本地配置：
+
+```bash
+cp build-profile.example.json5 build-profile.json5
+```
+
+然后用 DevEco Studio 打开工程，在 `File > Project Structure > Project > Signing Configs` 配置本机签名（调试构建需调试证书 + 含目标设备 UDID 的调试 Profile；华为账号登录需使用手动调试签名或发布签名，并在 AGC 配置对应证书公钥指纹）。`build-profile.json5`、`*.p12/*.p7b/*.cer/*.csr` 已被 `.gitignore` 忽略，请勿提交。
+
+发现页如需接入百度 Place API 2.0：在本地 `local.properties` 配置 `BAIDU_AK`（可选 `BAIDU_CITY`），运行 `bash scripts/gen-discover-config.sh` 生成本地被忽略的 `entry/src/main/resources/rawfile/discover_config.json`；未配置时自动使用本地回退数据。
 
 ## 快速开始
 
-```bash
-export NODE_HOME=/storage/Users/currentUser/usr/local/node/24.19.0/bin
-export DEVECO_SDK_HOME=/storage/Users/currentUser/usr/local/commandline-tools/26.0.0.201/sdk
-export HVIGORW=/storage/Users/currentUser/usr/local/commandline-tools/26.0.0.201/hvigor/bin/hvigorw
+环境变量路径按本机安装位置替换（以下为示例占位）：
 
-# 构建
+```bash
+export NODE_HOME=<Node.js bin 目录>
+export DEVECO_SDK_HOME=<HarmonyOS SDK 目录>
+export HVIGORW=<hvigorw 绝对路径>
+
+# 构建 debug HAP
 $HVIGORW --mode module -p product=default -p module=entry@default \
   -p buildMode=debug assembleHap --no-daemon
 
-# 安装并启动（先用 devecocli device list 取目标机序列号；多设备时 hdc 命令必须带 -t）
-SERIAL=192.168.1.8:37031          # 例：HUAWEI Pura X View，按实际替换
-devecocli run --skip-build --module entry --ability EntryAbility --device "$SERIAL"
-# 等价的纯 hdc 写法：
-# hdc -t "$SERIAL" install -r entry/build/default/outputs/default/entry-default-signed.hap
-# hdc -t "$SERIAL" shell aa start -a EntryAbility -b com.tx.yiguang
+# 构建发布 App Pack (.app，用于 AGC 上传；需先配置发布签名)
+$HVIGORW --mode project -p product=default -p buildMode=release assembleApp --no-daemon
+
+# 安装并启动（多设备时 hdc 命令必须带 -t）
+hdc -t <设备序列号> install -r entry/build/default/outputs/default/entry-default-signed.hap
+hdc -t <设备序列号> shell aa start -a EntryAbility -b com.tx.yiguang
 ```
 
-成功判据、测试流程、报错对照表都在 [docs/ai/RUNBOOK.md](docs/ai/RUNBOOK.md)，**以它为准**；本节只是最短路径。
-安装启动后的前台核验：`hdc -t "$SERIAL" shell aa dump -l | grep -A6 'com.tx.yiguang:entry'`，应看到 `state #FOREGROUND`。
+- 发布签名 `.app` 输出：`build/outputs/default/MyApplication20261215-default-signed.app`。
+- 发布证书签名包不能通过 hdc 直接安装到真机（会报 `9568322 not trusted app source`），需上传 AGC 后走 AppGallery 测试/分发；真机调试请使用调试 Profile 包含该设备 UDID 的调试签名包。
+- 构建需使用 `$HVIGORW` 绝对路径，不要用裸 `hvigorw`；测试在 `entry/src/ohosTest/`，不要用 `hvigorw test`。
 
 ## 文档入口
 
-| 文件 | 给谁看 | 内容 |
-|---|---|---|
-| [AGENTS.md](AGENTS.md) | AI / 协作者 | 阅读顺序、改动前门槛、版本锁定、修改规则 |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 初学者 / 新人 | 目录与文件用途、组件关系、启动流程（含 Mermaid + Unicode 双图） |
-| [四款未来信件应用交互与设计实测](docs/竞品分析/future-letter/FUTURE_LETTER_APPS.md) | 产品 / 设计 / 开发 | Mate 80 Pro 真机体验、动效对比与 16 张截图 |
-| [docs/ai/PROJECT_MAP.md](docs/ai/PROJECT_MAP.md) | AI / 新人 | 事实源、入口链、技术栈版本、既有约定、版本决策记录 |
-| [docs/ai/RUNBOOK.md](docs/ai/RUNBOOK.md) | 所有人 | 已验证的构建/运行/测试命令、环境自检、报错对照 |
-| [docs/ai/SCOPE.md](docs/ai/SCOPE.md) | 产品 / AI | 阶段目标、非目标、硬边界、验收标准 |
-| [docs/ai/kickoff-check.md](docs/ai/kickoff-check.md) | 维护者 | 冷启动理解测试的提示词与历史结论 |
-| [docs/ai/COMPONENT_INDEX.md](docs/ai/COMPONENT_INDEX.md) | AI / 开发 | 本地示例/组件索引（写码前先查） |
-| [docs/ai/DOC_INDEX.md](docs/ai/DOC_INDEX.md) | AI / 开发 | 官方文档索引（版本+生效范围） |
-| [docs/ai/DEMO_PLAYBOOK.md](docs/ai/DEMO_PLAYBOOK.md) | AI / 开发 | demo 生成/选择/接入流程 |
-| [docs/ai/DEMO_REGISTRY.md](docs/ai/DEMO_REGISTRY.md) | 开发 | demo 台账与状态机 |
-| [docs/ai/REVIEW_FIXES_2026-12-21.md](docs/ai/REVIEW_FIXES_2026-12-21.md) | 产品 / 开发 | 本轮审查修复清单、备份路径、验证结果与未决项 |
-| [submodules/README.md](submodules/README.md) | AI / 开发 | demo/示例区职责、隔离规则、命名规范 |
+| 文件 | 内容 |
+|---|---|
+| [AGENTS.md](AGENTS.md) | AI / 协作者的阅读顺序、改动前门槛、版本锁定与修改规则 |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 目录与文件用途、组件关系、启动流程 |
+| [docs/REA_CAPABILITIES.md](docs/REA_CAPABILITIES.md) | 逆向/能力分析记录 |
+| [docs/api/discover-places-api-contract.md](docs/api/discover-places-api-contract.md) | 发现页 Place API 2.0 数据契约 |
+| [docs/ai-migration/README.md](docs/ai-migration/README.md) | 工作流脚手架迁移说明与模板 |
+| [docs/竞品分析/future-letter/FUTURE_LETTER_APPS.md](docs/竞品分析/future-letter/FUTURE_LETTER_APPS.md) | 未来信件应用交互与设计实测 |
+| [submodules/README.md](submodules/README.md) | 示例/demo 区职责、隔离规则与命名规范 |
+| [upload/icon.png](upload/icon.png) | AGC 上传用 216×216 应用图标 |
 
-## 非产品代码（2026-12-19 核对）
+## 非产品代码
 
-- `submodules/` 下是**参考示例与候选 demo**（只挂 product `sample`，不进 `default` 主包），职责与命名见 [submodules/README.md](submodules/README.md)。
-- `submodules/_archive/entry_backup_2026-12-18_03-54-02/` 是 `entry` 的**无 build 备份**（不含 `build/`），不参与构建。
-- `submodules/_archive/entry_backup_review_20261221_084525/` 是 2026-12-21 审查修复前的 `entry` 备份（不含 `build/`/`oh_modules/`/.preview），不参与构建与打包。
-- `reusable_components/` 是**只读复制的参考快照**（禁止 import、不参与编译），见其 `OVERVIEW.md` / `INDEX.md`。
-- `_evidence/` 是评测/协作过程证据归档（非产品代码，不参与构建）；`.atomcode/` 是本机 AI 工具记忆。
-- `_collab_eval/` 是**多智能体协作评测沙箱**（`SPEC.md` + `acceptance.py` + `evidence/` + `readonly/_selfcheck` 的 `FormatDuration` 副本），不属于产品代码，不参与构建与打包；其产出 `entry/src/main/ets/common/FormatDuration.ets` 目前**没有被任何源码 import**。不要把它当作主工程功能。
+- `submodules/` 下是参考示例与候选 demo（只挂 product `sample`，不进 `default` 主包）；构建时会出现无 default 可执行目标的无害警告。
+- `reusable_components/` 是只读参考快照，不参与编译。
+- `submodules/_archive/`、`_evidence/`、`_collab_eval/`、`.atomcode/`、`docs/ai/`、`docs/assets/` 等本机备份/过程资料不纳入本仓库。
+- `docs/ai-migration/` 为纳入版本控制的工作流模板与迁移说明。
 
-## 三条最容易踩的坑
+## 仓库
 
-1. **不要用裸 `hvigorw`**：PATH 里的是软链接，会报 `Couldn't find hvigorw.js`；用上面的 `$HVIGORW` 绝对路径。
-2. **不要用 `hvigorw test` 判断测试结果**：它跑本地单元测试，本工程测试在 `entry/src/ohosTest/`，走 RUNBOOK §3 的三步流程。
-3. **不要为“修构建”改 SDK / modelVersion / 签名**：26.0.1 在本机工具链不可构建，原因与背景见 PROJECT_MAP §5。
-
-环境变量是本机路径，换机器先跑 RUNBOOK §0.1 自检。仓库当前**未初始化 Git**。
+GitHub：<https://github.com/tx25130/yiguang>（`main` 分支）

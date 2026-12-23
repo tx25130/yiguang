@@ -1,0 +1,12 @@
+# 二进制文件不做行尾转换 / 文本合并
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.gif binary
+*.zip binary
+*.app binary
+*.hap binary
+*.p12 binary
+*.p7b binary
+*.cer binary

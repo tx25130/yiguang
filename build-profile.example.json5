@@ -1,0 +1,124 @@
+{
+  "app": {
+    "products": [
+      {
+        "name": "default",
+        "targetSdkVersion": "26.0.0",
+        "compatibleSdkVersion": "26.0.0",
+        "runtimeOS": "HarmonyOS",
+        "buildOption": {
+          "strictMode": {
+            "caseSensitiveCheck": false,
+            "useNormalizedOHMUrl": true
+          }
+        }
+      },
+      {
+        "name": "sample",
+        "targetSdkVersion": "26.0.0",
+        "compatibleSdkVersion": "26.0.0",
+        "runtimeOS": "HarmonyOS",
+        "buildOption": {
+          "strictMode": {
+            "caseSensitiveCheck": false,
+            "useNormalizedOHMUrl": true
+          }
+        }
+      }
+    ],
+    "buildModeSet": [
+      {
+        "name": "debug"
+      },
+      {
+        "name": "release"
+      }
+    ]
+  },
+  "modules": [
+    {
+      "name": "entry",
+      "srcPath": "./entry",
+      "targets": [
+        {
+          "name": "default",
+          "applyToProducts": [
+            "default"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "demo_bottom_nav",
+      "srcPath": "./submodules/_demos/bottom_nav/demo_bottom_nav",
+      "targets": [
+        {
+          "name": "default",
+          "applyToProducts": [
+            "sample"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "demo_top_nav",
+      "srcPath": "./submodules/_demos/top_nav/demo_top_nav",
+      "targets": [
+        {
+          "name": "default",
+          "applyToProducts": [
+            "sample"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "demo_top_tab_motion",
+      "srcPath": "./submodules/_demos/top_tab_motion",
+      "targets": [
+        {
+          "name": "default",
+          "applyToProducts": [
+            "sample"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "demo_page_layouts",
+      "srcPath": "./submodules/_demos/page_layouts",
+      "targets": [
+        {
+          "name": "default",
+          "applyToProducts": [
+            "sample"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "demo_refreshcompare",
+      "srcPath": "./submodules/_demos/refreshcompare",
+      "targets": [
+        {
+          "name": "default",
+          "applyToProducts": [
+            "sample"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "demo_tabbar_layer",
+      "srcPath": "./submodules/_demos/tabbar_layer",
+      "targets": [
+        {
+          "name": "default",
+          "applyToProducts": [
+            "sample"
+          ]
+        }
+      ]
+    }
+  ]
+}

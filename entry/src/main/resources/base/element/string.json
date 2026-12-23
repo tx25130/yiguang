@@ -1543,10 +1543,6 @@
       "value": "缓存于 %1$s"
     },
     {
-      "name": "discover_view_detail",
-      "value": "查看详情"
-    },
-    {
       "name": "discover_image_loading",
       "value": "正在加载图片"
     },

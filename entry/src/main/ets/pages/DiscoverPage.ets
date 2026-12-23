@@ -463,11 +463,6 @@ export struct DiscoverPage {
         .textOverflow({ overflow: TextOverflow.Ellipsis })
         .width('100%')
         .textAlign(TextAlign.Start)
-      if (this.selectedPlaceOf(index)?.id === place.id) {
-        Text($r('app.string.discover_view_detail'))
-          .fontSize(13)
-          .fontColor($r('sys.color.font_emphasize'))
-      }
     }
     .width('100%')
     .alignItems(HorizontalAlign.Start)

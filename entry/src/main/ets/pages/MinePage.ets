@@ -489,7 +489,13 @@ export struct MinePage {
     this.pinnedAreaHeight = this.pinnedLetters().length * MAILBOX_PINNED_WRAPPER_HEIGHT;
   }
 
-  /** 列表实际渲染的信件：排除已置顶的已抵达信件，以及正在/等待播放掉落动画的新信。 */
+  /** 未读已抵达、尚未播放/完成掉落动画的「待开启」信件：不进入普通列表，等待动画落位置顶。 */
+  private isAwaitingReveal(letter: TimeLetter): boolean {
+    return this.isArrivedLetter(letter) && letter.isRead !== true &&
+      !this.revealSeenIds.includes(letter.id) && !this.revealedIds.includes(letter.id);
+  }
+
+  /** 列表实际渲染的信件：排除已置顶的已抵达信件、待播掉落动画的新信以及正在/排队播放的新信。 */
   private mailboxListLetters(): TimeLetter[] {
     const filtered = this.getFilteredLetters();
     const excluded: Set<string> = new Set<string>(
@@ -500,7 +506,8 @@ export struct MinePage {
     for (const queued of this.revealQueue) {
       excluded.add(queued.id);
     }
-    return filtered.filter((l: TimeLetter): boolean => !excluded.has(l.id));
+    return filtered.filter((l: TimeLetter): boolean =>
+      !excluded.has(l.id) && !this.isAwaitingReveal(l));
   }
 
   private onTabActiveChange(): void {
@@ -566,8 +573,8 @@ export struct MinePage {
   private checkMailboxReveal(): void {
     if (!this.canPlayReveal()) return;
     const candidates: TimeLetter[] = this.letters.filter((l: TimeLetter): boolean =>
-      this.isArrivedLetter(l) && l.isRead !== true &&
-      !this.revealSeenIds.includes(l.id) && !this.revealedIds.includes(l.id) &&
+      this.isAwaitingReveal(l) &&
+      (this.revealCurrent === undefined || this.revealCurrent.id !== l.id) &&
       !this.revealQueue.some((q: TimeLetter): boolean => q.id === l.id));
     candidates.sort((a: TimeLetter, b: TimeLetter): number => a.arriveAt - b.arriveAt);
     const wasEmpty = this.revealQueue.length === 0;

@@ -23,6 +23,8 @@ const TAB_TEXT_SIZE: number = 11;
 const TAB_TEXT_LINE_HEIGHT: number = 15;
 const TAB_TEXT_MARGIN_TOP: number = 4;
 const TAB_DOUBLE_TAP_INTERVAL: number = 450;
+// 底栏切页淡出保留的最低内容透明度：避免淡到 0 出现整块空白帧。
+const TAB_FADE_MIN_OPACITY: number = 0.18;
 // 图片预览会话标记的 AppStorage 键：PhotoPreview 打开时置 true（递增会话号），关闭时复位 false。
 // Index 监听：打开期间忽略 avoid area 事件值，会话结束后延迟重读（恢复是异步的，事件值不可靠）。
 // 键与延迟常量已抽到 common/PreviewSession.ets（避免 components/PhotoPreview 反向依赖 pages/Index）。
@@ -99,7 +101,9 @@ struct Index {
   private hdsController: HdsTabsController = new HdsTabsController();
   private tabDoubleTapTimer: number = -1;
   private tabFadeActive: boolean = false;
+  private tabFadeCommitted: boolean = false;
   private tabFadeTarget: number = -1;
+  private tabFadeQueuedTarget: number = -1;
   private tabFadeToken: number = 0;
   private tabFadeTimer: number = -1;
   private previewSessionTimer: number = -1;
@@ -166,7 +170,9 @@ struct Index {
     this.tabFadeToken++;
     this.clearTabFadeTimer();
     this.tabFadeActive = false;
+    this.tabFadeCommitted = false;
     this.tabFadeTarget = -1;
+    this.tabFadeQueuedTarget = -1;
     this.tabContentOpacity = 1;
   }
 
@@ -176,7 +182,9 @@ struct Index {
     }
     this.clearTabDoubleTapTimer();
     this.tabFadeActive = true;
+    this.tabFadeCommitted = false;
     this.tabFadeTarget = target;
+    this.tabFadeQueuedTarget = -1;
     const token: number = ++this.tabFadeToken;
     this.getUIContext().animateTo({
       curve: TAB_FADE_CURVE,
@@ -187,7 +195,8 @@ struct Index {
         this.commitTabFade(token);
       }
     }, () => {
-      this.tabContentOpacity = 0;
+      // 只淡到较低透明度后立即切页，避免整页空白帧。
+      this.tabContentOpacity = TAB_FADE_MIN_OPACITY;
     });
   }
 
@@ -196,6 +205,7 @@ struct Index {
     if (target < 0 || token !== this.tabFadeToken) {
       return;
     }
+    this.tabFadeCommitted = true;
     this.currentIndex = target;
     try {
       this.hdsController.changeIndex(target);
@@ -215,7 +225,13 @@ struct Index {
             return;
           }
           this.tabFadeActive = false;
+          this.tabFadeCommitted = false;
           this.tabFadeTarget = -1;
+          const queued: number = this.tabFadeQueuedTarget;
+          this.tabFadeQueuedTarget = -1;
+          if (queued !== -1 && queued !== this.currentIndex) {
+            this.startTabFade(queued);
+          }
         }
       }, () => {
         this.tabContentOpacity = 1;
@@ -231,6 +247,13 @@ struct Index {
       return true;
     }
     if (this.tabFadeActive) {
+      if (!this.tabFadeCommitted) {
+        // 淡出阶段连续点按：直接改目标，切页时使用最新目标。
+        this.tabFadeTarget = comingIndex;
+      } else {
+        // 淡入阶段点按：记录最新目标，淡入结束后立即继续下一次切换。
+        this.tabFadeQueuedTarget = comingIndex;
+      }
       return false;
     }
     if (comingIndex === currentIndex) {
@@ -486,7 +509,12 @@ struct Index {
   }
 
   pageTransition() {
-    PageTransitionEnter({ duration: PAGE_FADE_DURATION, curve: PAGE_FADE_CURVE }).opacity(0)
-    PageTransitionExit({ duration: PAGE_FADE_DURATION, curve: PAGE_FADE_CURVE }).opacity(0)
+    // 未指定路由类型（如 replaceUrl）时两端同时淡入淡出；Push/Pop 只让顶层页面做透明度，减少整页合成。
+    PageTransitionEnter({ type: RouteType.None, duration: PAGE_FADE_DURATION, curve: PAGE_FADE_CURVE }).opacity(0)
+    PageTransitionExit({ type: RouteType.None, duration: PAGE_FADE_DURATION, curve: PAGE_FADE_CURVE }).opacity(0)
+    PageTransitionEnter({ type: RouteType.Push, duration: PAGE_FADE_DURATION, curve: PAGE_FADE_CURVE }).opacity(0)
+    PageTransitionExit({ type: RouteType.Push, duration: PAGE_FADE_DURATION, curve: PAGE_FADE_CURVE }).opacity(1)
+    PageTransitionEnter({ type: RouteType.Pop, duration: PAGE_FADE_DURATION, curve: PAGE_FADE_CURVE }).opacity(1)
+    PageTransitionExit({ type: RouteType.Pop, duration: PAGE_FADE_DURATION, curve: PAGE_FADE_CURVE }).opacity(0)
   }
 }

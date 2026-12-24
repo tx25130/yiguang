@@ -7,7 +7,7 @@ import { BasicPrefetcher } from '@kit.ArkUI';
 import { BlurredTitlePage, CONTENT_MAX_WIDTH, PAGE_SIDE_PADDING, TITLE_LIST_START_OFFSET } from '../components/BlurredTitlePage';
 import { GlassCapsule } from '../components/GlassCapsule';
 import { TitlePageTabs } from '../components/TitlePageTabs';
-import { TravelPhoto, PhotoGroup, TravelDeleteOutcome, ImportOutcome, importFromUris, loadPhotos, savePhotos, removePhotos, removablePhotoIds, showImportResult, requestMediaLocationPermission, discardImportedPhotos } from '../common/TravelLibrary';
+import { TravelPhoto, PhotoGroup, TravelDeleteOutcome, ImportOutcome, ImportPickerPreset, importFromUris, loadPhotos, savePhotos, removePhotos, removablePhotoIds, showImportResult, requestMediaLocationPermission, discardImportedPhotos, buildImportPickerPreset, filterNewImportUris } from '../common/TravelLibrary';
 import {
   photoGroupA11yName, photoGroupKey, photoGroupTitle, resolvePhotoGroups, themeBasisTitle
 } from '../common/PhotoGrouping';
@@ -122,17 +122,29 @@ export struct HomePage {
         this.getUIContext().getPromptAction().showToast({ message: $r('app.string.home_import_failed') });
         return;
       }
+      // 打开图库选择器前读取影像库：已记录 sourceUri 的照片作为预选，便于辨认已导入项。
+      const existing: TravelPhoto[] = await loadPhotos(ctx, true);
+      const preset: ImportPickerPreset = buildImportPickerPreset(existing);
       const options: photoAccessHelper.PhotoSelectOptions = new photoAccessHelper.PhotoSelectOptions();
       options.MIMEType = photoAccessHelper.PhotoViewMIMETypes.IMAGE_TYPE;
-      options.maxSelectNumber = 50;
+      options.maxSelectNumber = preset.maxSelectNumber;
+      if (preset.uris.length > 0) {
+        options.preselectedUris = preset.uris;
+      }
       const result: photoAccessHelper.PhotoSelectResult = await new photoAccessHelper.PhotoViewPicker().select(options);
       if (result.photoUris.length === 0) {
         // 用户取消系统相册选择：静默返回，不误报「导入失败」。
         return;
       }
+      // 预选照片会原样随 photoUris 返回：先过滤已记录 sourceUri 的项，只把新选择送进导入流程。
+      const newUris: string[] = filterNewImportUris(result.photoUris, existing);
+      if (newUris.length === 0) {
+        this.getUIContext().getPromptAction().showToast({ message: $r('app.string.home_import_all_duplicates') });
+        return;
+      }
       // 选好照片后再申请媒体位置权限，避免首次点导入就先弹权限框；拒绝不阻断导入，只在汇总中提示。
       const mediaLocationGranted: boolean = await requestMediaLocationPermission(ctx);
-      await this.importUris(ctx, result.photoUris, true, !mediaLocationGranted);
+      await this.importUris(ctx, newUris, true, !mediaLocationGranted);
     } catch {
       this.getUIContext().getPromptAction().showToast({ message: $r('app.string.home_import_failed') });
     } finally {
@@ -170,6 +182,13 @@ export struct HomePage {
       // 新导入照片在缓存剩余容量内预解码（上限 50，不重复解码）。
       PhotoPreloader.getInstance().preload(outcome.added, 50);
       this.goToTab(0);
+    } else if (outcome.backfilledSourceUri) {
+      // 重选旧照片回填了 sourceUri：无新增时也持久化，下次打开选择器可预选。
+      try {
+        await savePhotos(ctx, current);
+      } catch {
+        // 回填失败不影响本次重复提示，下次重选仍可再回填。
+      }
     }
     showImportResult(this.getUIContext(), ctx, outcome, mediaLocationDenied, (failed: string[]): void => {
       this.retryFailedImports(failed, mediaLocationDenied);

@@ -13,6 +13,8 @@ export interface TravelPhoto {
   theme: string;
   /** 照片内容的 SHA-256（小写十六进制）；旧数据可能缺省。 */
   hash?: string;
+  /** 系统图库选择器返回的原始媒体 URI；用于再次打开选择器预选与精确跳过（旧数据可能缺省）。 */
+  sourceUri?: string;
 }
 
 /**
@@ -33,6 +35,58 @@ const MEDIA_LOCATION: Permissions = 'ohos.permission.MEDIA_LOCATION';
 const UNKNOWN_DATE: string = '未知日期';
 const UNKNOWN_PLACE: string = '未标注地点';
 const HASH_CHUNK_SIZE: number = 256 * 1024;
+// 系统 PhotoViewPicker 的单次选择上限为 500、默认 50；预选已导入照片时始终预留 50 个新选名额。
+const IMPORT_PRESELECT_RESERVED: number = 50;
+const IMPORT_PICKER_MAX_SELECT: number = 500;
+
+/** 系统图库选择器的预选参数：preselectedUris 为已导入照片的原始 URI，maxSelectNumber 预留新选名额。 */
+export interface ImportPickerPreset {
+  uris: string[];
+  maxSelectNumber: number;
+}
+
+/** 已导入照片的原始 URI 集合（旧数据无 sourceUri 不计入）。 */
+export function importedSourceUris(photos: TravelPhoto[]): Set<string> {
+  const uris: Set<string> = new Set<string>();
+  for (const photo of photos) {
+    if (photo.sourceUri !== undefined && photo.sourceUri !== '') {
+      uris.add(photo.sourceUri);
+    }
+  }
+  return uris;
+}
+
+/** 过滤掉本次选择结果里已经导入过的原始 URI（预选照片会原样随 photoUris 返回）。 */
+export function filterNewImportUris(uris: string[], photos: TravelPhoto[]): string[] {
+  const imported: Set<string> = importedSourceUris(photos);
+  if (imported.size === 0) {
+    return uris.slice();
+  }
+  return uris.filter((uri: string): boolean => !imported.has(uri));
+}
+
+/**
+ * 构造再次打开系统图库选择器时的预选参数：
+ * 取已记录的 sourceUri（最近导入优先，去重），最多 450 条，确保仍有 50 个新选名额；
+ * maxSelectNumber = min(500, max(50, 预选数 + 50))。
+ */
+export function buildImportPickerPreset(photos: TravelPhoto[]): ImportPickerPreset {
+  const uris: string[] = [];
+  const seen: Set<string> = new Set<string>();
+  for (let i: number = photos.length - 1; i >= 0; i--) {
+    const uri: string | undefined = photos[i].sourceUri;
+    if (uri === undefined || uri === '' || seen.has(uri)) {
+      continue;
+    }
+    seen.add(uri);
+    uris.push(uri);
+  }
+  const maxPreselect: number = IMPORT_PICKER_MAX_SELECT - IMPORT_PRESELECT_RESERVED;
+  const selected: string[] = uris.length > maxPreselect ? uris.slice(0, maxPreselect) : uris;
+  const maxSelectNumber: number = Math.min(IMPORT_PICKER_MAX_SELECT,
+    Math.max(IMPORT_PRESELECT_RESERVED, selected.length + IMPORT_PRESELECT_RESERVED));
+  return { uris: selected, maxSelectNumber: maxSelectNumber };
+}
 
 export function formatDateSec(sec: number): string {
   const date: Date = new Date(sec * 1000);
@@ -89,7 +143,8 @@ export async function loadPhotos(context: common.UIAbilityContext, strict: boole
     if (!Array.isArray(list) || !list.every((photo: TravelPhoto): boolean =>
       photo !== null && typeof photo.id === 'string' && typeof photo.path === 'string' &&
       typeof photo.takenDate === 'string' && typeof photo.place === 'string' && typeof photo.theme === 'string' &&
-      (photo.hash === undefined || typeof photo.hash === 'string'))) {
+      (photo.hash === undefined || typeof photo.hash === 'string') &&
+      (photo.sourceUri === undefined || typeof photo.sourceUri === 'string'))) {
       throw new Error('Invalid photo index');
     }
     return list;
@@ -275,6 +330,8 @@ export interface ImportOutcome {
   added: TravelPhoto[];
   duplicates: number;
   failedUris: string[];
+  /** 是否给已导入但缺 sourceUri 的旧照片回填了原始 URI（调用方需在无新增时也持久化）。 */
+  backfilledSourceUri: boolean;
 }
 
 export function removablePhotoIds(photos: TravelPhoto[], selected: string[], protectedPaths: Set<string>): string[] {
@@ -342,20 +399,38 @@ export async function importFromUris(context: common.UIAbilityContext, uris: str
     }
   }
   const hashSet: Set<string> = new Set<string>();
+  const existingByHash: Map<string, TravelPhoto> = new Map<string, TravelPhoto>();
   for (const photo of existing) {
     if (photo.hash !== undefined && photo.hash !== '') {
       hashSet.add(photo.hash);
+      if (!existingByHash.has(photo.hash)) {
+        existingByHash.set(photo.hash, photo);
+      }
     }
   }
+  const existingBySourceUri: Set<string> = importedSourceUris(existing);
 
   const added: TravelPhoto[] = [];
   let duplicates: number = 0;
+  let backfilledSourceUri: boolean = false;
   const failedUris: string[] = [];
   for (let idx: number = 0; idx < uris.length; idx++) {
     const uri: string = uris[idx];
+    // 已记录过 sourceUri 的照片：直接跳过，不重复复制/哈希。
+    if (existingBySourceUri.has(uri)) {
+      duplicates++;
+      continue;
+    }
     const sourceHash: string = await computeFileHash(uri);
     if (sourceHash !== '' && hashSet.has(sourceHash)) {
       duplicates++;
+      // 旧数据没有 sourceUri：借这次重选回填，下次打开选择器即可预选。
+      const matched: TravelPhoto | undefined = existingByHash.get(sourceHash);
+      if (matched !== undefined && (matched.sourceUri === undefined || matched.sourceUri === '')) {
+        matched.sourceUri = uri;
+        existingBySourceUri.add(uri);
+        backfilledSourceUri = true;
+      }
       continue;
     }
     const uriPath: string = uri.split('?')[0];
@@ -394,11 +469,13 @@ export async function importFromUris(context: common.UIAbilityContext, uris: str
     }
     const place: string = await readPlace(dest);
     const theme: string = seasonOf(takenDate);
-    const photo: TravelPhoto = { id, path: dest, takenDate, place, theme, hash: sourceHash };
+    const photo: TravelPhoto = { id, path: dest, takenDate, place, theme, hash: sourceHash, sourceUri: uri };
     added.push(photo);
+    existingBySourceUri.add(uri);
     if (sourceHash !== '') {
       hashSet.add(sourceHash);
+      existingByHash.set(sourceHash, photo);
     }
   }
-  return { added, duplicates, failedUris };
+  return { added, duplicates, failedUris, backfilledSourceUri };
 }

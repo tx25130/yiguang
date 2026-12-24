@@ -1,8 +1,8 @@
 import { photoAccessHelper } from '@kit.MediaLibraryKit';
 import { image } from '@kit.ImageKit';
 import {
-  PhotoGroup, TravelPhoto, loadPhotos, ImportOutcome, importFromUris, savePhotos, discardImportedPhotos,
-  requestMediaLocationPermission, showImportResult, photoLabel
+  PhotoGroup, TravelPhoto, loadPhotos, ImportOutcome, ImportPickerPreset, importFromUris, savePhotos, discardImportedPhotos,
+  requestMediaLocationPermission, showImportResult, photoLabel, buildImportPickerPreset, filterNewImportUris
 } from '../common/TravelLibrary';
 import { PhotoPreloader } from '../common/PhotoPreloader';
 import {
@@ -1838,12 +1838,22 @@ export struct MinePage {
       let uris: string[] = retryUris ?? [];
       let denied: boolean = locationDenied;
       if (retryUris === undefined) {
+        const existing: TravelPhoto[] = await loadPhotos(ctx, true);
+        const preset: ImportPickerPreset = buildImportPickerPreset(existing);
         const options: photoAccessHelper.PhotoSelectOptions = new photoAccessHelper.PhotoSelectOptions();
         options.MIMEType = photoAccessHelper.PhotoViewMIMETypes.IMAGE_TYPE;
-        options.maxSelectNumber = 50;
+        options.maxSelectNumber = preset.maxSelectNumber;
+        if (preset.uris.length > 0) {
+          options.preselectedUris = preset.uris;
+        }
         const result = await new photoAccessHelper.PhotoViewPicker().select(options);
-        uris = result.photoUris;
-        if (uris.length === 0) return;
+        if (result.photoUris.length === 0) return;
+        const newUris: string[] = filterNewImportUris(result.photoUris, existing);
+        if (newUris.length === 0) {
+          this.toast($r('app.string.home_import_all_duplicates'));
+          return;
+        }
+        uris = newUris;
         denied = !(await requestMediaLocationPermission(ctx));
       }
       this.toast($r('app.string.home_import_in_progress'));
@@ -1861,6 +1871,12 @@ export struct MinePage {
         }
         this.photos = nextList;
         this.refreshComposeThumbs();
+      } else if (outcome.backfilledSourceUri) {
+        try {
+          await savePhotos(ctx, current);
+        } catch {
+          // 回填失败不影响本次重复提示，下次重选仍可再回填。
+        }
       }
       if (this.detached || !this.visible) return;
       showImportResult(this.getUIContext(), ctx, outcome, denied, (failed: string[]): void => {

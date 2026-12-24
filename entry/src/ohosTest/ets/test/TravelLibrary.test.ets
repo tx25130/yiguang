@@ -1,5 +1,15 @@
 import { describe, it, expect } from '@ohos/hypium';
-import { formatDateSec, seasonOf } from '../../../main/ets/common/TravelLibrary';
+import {
+  formatDateSec, seasonOf, TravelPhoto, buildImportPickerPreset, filterNewImportUris, importedSourceUris
+} from '../../../main/ets/common/TravelLibrary';
+
+function makePhoto(id: string, sourceUri?: string): TravelPhoto {
+  const photo: TravelPhoto = { id, path: '/tmp/' + id, takenDate: '2026-12-24', place: '', theme: '冬' };
+  if (sourceUri !== undefined) {
+    photo.sourceUri = sourceUri;
+  }
+  return photo;
+}
 
 export default function travelLibraryTest() {
   describe('TravelLibraryTest', () => {
@@ -23,6 +33,31 @@ export default function travelLibraryTest() {
       expect(seasonOf('2026-01-15') === '冬').assertTrue();
       expect(seasonOf('2026-02-28') === '冬').assertTrue();
       expect(seasonOf('未知日期') === '旅行影像').assertTrue();
+    })
+
+    it('buildsPickerPresetFromSourceUris', 0, () => {
+      const photos: TravelPhoto[] = [
+        makePhoto('a', 'uri://a'),
+        makePhoto('b'),
+        makePhoto('c', 'uri://c'),
+        makePhoto('d', 'uri://c')
+      ];
+      expect(importedSourceUris(photos).size === 2).assertTrue();
+      const preset = buildImportPickerPreset(photos);
+      expect(preset.uris.join(',') === 'uri://c,uri://a').assertTrue();
+      expect(preset.maxSelectNumber === 52).assertTrue();
+      expect(filterNewImportUris(['uri://c', 'uri://new', 'uri://a'], photos).join(',') === 'uri://new').assertTrue();
+      expect(filterNewImportUris(['uri://x'], []).join(',') === 'uri://x').assertTrue();
+    })
+
+    it('capsPickerPresetAt450AndMaxSelect500', 0, () => {
+      const photos: TravelPhoto[] = [];
+      for (let i: number = 0; i < 460; i++) {
+        photos.push(makePhoto('p' + i, 'uri://p' + i));
+      }
+      const preset = buildImportPickerPreset(photos);
+      expect(preset.uris.length === 450).assertTrue();
+      expect(preset.maxSelectNumber === 500).assertTrue();
     })
   })
 }

@@ -9,7 +9,7 @@ import { CHINA_REGION_LINES } from './ChinaRegions';
  *    标签只描述分组名，不感知 UI；新增依据时往 THEME_BASES 追加一项，并在 UI 补对应标题资源。
  * 2. 一张照片在一个依据下可以命中多个标签；不同依据之间也互不排斥，因此同一张照片会
  *    同时出现在多个依据的分组中。
- * 3. 每个依据内没有命中任何标签的照片统一归入「未分组」。
+ * 3. 每个依据内没有命中任何标签的照片不生成分组、不在主题页显示。
  *
  * 依据与判定来源：
  * - trip（行程）：拍摄日期 + EXIF GPS。按时间排序，相邻照片间隔 > 2 天或距离 > 300km
@@ -679,7 +679,7 @@ function addPhoto(map: Map<string, TravelPhoto[]>, label: string, photo: TravelP
 
 /**
  * 生成「主题」页签的分组：按依据顺序输出 PhotoGroup，每张照片可出现在多个依据的多个分组中。
- * showBasisHeader 标记该依据下的第一组，供 UI 渲染依据分区标题。
+ * 未命中任何标签的照片不生成分组（主题页不显示「未分组」）；showBasisHeader 标记该依据下的首个可见分组。
  */
 export function resolveThemeGroups(photos: TravelPhoto[]): PhotoGroup[] {
   const groups: PhotoGroup[] = [];
@@ -688,12 +688,8 @@ export function resolveThemeGroups(photos: TravelPhoto[]): PhotoGroup[] {
     const photosByLabel: Map<string, TravelPhoto[]> = new Map<string, TravelPhoto[]>();
     for (const photo of photos) {
       const labels: string[] = labelsByPhoto.get(photo.id) ?? [];
-      if (labels.length === 0) {
-        addPhoto(photosByLabel, UNGROUPED_LABEL, photo);
-      } else {
-        for (const label of labels) {
-          addPhoto(photosByLabel, label, photo);
-        }
+      for (const label of labels) {
+        addPhoto(photosByLabel, label, photo);
       }
     }
     const groupNames: string[] = Array.from(photosByLabel.keys());

@@ -56,12 +56,12 @@ export default function themeRulesTest() {
       }
       expect(occurrences >= 3).assertTrue();
 
-      // 行程：10-01 与 10-02 同段，10-05 因距离远另起一段。
+      // 行程：10-01 与 10-02 同段，10-05 为单日段不生成行程分组。
       const tripA: PhotoGroup | undefined = groupContaining(tripGroups, 'a');
       const tripB: PhotoGroup | undefined = groupContaining(tripGroups, 'b');
       const tripC: PhotoGroup | undefined = groupContaining(tripGroups, 'c');
       expect(tripA !== undefined && tripB !== undefined && tripA.name === tripB.name).assertTrue();
-      expect(tripC !== undefined && tripA !== undefined && tripC.name !== tripA.name).assertTrue();
+      expect(tripC === undefined).assertTrue();
 
       // 城市/景点：合肥按区县边界落到蜀山区，南京夫子庙命中景点。
       expect(groupNames(cityGroups).includes('合肥·蜀山区')).assertTrue();
@@ -94,12 +94,17 @@ export default function themeRulesTest() {
       }
       expect(!duplicateKey).assertTrue();
 
-      // 未匹配的照片进入「未分组」。
+      // 主题页不显示「未分组」：未命中照片不生成分组。
       const ungroupedGroups: PhotoGroup[] = groups.filter((group: PhotoGroup): boolean =>
         group.name === UNGROUPED_LABEL);
-      expect(ungroupedGroups.length >= 3).assertTrue();
-      expect(ungroupedGroups.some((group: PhotoGroup): boolean =>
-        group.photos.some((photo: TravelPhoto): boolean => photo.id === 'e'))).assertTrue();
+      expect(ungroupedGroups.length === 0).assertTrue();
+      let containsE: boolean = false;
+      for (const group of groups) {
+        if (group.photos.some((photo: TravelPhoto): boolean => photo.id === 'e')) {
+          containsE = true;
+        }
+      }
+      expect(containsE === false).assertTrue();
     })
 
     it('detectsSolarTerms', 0, () => {
@@ -117,15 +122,21 @@ export default function themeRulesTest() {
       const photos: TravelPhoto[] = [
         makePhoto('t1', '2026-10-01', '31.821,117.227'),
         makePhoto('t2', '2026-10-02', '31.821,117.227'),
-        makePhoto('t3', '2026-10-06', '31.821,117.227')
+        makePhoto('t3', '2026-10-06', '31.821,117.227'),
+        makePhoto('t4', '2026-10-07', '31.821,117.227'),
+        makePhoto('t5', '2026-10-10', '31.821,117.227')
       ];
       const tripGroups: PhotoGroup[] = groupsOf(resolveThemeGroups(photos), THEME_BASIS_TRIP);
       const trip1: PhotoGroup | undefined = groupContaining(tripGroups, 't1');
       const trip2: PhotoGroup | undefined = groupContaining(tripGroups, 't2');
       const trip3: PhotoGroup | undefined = groupContaining(tripGroups, 't3');
+      const trip4: PhotoGroup | undefined = groupContaining(tripGroups, 't4');
+      const trip5: PhotoGroup | undefined = groupContaining(tripGroups, 't5');
       expect(trip1 !== undefined && trip2 !== undefined && trip1.name === trip2.name).assertTrue();
-      // 单日行程不生成标签，归入「未分组」。
-      expect(trip3 !== undefined && trip3.name === UNGROUPED_LABEL).assertTrue();
+      expect(trip3 !== undefined && trip4 !== undefined && trip3.name === trip4.name).assertTrue();
+      expect(trip1 !== undefined && trip3 !== undefined && trip1.name !== trip3.name).assertTrue();
+      // 单日行程不生成标签，不进入主题页任何分组。
+      expect(trip5 === undefined).assertTrue();
     })
 
     it('resolvesDistrictsAndAdaptivePoiRadius', 0, () => {

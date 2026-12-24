@@ -21,6 +21,8 @@ import { fullScreenFadeTransition } from '../common/TransitionTiming';
 
 const INACTIVE_TITLE_OPACITY: number = 0.58;
 const CARD_GAP: number = 12;
+const PHOTO_GRID_COLUMNS: number = 3;
+const PHOTO_GRID_GAP: number = 8;
 const HEADER_ICON_SIZE: number = 20;
 const PHOTO_SELECTION_SIZE: number = 16;
 const PHOTO_SELECTION_INSET: number = 5;
@@ -29,12 +31,10 @@ const DELETE_BATCH_LIMIT: number = 50;
 // 滑动多选：横向位移超过此阈值且大于纵向位移才判定为滑动（vp）；未超过视为点按，走列表命中逻辑。
 const SLIDE_SELECT_THRESHOLD: number = 12;
 
-/** 单个分组网格的窗口坐标几何（onAreaChange 采集，滑动多选命中换算用）。 */
-interface GridGeometry {
-  left: number;
-  top: number;
-  width: number;
-  height: number;
+/** 命中结果：照片 + 被命中卡片的真实窗口矩形（vp，供预览飞入起点）。 */
+interface PhotoHit {
+  photo: TravelPhoto;
+  origin: PhotoPreviewOrigin;
 }
 // 分享临时目录名（tempDir 下，系统清理）；照片从这里换共享 URI 供接收应用读取。
 const SHARE_TMP_DIR: string = 'share_tmp';
@@ -69,9 +69,6 @@ export struct HomePage {
   private slideSelecting: boolean = false;
   private slideSelectLastId: string = '';
   private slideSelectTargetValue: boolean = true;
-  private slideSelectCardW: number = 0;
-  private slideSelectCardH: number = 0;
-  private slideSelectCols: number = 3;
   // 触摸起点（窗口坐标）：Move 累计超过阈值才判定为滑动多选，避免与点按单选混淆。
   private slideTouchActive: boolean = false;
   private slideStartX: number = 0;
@@ -84,8 +81,6 @@ export struct HomePage {
   @State private previewPhotos: TravelPhoto[] = [];
   @State private previewIndex: number = 0;
   @State private previewOrigin: PhotoPreviewOrigin = { x: 0, y: 0, w: 0, h: 0 };
-  // 各网格几何按「维度:分组名」独立记录（onAreaChange 每网格各自触发，不可共用一组字段）。
-  private slideGridGeometry: Map<string, GridGeometry> = new Map<string, GridGeometry>();
 
   private scrollToTop(): void {
     const scroller: Scroller = this.libraryScrollers[this.dimension];
@@ -298,21 +293,6 @@ export struct HomePage {
     this.slideSelectLastId = '';
   }
 
-  /** 记录单个网格几何（onAreaChange 每网格独立触发，按 key 存 Map，互不覆盖）。
-   *  Area.globalPosition 是网格左上角在窗口坐标系的 Position（字段为可选 x?/y?: Length）。 */
-  private updateSlideSelectGrid(key: string, area: Area): void {
-    const gridWidth: number = area.width as number;
-    // 卡片边长 = 网格宽 / 列数（含 8vp 间距均摊，命中判定用边界近似足够）。
-    this.slideSelectCardW = gridWidth / this.slideSelectCols;
-    this.slideSelectCardH = this.slideSelectCardW;
-    this.slideGridGeometry.set(key, {
-      left: area.globalPosition.x as number,
-      top: area.globalPosition.y as number,
-      width: gridWidth,
-      height: area.height as number
-    });
-  }
-
   /** 系统图库式滑动多选（onTouch 事件流实现）：List 内建滚动会抢消费 PanGesture，
    *  故不依赖手势识别，直接用可达的触摸流——Down 记起点、Move 超阈值锁横向后逐卡命中、Up 结束。
    *  点按（未超阈值）与辅助操作共用 activatePhoto，二者不冲突。 */
@@ -352,12 +332,12 @@ export struct HomePage {
           Math.abs(x - this.slideStartX) > Math.abs(y - this.slideStartY)) {
           this.slideDirectionLocked = true;
           this.slideSelecting = true;
-          const startHit: TravelPhoto | undefined = this.hitPhotoAt(dim, this.slideStartX, this.slideStartY);
+          const startHit: PhotoHit | undefined = this.hitPhotoAt(dim, this.slideStartX, this.slideStartY);
           if (startHit !== undefined) {
-            this.slideSelectLastId = startHit.id;
+            this.slideSelectLastId = startHit.photo.id;
             // 起点已选中则本次滑动为取消方向，否则为选中方向。
-            this.slideSelectTargetValue = !this.selectedPhotoIds.has(startHit.id);
-            this.setPhotosSelected([startHit], this.slideSelectTargetValue);
+            this.slideSelectTargetValue = !this.selectedPhotoIds.has(startHit.photo.id);
+            this.setPhotosSelected([startHit.photo], this.slideSelectTargetValue);
           }
         }
         return;
@@ -365,12 +345,12 @@ export struct HomePage {
       if (!this.slideSelecting) {
         return;
       }
-      const hit: TravelPhoto | undefined = this.hitPhotoAt(dim, x, y);
-      if (hit === undefined || hit.id === this.slideSelectLastId) {
+      const hit: PhotoHit | undefined = this.hitPhotoAt(dim, x, y);
+      if (hit === undefined || hit.photo.id === this.slideSelectLastId) {
         return;
       }
-      this.slideSelectLastId = hit.id;
-      this.setPhotosSelected([hit], this.slideSelectTargetValue);
+      this.slideSelectLastId = hit.photo.id;
+      this.setPhotosSelected([hit.photo], this.slideSelectTargetValue);
       return;
     }
     if (event.type === TouchType.Up) {
@@ -384,9 +364,9 @@ export struct HomePage {
         !this.slideDirectionLocked && !this.slideSelecting;
       this.resetPhotoTouch();
       if (shouldTap) {
-        const hit: TravelPhoto | undefined = this.hitPhotoAt(dim, this.slideStartX, this.slideStartY);
+        const hit: PhotoHit | undefined = this.hitPhotoAt(dim, this.slideStartX, this.slideStartY);
         if (hit !== undefined) {
-          this.activatePhoto(dim, hit, this.slideStartX, this.slideStartY);
+          this.activatePhoto(dim, hit.photo, hit.origin);
         }
       }
       return;
@@ -401,18 +381,18 @@ export struct HomePage {
     this.slideSelectLastId = '';
   }
 
-  private activatePhoto(dim: number, photo: TravelPhoto, x: number = 0, y: number = 0): void {
+  private activatePhoto(dim: number, photo: TravelPhoto, origin?: PhotoPreviewOrigin): void {
     // 供 List 点按与焦点/辅助激活共用：多选态切换选中，否则打开预览。
     if (this.multiSelecting) {
       this.setPhotosSelected([photo], !this.selectedPhotoIds.has(photo.id));
     } else {
-      this.openPreview(dim, photo, x, y);
+      this.openPreview(dim, photo, origin);
     }
   }
 
   /** 打开图片预览：当前维度全部照片为预览列表，被点照片为初始项；
-   *  起点矩形用点击窗口坐标 + 卡片边长近似（网格正方形卡片，见 dimensionPage）。 */
-  private openPreview(dim: number, photo: TravelPhoto, tapX: number, tapY: number): void {
+   *  起点矩形使用命中卡片的实时窗口矩形（拿不到时退化为 0.6 中心缩放）。 */
+  private openPreview(dim: number, photo: TravelPhoto, origin?: PhotoPreviewOrigin): void {
     const sequence: TravelPhoto[] = [];
     for (const group of this.groups(dim)) {
       for (const item of group.photos) {
@@ -423,53 +403,84 @@ export struct HomePage {
     if (index < 0) {
       return;
     }
-    // 卡片边长 ≈ 网格宽/3（命中换算已用同一近似）；以点击点为中心构造起点矩形。
-    const cardSide: number = this.slideSelectCardW > 0 ? this.slideSelectCardW : 120;
     this.previewPhotos = sequence;
     this.previewIndex = index;
-    this.previewOrigin = {
-      x: tapX - cardSide / 2,
-      y: tapY - cardSide / 2,
-      w: cardSide,
-      h: cardSide
-    };
+    this.previewOrigin = origin ?? { x: 0, y: 0, w: 0, h: 0 };
     this.previewVisible = true;
   }
 
-  /** 按窗口坐标命中照片：先找包含该点的网格，再按行列换算（跨分组按文档序展开）。 */
-  private hitPhotoAt(dim: number, x: number, y: number): TravelPhoto | undefined {
-    if (this.slideSelectCardW <= 0) {
-      return undefined;
+  /** 网格 DOM id：按维度 + 依据 + 分组名做稳定 ASCII hash（不随列表索引变化，导入重排后仍指向同一网格）。 */
+  private gridDomId(dim: number, group: PhotoGroup): string {
+    const source: string = `${dim}:${group.basisId}:${group.name}`;
+    let hash: number = 2166136261;
+    for (let i: number = 0; i < source.length; i++) {
+      hash ^= source.charCodeAt(i);
+      hash = Math.imul(hash, 16777619);
     }
-    let hitGroup: PhotoGroup | undefined = undefined;
-    let geo: GridGeometry | undefined = undefined;
-    for (const group of this.groups(dim)) {
-      const candidate: GridGeometry | undefined = this.slideGridGeometry.get(this.gridKey(dim, group.name));
-      if (candidate === undefined) {
-        continue;
-      }
-      if (x >= candidate.left && x <= candidate.left + candidate.width &&
-        y >= candidate.top && y <= candidate.top + candidate.height) {
-        hitGroup = group;
-        geo = candidate;
-        break;
-      }
-    }
-    if (hitGroup === undefined || geo === undefined) {
-      return undefined;
-    }
-    const col: number = Math.floor((x - geo.left) / (geo.width / this.slideSelectCols));
-    const row: number = Math.floor((y - geo.top) / this.slideSelectCardH);
-    if (col < 0 || col >= this.slideSelectCols || row < 0) {
-      return undefined;
-    }
-    const index: number = row * this.slideSelectCols + col;
-    return index < hitGroup.photos.length ? hitGroup.photos[index] : undefined;
+    return `home-grid-${dim}-${(hash >>> 0).toString(16)}`;
   }
 
-  /** 网格几何 Map 的 key：维度 + 分组名（同名分组跨维度不冲突）。 */
-  private gridKey(dim: number, groupName: string): string {
-    return `${dim}:${groupName}`;
+  /** 按窗口坐标命中照片：实时读取当前可见网格的窗口矩形（随滚动/导入重排自动准确），
+   *  按 Grid 的 3 列 + 8vp 行列间距精确换算；落在间距/空白或空网格返回 undefined。 */
+  private hitPhotoAt(dim: number, x: number, y: number): PhotoHit | undefined {
+    const uiContext: UIContext = this.getUIContext();
+    const xPx: number = uiContext.vp2px(x);
+    const yPx: number = uiContext.vp2px(y);
+    const gapPx: number = uiContext.vp2px(PHOTO_GRID_GAP);
+    const groups: PhotoGroup[] = this.groups(dim);
+    for (const group of groups) {
+      let gridX: number = 0;
+      let gridY: number = 0;
+      let gridWidth: number = 0;
+      let gridHeight: number = 0;
+      try {
+        const rect = uiContext.getComponentUtils().getRectangleById(this.gridDomId(dim, group));
+        gridX = rect.windowOffset.x;
+        gridY = rect.windowOffset.y;
+        gridWidth = rect.size.width;
+        gridHeight = rect.size.height;
+      } catch {
+        continue;
+      }
+      if (gridWidth <= 0 || gridHeight <= 0) {
+        continue;
+      }
+      if (xPx < gridX || xPx > gridX + gridWidth || yPx < gridY || yPx > gridY + gridHeight) {
+        continue;
+      }
+      const cardPx: number = (gridWidth - (PHOTO_GRID_COLUMNS - 1) * gapPx) / PHOTO_GRID_COLUMNS;
+      if (cardPx <= 0) {
+        continue;
+      }
+      const stridePx: number = cardPx + gapPx;
+      const relX: number = xPx - gridX;
+      const relY: number = yPx - gridY;
+      const col: number = Math.floor(relX / stridePx);
+      const row: number = Math.floor(relY / stridePx);
+      if (col < 0 || col >= PHOTO_GRID_COLUMNS || row < 0) {
+        continue;
+      }
+      // 落在卡片之间的 8vp 间隙内不误命中相邻卡片。
+      if (relX - col * stridePx > cardPx || relY - row * stridePx > cardPx) {
+        return undefined;
+      }
+      const index: number = row * PHOTO_GRID_COLUMNS + col;
+      if (index >= group.photos.length) {
+        return undefined;
+      }
+      const cardX: number = gridX + col * stridePx;
+      const cardY: number = gridY + row * stridePx;
+      return {
+        photo: group.photos[index],
+        origin: {
+          x: uiContext.px2vp(cardX),
+          y: uiContext.px2vp(cardY),
+          w: uiContext.px2vp(cardPx),
+          h: uiContext.px2vp(cardPx)
+        }
+      };
+    }
+    return undefined;
   }
 
   private arePhotosSelected(photos: TravelPhoto[]): boolean {
@@ -679,13 +690,11 @@ export struct HomePage {
                   }
                 }, (photo: TravelPhoto): string => photo.id)
               }
+              .id(this.gridDomId(dim, group))
               .columnsTemplate('1fr 1fr 1fr')
-              .columnsGap(8)
-              .rowsGap(8)
+              .columnsGap(PHOTO_GRID_GAP)
+              .rowsGap(PHOTO_GRID_GAP)
               .width('100%')
-              .onAreaChange((_oldValue: Area, newValue: Area): void => {
-                this.updateSlideSelectGrid(this.gridKey(dim, group.name), newValue);
-              })
             }
             .width('100%')
             .alignItems(HorizontalAlign.Start)
@@ -752,14 +761,16 @@ export struct HomePage {
   }
 
   private goToTab(index: number): void {
+    // 先同步当前页签状态：TitlePageTabs.initialIndex 为 @Prop，父组件因数据刷新（如导入）重渲染时
+    // 必须已经指向目标页签，否则 Tabs 会被旧的 index 值拉回原页。
+    this.mainIndex = index;
+    this.dimension = index;
     try {
       this.pageTabsController.changeIndex(index);
     } catch (err) {
       console.info(`[HomePage] goToTab changeIndex failed: ${JSON.stringify(err)}`);
     }
-    if (index === this.mainIndex) {
-      this.scrollTabsToActive();
-    }
+    this.scrollTabsToActive();
   }
 
   @Builder
@@ -876,6 +887,7 @@ export struct HomePage {
   pageBody() {
     TitlePageTabs({
       controller: this.pageTabsController,
+      // @Prop 单向同步当前页签：多选切换 scrollEnabled 触发子组件重建时，Tabs index 仍保持当前页而非旧初始值。
       initialIndex: this.mainIndex,
       // 多选态禁用正文横滑：滑动留给网格滑动多选（点页签切换不受影响）。
       scrollEnabled: !this.multiSelecting,

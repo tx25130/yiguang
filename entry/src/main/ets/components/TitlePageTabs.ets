@@ -8,7 +8,8 @@ const TAB_PAGE_CLICK_CURVE = curves.cubicBezierCurve(0.2, 0.0, 0.1, 1.0);
 @Component
 export struct TitlePageTabs {
   controller: TabsController = new TabsController();
-  initialIndex: number = 0;
+  /** 当前页签索引：@Prop 随父组件状态同步；普通成员在子组件因其它 prop 重建时会保留旧初始值导致跳页。 */
+  @Prop initialIndex: number = 0;
   /** 正文横滑开关：首页多选态置 false 禁用页间横滑（点页签切换不受影响）。 */
   @Prop scrollEnabled: boolean = true;
   @BuilderParam pages: () => void;

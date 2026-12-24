@@ -63,8 +63,9 @@ export default function themeRulesTest() {
       expect(tripA !== undefined && tripB !== undefined && tripA.name === tripB.name).assertTrue();
       expect(tripC === undefined).assertTrue();
 
-      // 城市/景点：合肥按区县边界落到蜀山区，南京夫子庙命中景点。
-      expect(groupNames(cityGroups).includes('合肥·蜀山区')).assertTrue();
+      // 城市/景点：主题只显示城市级「合肥」，不带区县；南京夫子庙命中景点。
+      expect(groupNames(cityGroups).includes('合肥')).assertTrue();
+      expect(!groupNames(cityGroups).includes('合肥·蜀山区')).assertTrue();
       expect(groupNames(cityGroups).includes('南京·夫子庙')).assertTrue();
 
       // 节假日：国庆假期 10-01~10-07 内（含 10-05），春节假期内（02-17）。
@@ -146,6 +147,16 @@ export default function themeRulesTest() {
       // 景点半径按景区大小：九寨沟大半径可覆盖 11km 外坐标；故宫小半径不吞并 2km 外坐标。
       expect(placeLabelOf('33.160,103.880') === '阿坝·九寨沟').assertTrue();
       expect(placeLabelOf('39.934,116.397') === '北京·东城区').assertTrue();
+      // 地点页保留区县标签；主题页只显示城市名（景点仍显示城市·景点）。
+      expect(placeLabelOf('39.959,116.298') === '北京·海淀区').assertTrue();
+      const themeCityGroups: PhotoGroup[] = groupsOf(resolveThemeGroups([
+        makePhoto('h', '2026-03-15', '39.959,116.298')
+      ]), THEME_BASIS_CITY);
+      expect(themeCityGroups.length === 1 && themeCityGroups[0].name === '北京').assertTrue();
+      const themePoiGroups: PhotoGroup[] = groupsOf(resolveThemeGroups([
+        makePhoto('j', '2026-03-15', '33.160,103.880')
+      ]), THEME_BASIS_CITY);
+      expect(themePoiGroups.length === 1 && themePoiGroups[0].name === '阿坝·九寨沟').assertTrue();
       // 无效 / (0,0) 坐标返回空串。
       expect(placeLabelOf('0,0') === '').assertTrue();
       expect(placeLabelOf('未标注地点') === '').assertTrue();

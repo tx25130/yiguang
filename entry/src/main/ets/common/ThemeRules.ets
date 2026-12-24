@@ -14,8 +14,9 @@ import { CHINA_REGION_LINES } from './ChinaRegions';
  * 依据与判定来源：
  * - trip（行程）：拍摄日期 + EXIF GPS。按时间排序，相邻照片间隔 > 2 天或距离 > 300km
  *   视为新行程段；标签为「起止日期 · 城市」。仅单日的行程段不生成标签，归入「未分组」。
- * - city（城市/景点）：EXIF GPS 与内置离线行政边界、景点坐标表匹配。先按各景点自己的半径命中
- *   「城市·景点」；否则定位所属城市，主题页只显示城市名（区县标签仅地点页使用）；台湾地区沿用城市兜底表。
+ * - city（城市/景点）：景点命中归属主题页：按各景点自己的半径命中「城市·景点」；
+ *   非景点地点命中归属地点页（区县边界标签），主题城市/景点依据不生成城市级分组；台湾地区沿用城市兜底表。
+ *   行程主导地点仍取城市级标签（景点用「城市·景点」，非景点只用城市名）。
  * - holiday（节假日/节气）：内置 2024-2030 农历节日假期表（春节 8 天、端午/中秋 3 天）、
  *   公历固定假期（元旦 3 天、劳动节 5 天、国庆节 7 天）+ 24 节气天文公式（纯本地计算）。
  */
@@ -72,7 +73,8 @@ interface RegionEntry {
 
 interface PlaceLabels {
   location: string;
-  theme: string;
+  spot: string;
+  city: string;
 }
 
 interface FestivalEntry {
@@ -456,7 +458,7 @@ function regionLabelOf(region: RegionEntry): string {
 function resolvePlaceLabels(place: string): PlaceLabels {
   const point: Coordinates | null = parseCoordinates(place);
   if (point === null) {
-    return { location: '', theme: '' };
+    return { location: '', spot: '', city: '' };
   }
   let poiName: string = '';
   let poiCity: string = '';
@@ -469,17 +471,22 @@ function resolvePlaceLabels(place: string): PlaceLabels {
       poiCity = poi.city;
     }
   }
-  if (poiName !== '') {
-    const poiLabel: string = poiCity + '·' + poiName;
-    return { location: poiLabel, theme: poiLabel };
-  }
+  const spotLabel: string = poiName === '' ? '' : poiCity + '·' + poiName;
   const region: RegionEntry | null = findRegion(point);
   if (region !== null) {
-    return { location: regionLabelOf(region), theme: region.city };
+    return {
+      location: regionLabelOf(region),
+      spot: spotLabel,
+      city: spotLabel === '' ? region.city : spotLabel
+    };
   }
   const fallbackRegion: RegionEntry | null = nearestRegion(point, REGION_FALLBACK_RADIUS_KM);
   if (fallbackRegion !== null) {
-    return { location: regionLabelOf(fallbackRegion), theme: fallbackRegion.city };
+    return {
+      location: regionLabelOf(fallbackRegion),
+      spot: spotLabel,
+      city: spotLabel === '' ? fallbackRegion.city : spotLabel
+    };
   }
   let cityName: string = '';
   let cityDistance: number = LEGACY_CITY_MATCH_RADIUS_KM;
@@ -490,7 +497,7 @@ function resolvePlaceLabels(place: string): PlaceLabels {
       cityName = city.name;
     }
   }
-  return { location: cityName, theme: cityName };
+  return { location: cityName, spot: spotLabel, city: spotLabel === '' ? cityName : spotLabel };
 }
 
 function cachedPlaceLabels(place: string): PlaceLabels {
@@ -504,27 +511,28 @@ function cachedPlaceLabels(place: string): PlaceLabels {
 }
 
 /**
- * 地点页标签（按 place 坐标字符串计算）：景点按各自 radiusKm 命中优先，其次按离线区县边界命中；
- * 命中返回「城市·景点」或「城市·区县」（港澳返回城市）、台湾地区沿用城市兜底；
- * 坐标无效或都未命中返回空串。供首页地点维度与写信页影像库地点分组使用。
+ * 地点页标签（按 place 坐标字符串计算）：景点命中不参与地点页，直接按离线区县边界/兜底定位；
+ * 返回「城市·区县」（港澳返回城市）、台湾地区沿用城市兜底；坐标无效或都未命中返回空串。
+ * 供首页地点维度与写信页影像库地点分组使用。
  */
 export function placeLabelOf(place: string): string {
   return cachedPlaceLabels(place).location;
 }
 
-/** 主题页标签：景点返回「城市·景点」，其余只返回城市名（不带区县），供行程主导地点与城市/景点依据共用。 */
-function themePlaceLabelOf(place: string): string {
-  return cachedPlaceLabels(place).theme;
+/** 主题·城市/景点标签：仅景点命中返回「城市·景点」，非景点返回空串（不生成城市级分组）。 */
+function spotLabelOf(place: string): string {
+  return cachedPlaceLabels(place).spot;
 }
 
+/** 主题·行程主导地点标签：景点返回「城市·景点」，非景点只返回城市名（不带区县）。 */
 function cityLabelOf(photo: TravelPhoto): string {
-  return themePlaceLabelOf(photo.place);
+  return cachedPlaceLabels(photo.place).city;
 }
 
 function resolveCityBasis(photos: TravelPhoto[]): Map<string, string[]> {
   const labels: Map<string, string[]> = new Map<string, string[]>();
   for (const photo of photos) {
-    const label: string = cityLabelOf(photo);
+    const label: string = spotLabelOf(photo.place);
     labels.set(photo.id, label === '' ? [] : [label]);
   }
   return labels;

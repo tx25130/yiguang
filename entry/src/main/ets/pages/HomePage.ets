@@ -48,6 +48,8 @@ export struct HomePage {
   @State private dimension: number = DEFAULT_TITLE_INDEX;
   @State private travelPhotos: TravelPhoto[] = [];
   @State private selectedPhotoIds: Set<string> = new Set<string>();
+  /** 数据重载代次：仅导入/删除等刷新数据时递增并写入 LazyForEach 组 key，强制重建分组节点。 */
+  @State private dataRevision: number = 0;
   private loadingPhotos: Promise<void> | undefined = undefined;
   @State private importingPhotos: boolean = false;
   @State private deletingPhotos: boolean = false;
@@ -105,6 +107,7 @@ export struct HomePage {
    * 刷新三个维度的照片分组数据源，通知 LazyForEach 重新加载。
    */
   private refreshAllDataSources(): void {
+    this.dataRevision++;
     for (let dim = 0; dim < 3; dim++) {
       this.photoGroupDataSources[dim].notifyDataReload(this.groups(dim));
     }
@@ -749,10 +752,7 @@ export struct HomePage {
                       onSelect: (p: TravelPhoto): void => this.activatePhoto(dim, p)
                     })
                   }
-                }, (photo: TravelPhoto): string =>
-                  // 选择态/多选态写入 key：ForEach 才会重建对应卡片并把新的 isSelected 传给 PhotoCard
-                  // （删除后 LazyForEach 重载组时，仅改 @Prop 实参可能出现勾选视觉不刷新）。
-                  `${photo.id}:${this.selectedPhotoIds.has(photo.id) ? 1 : 0}:${this.multiSelecting ? 1 : 0}`)
+                }, (photo: TravelPhoto): string => photo.id)
               }
               .id(this.gridDomId(dim, group))
               .columnsTemplate('1fr 1fr 1fr')
@@ -763,7 +763,7 @@ export struct HomePage {
             .width('100%')
             .alignItems(HorizontalAlign.Start)
           }
-        }, (group: PhotoGroup, index: number): string => photoGroupKey(group, index))
+        }, (group: PhotoGroup, index: number): string => `${photoGroupKey(group, index)}:${this.dataRevision}`)
       }
     }
     .width('100%')

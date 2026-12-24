@@ -6,6 +6,7 @@ import {
   DEFAULT_SHOW_DISCOVER_TAB, KEY_SHOW_DISCOVER_TAB
 } from '../common/ShowDiscoverTab';
 import { TAB_PAGE_ANIMATION_DURATION } from '../components/TitlePageTabs';
+import { KEY_SHARE_IMPORT_TICK } from '../common/ShareImport';
 import { HomePage } from './HomePage';
 import { DiscoverPage } from './DiscoverPage';
 import { MinePage } from './MinePage';
@@ -56,6 +57,19 @@ struct Index {
   // 图片预览会话标记（AppStorage）：PhotoPreview 打开时递增置位，关闭复位 0。
   // @Watch 处理会话开始/结束：打开期间避免 avoid area 事件污染高度，结束后延迟重读最终值。
   @StorageLink(KEY_PREVIEW_SESSION) @Watch('onPreviewSessionChange') previewSession: number = 0;
+  /** 系统分享图片到达时切回首页，方便看到导入结果。 */
+  @StorageLink(KEY_SHARE_IMPORT_TICK) @Watch('onShareImportTickChange') shareImportTick: number = 0;
+
+  onShareImportTickChange(): void {
+    if (this.currentIndex !== 0) {
+      this.currentIndex = 0;
+      try {
+        this.hdsController.changeIndex(0);
+      } catch (err) {
+        console.info(`[Index] switch home for shared images failed: ${JSON.stringify(err)}`);
+      }
+    }
+  }
 
   onPageShow(): void {
     this.routeResumeTick++;

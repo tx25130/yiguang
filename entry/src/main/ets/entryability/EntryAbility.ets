@@ -1,5 +1,6 @@
 import { AbilityConstant, Configuration, UIAbility, Want } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
+import { systemShare } from '@kit.ShareKit';
 import { window } from '@kit.ArkUI';
 import { loadBottomBarSettings } from '../common/BottomBarMaterial';
 import { initTheme, isDarkModeActive, syncThemeConfiguration, updateStatusBarColor } from '../common/ThemeMode';
@@ -10,6 +11,7 @@ import { loadHeroSwitchSetting } from '../common/HeroSwitchAnimation';
 import { loadShowDiscoverTabSetting } from '../common/ShowDiscoverTab';
 import { loadUserAccount, verifyHuaweiIdState } from '../common/UserAccount';
 import { isFirstLaunchGuideShown } from '../common/FirstLaunchGuide';
+import { enqueueSharedImportUris } from '../common/ShareImport';
 
 const DOMAIN = 0x0000;
 
@@ -23,6 +25,30 @@ export default class EntryAbility extends UIAbility {
       hilog.error(DOMAIN, 'testTag', 'Failed to set colorMode. Cause: %{public}s', JSON.stringify(err));
     }
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onCreate');
+    this.captureSharedImages(want);
+  }
+
+  /** 已运行时再次从图库/其他应用分享图片到驿光：解析 URI 入队，交给首页导入。 */
+  onNewWant(want: Want, launchParam: AbilityConstant.LaunchParam): void {
+    this.captureSharedImages(want);
+  }
+
+  /** 从系统分享 Want 解析图片记录 URI；普通启动/非分享 Want 解析失败时静默忽略。 */
+  private captureSharedImages(want: Want): void {
+    systemShare.getSharedData(want).then((data: systemShare.SharedData): void => {
+      const uris: string[] = [];
+      for (const record of data.getRecords()) {
+        if (record.uri !== undefined && record.uri !== '') {
+          uris.push(record.uri);
+        }
+      }
+      if (uris.length > 0) {
+        hilog.info(DOMAIN, 'testTag', 'Shared images received: %{public}d', uris.length);
+        enqueueSharedImportUris(uris);
+      }
+    }).catch(() => {
+      // 非系统分享启动时没有可解析分享数据，属正常路径。
+    });
   }
 
   onDestroy(): void {

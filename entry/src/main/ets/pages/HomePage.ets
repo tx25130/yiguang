@@ -18,6 +18,7 @@ import { KEY_DEFAULT_TITLE, DEFAULT_TITLE_INDEX, titleIndexFromKey } from '../co
 import { loadLetters, referencedPhotoPaths } from '../common/TimeLetter';
 import { PhotoPreloader } from '../common/PhotoPreloader';
 import { fullScreenFadeTransition } from '../common/TransitionTiming';
+import { KEY_SHARE_IMPORT_TICK, takePendingSharedImportUris, requeueSharedImportUris } from '../common/ShareImport';
 
 const INACTIVE_TITLE_OPACITY: number = 0.58;
 const CARD_GAP: number = 12;
@@ -45,6 +46,9 @@ export struct HomePage {
   @Prop @Watch('scrollToTop') scrollTopRequest: number = 0;
   @Link @Watch('onMultiSelectingChange') multiSelecting: boolean;
   @StorageLink(KEY_DEFAULT_TITLE) defaultTitleKey: string = 'place';
+  /** 系统分享图片信号 tick（EntryAbility 解析 want 后递增）：首页消费待导入 URI。 */
+  @StorageLink(KEY_SHARE_IMPORT_TICK) @Watch('onShareImportTickChange') shareImportTick: number = 0;
+  private sharedImportRetryTimer: number = -1;
   @State private dimension: number = DEFAULT_TITLE_INDEX;
   @State private travelPhotos: TravelPhoto[] = [];
   @State private selectedPhotoIds: Set<string> = new Set<string>();
@@ -100,6 +104,80 @@ export struct HomePage {
         this.travelPhotos = list;
         this.refreshAllDataSources();
       });
+    }
+    // 冷启动/引导页结束后读取分享启动携带的图片 URI，避免只在 tick 变化时消费而漏掉。
+    this.consumeSharedImportUris();
+  }
+
+  aboutToDisappear(): void {
+    if (this.sharedImportRetryTimer !== -1) {
+      clearTimeout(this.sharedImportRetryTimer);
+      this.sharedImportRetryTimer = -1;
+    }
+  }
+
+  private onShareImportTickChange(): void {
+    this.consumeSharedImportUris();
+  }
+
+  private consumeSharedImportUris(): void {
+    const uris: string[] = takePendingSharedImportUris();
+    if (uris.length === 0) {
+      return;
+    }
+    if (this.importingPhotos || this.deletingPhotos) {
+      // 正在导入/删除时先放回队列，短暂等待后再消费，避免打断当前操作。
+      requeueSharedImportUris(uris);
+      this.scheduleConsumeSharedImportUris();
+      return;
+    }
+    this.importSharedUris(uris);
+  }
+
+  private scheduleConsumeSharedImportUris(): void {
+    if (this.sharedImportRetryTimer !== -1) {
+      return;
+    }
+    this.sharedImportRetryTimer = setTimeout(() => {
+      this.sharedImportRetryTimer = -1;
+      this.consumeSharedImportUris();
+    }, 300);
+  }
+
+  /** 导入系统分享进来的图片 URI：走既有去重/EXIF/持久化流程并提示汇总。 */
+  private async importSharedUris(uris: string[]): Promise<void> {
+    if (uris.length === 0) {
+      return;
+    }
+    this.importingPhotos = true;
+    try {
+      const ctx: common.UIAbilityContext | undefined = this.getUIContext().getHostContext() as
+        common.UIAbilityContext | undefined;
+      if (!ctx) {
+        this.getUIContext().getPromptAction().showToast({ message: $r('app.string.home_import_failed') });
+        return;
+      }
+      // 收起可能残留的预览/多选态，确保导入结果能在首页直接看到。
+      if (this.previewVisible) {
+        this.previewVisible = false;
+      }
+      if (this.multiSelecting) {
+        this.multiSelecting = false;
+      }
+      this.getUIContext().getPromptAction().showToast({ message: $r('app.string.home_import_in_progress') });
+      await this.loadingPhotos;
+      const current: TravelPhoto[] = await loadPhotos(ctx, true);
+      const newUris: string[] = filterNewImportUris(uris, current);
+      if (newUris.length === 0) {
+        this.getUIContext().getPromptAction().showToast({ message: $r('app.string.home_import_all_duplicates') });
+        return;
+      }
+      const mediaLocationGranted: boolean = await requestMediaLocationPermission(ctx);
+      await this.importUris(ctx, newUris, false, !mediaLocationGranted);
+    } catch {
+      this.getUIContext().getPromptAction().showToast({ message: $r('app.string.home_import_failed') });
+    } finally {
+      this.importingPhotos = false;
     }
   }
 
@@ -786,8 +864,7 @@ export struct HomePage {
   }
 
   @Builder
-  headerButton(icon: Resource, a11y: Resource, cb: () => void, useMediaIcon: boolean = false,
-    enabled: boolean = true) {
+  headerButton(icon: Resource, a11y: Resource, cb: () => void, useMediaIcon: boolean = false) {
     Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.TEXTUAL }) {
       if (useMediaIcon) {
         Image(icon)
@@ -803,8 +880,9 @@ export struct HomePage {
     .width(40)
     .height(36)
     .padding(0)
-    .enabled(enabled)
-    .opacity(enabled ? 1 : 0.4)
+    // 直接在 Builder 内读状态：@Builder 实参按值传递，外部传 enabled 会在导入结束状态回落时不刷新。
+    .enabled(!this.importingPhotos && !this.deletingPhotos)
+    .opacity(!this.importingPhotos && !this.deletingPhotos ? 1 : 0.4)
     .accessibilityText(a11y)
     .onClick(cb)
   }
@@ -899,23 +977,23 @@ export struct HomePage {
     Row() {
       if (!this.multiSelecting) {
         this.headerButton($r('sys.symbol.checkmark_square'), $r('app.string.home_multi_select'),
-          (): void => this.onPhotoSelectionAction(), false, !this.importingPhotos && !this.deletingPhotos)
+          (): void => this.onPhotoSelectionAction(), false)
       } else if (this.arePhotosSelected(this.travelPhotos)) {
         this.headerButton($r('sys.symbol.checkmark_circle_fill'), $r('app.string.home_deselect_all_photos'),
-          (): void => this.onPhotoSelectionAction(), false, !this.importingPhotos && !this.deletingPhotos)
+          (): void => this.onPhotoSelectionAction(), false)
       } else {
         this.headerButton($r('sys.media.ohos_ic_public_select_all'), $r('app.string.home_select_all_photos'),
-          (): void => this.onPhotoSelectionAction(), true, !this.importingPhotos && !this.deletingPhotos)
+          (): void => this.onPhotoSelectionAction(), true)
       }
       // 中间按钮：多选态为删除，非多选态为导入。
       if (this.multiSelecting) {
         this.headerButton($r('sys.symbol.trash'), $r('app.string.home_delete_photos'), (): void => {
           this.onDeletePhotosAction();
-        }, false, !this.importingPhotos && !this.deletingPhotos)
+        }, false)
       } else {
         this.headerButton($r('sys.symbol.plus'), $r('app.string.home_import_photos'), (): void => {
           this.importPhotos();
-        }, false, !this.importingPhotos && !this.deletingPhotos)
+        }, false)
       }
       // 右侧分享按钮：多选态分享选中照片（含分组信息），否则分享应用信息（两态保持不变）。
       this.headerButton($r('sys.symbol.share'), $r('app.string.home_share'), (): void => {
@@ -924,7 +1002,7 @@ export struct HomePage {
         } else {
           this.shareApp();
         }
-      }, false, !this.importingPhotos && !this.deletingPhotos)
+      }, false)
     }
     .height('100%')
     .padding({ left: 4, right: 4 })

@@ -1,6 +1,7 @@
 import { describe, it, expect } from '@ohos/hypium';
 import { TravelPhoto, PhotoGroup } from '../../../main/ets/common/TravelLibrary';
 import {
+  placeLabelOf,
   resolveThemeGroups,
   parseCoordinates,
   THEME_BASIS_TRIP,
@@ -62,8 +63,8 @@ export default function themeRulesTest() {
       expect(tripA !== undefined && tripB !== undefined && tripA.name === tripB.name).assertTrue();
       expect(tripC !== undefined && tripA !== undefined && tripC.name !== tripA.name).assertTrue();
 
-      // 城市/景点：合肥为城市，南京夫子庙为「城市·景点」。
-      expect(groupNames(cityGroups).includes('合肥')).assertTrue();
+      // 城市/景点：合肥按区县边界落到蜀山区，南京夫子庙命中景点。
+      expect(groupNames(cityGroups).includes('合肥·蜀山区')).assertTrue();
       expect(groupNames(cityGroups).includes('南京·夫子庙')).assertTrue();
 
       // 节假日：国庆假期 10-01~10-07 内（含 10-05），春节假期内（02-17）。
@@ -126,11 +127,24 @@ export default function themeRulesTest() {
       expect(trip3 !== undefined && trip1 !== undefined && trip3.name !== trip1.name).assertTrue();
     })
 
+    it('resolvesDistrictsAndAdaptivePoiRadius', 0, () => {
+      // 区县边界：北京海淀、上海浦东。
+      expect(placeLabelOf('39.959,116.298') === '北京·海淀区').assertTrue();
+      expect(placeLabelOf('31.200,121.750') === '上海·浦东新区').assertTrue();
+      // 景点半径按景区大小：九寨沟大半径可覆盖 11km 外坐标；故宫小半径不吞并 2km 外坐标。
+      expect(placeLabelOf('33.160,103.880') === '阿坝·九寨沟').assertTrue();
+      expect(placeLabelOf('39.934,116.397') === '北京·东城区').assertTrue();
+      // 无效 / (0,0) 坐标返回空串。
+      expect(placeLabelOf('0,0') === '').assertTrue();
+      expect(placeLabelOf('未标注地点') === '').assertTrue();
+    })
+
     it('parsesCoordinates', 0, () => {
       const valid = parseCoordinates('30.274,120.155');
       expect(valid !== null && Math.abs(valid.lat - 30.274) < 0.001).assertTrue();
       expect(parseCoordinates('未标注地点') === null).assertTrue();
       expect(parseCoordinates('200,300') === null).assertTrue();
+      expect(parseCoordinates('0,0') === null).assertTrue();
     })
   })
 }

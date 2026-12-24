@@ -1,4 +1,5 @@
 import { PhotoGroup, TravelPhoto } from './TravelLibrary';
+import { CHINA_REGION_LINES } from './ChinaRegions';
 
 /**
  * 首页「主题」页签的分组规则。
@@ -13,8 +14,8 @@ import { PhotoGroup, TravelPhoto } from './TravelLibrary';
  * 依据与判定来源：
  * - trip（行程）：拍摄日期 + EXIF GPS。按时间排序，相邻照片间隔 > 2 天或距离 > 300km
  *   视为新行程段；标签为「起止日期 · 城市」。
- * - city（城市/景点）：EXIF GPS 与内置离线坐标表匹配。25km 内命中景点用「城市·景点」，
- *   否则 150km 内最近城市用城市名。
+ * - city（区县/景点）：EXIF GPS 与内置离线行政边界、景点坐标表匹配。先按各景点自己的半径命中
+ *   「城市·景点」；否则按区县行政边界命中「城市·区县」；台湾地区沿用城市兜底表。
  * - holiday（节假日/节气）：内置 2024-2030 农历节日假期表（春节 8 天、端午/中秋 3 天）、
  *   公历固定假期（元旦 3 天、劳动节 5 天、国庆节 7 天）+ 24 节气天文公式（纯本地计算）。
  */
@@ -26,8 +27,8 @@ export const UNGROUPED_LABEL: string = '未分组';
 
 const TRIP_MAX_GAP_DAYS: number = 2;
 const TRIP_MAX_DISTANCE_KM: number = 300;
-const POI_MATCH_RADIUS_KM: number = 25;
-const CITY_MATCH_RADIUS_KM: number = 150;
+const REGION_FALLBACK_RADIUS_KM: number = 50;
+const LEGACY_CITY_MATCH_RADIUS_KM: number = 150;
 const EARTH_RADIUS_KM: number = 6371;
 const DAY_MILLIS: number = 86400000;
 
@@ -54,6 +55,19 @@ interface PoiEntry {
   city: string;
   lat: number;
   lon: number;
+  radiusKm: number;
+}
+
+interface RegionEntry {
+  district: string;
+  city: string;
+  minLon: number;
+  minLat: number;
+  maxLon: number;
+  maxLat: number;
+  lon: number;
+  lat: number;
+  polygon: string;
 }
 
 interface FestivalEntry {
@@ -89,97 +103,7 @@ export interface ThemeBasis {
   resolveAll: (photos: TravelPhoto[]) => Map<string, string[]>;
 }
 
-const CITIES: CityEntry[] = [
-  { name: '北京', lat: 39.9042, lon: 116.4074 },
-  { name: '上海', lat: 31.2304, lon: 121.4737 },
-  { name: '天津', lat: 39.0842, lon: 117.2009 },
-  { name: '重庆', lat: 29.5630, lon: 106.5516 },
-  { name: '广州', lat: 23.1291, lon: 113.2644 },
-  { name: '深圳', lat: 22.5431, lon: 114.0579 },
-  { name: '杭州', lat: 30.2741, lon: 120.1551 },
-  { name: '南京', lat: 32.0603, lon: 118.7969 },
-  { name: '苏州', lat: 31.2989, lon: 120.5853 },
-  { name: '无锡', lat: 31.4912, lon: 120.3119 },
-  { name: '宁波', lat: 29.8683, lon: 121.5440 },
-  { name: '温州', lat: 27.9949, lon: 120.6994 },
-  { name: '嘉兴', lat: 30.7461, lon: 120.7555 },
-  { name: '湖州', lat: 30.8943, lon: 120.0868 },
-  { name: '绍兴', lat: 30.0303, lon: 120.5802 },
-  { name: '金华', lat: 29.0784, lon: 119.6474 },
-  { name: '舟山', lat: 29.9853, lon: 122.2072 },
-  { name: '合肥', lat: 31.8206, lon: 117.2272 },
-  { name: '福州', lat: 26.0745, lon: 119.2965 },
-  { name: '厦门', lat: 24.4798, lon: 118.0894 },
-  { name: '泉州', lat: 24.8741, lon: 118.6757 },
-  { name: '南平', lat: 26.6417, lon: 118.1777 },
-  { name: '南昌', lat: 28.6820, lon: 115.8579 },
-  { name: '九江', lat: 29.7051, lon: 116.0019 },
-  { name: '上饶', lat: 28.4549, lon: 117.9433 },
-  { name: '济南', lat: 36.6512, lon: 117.1201 },
-  { name: '青岛', lat: 36.0671, lon: 120.3826 },
-  { name: '烟台', lat: 37.4638, lon: 121.4479 },
-  { name: '威海', lat: 37.5131, lon: 122.1204 },
-  { name: '泰安', lat: 36.1994, lon: 117.0879 },
-  { name: '济宁', lat: 35.4149, lon: 116.5871 },
-  { name: '郑州', lat: 34.7466, lon: 113.6254 },
-  { name: '洛阳', lat: 34.6197, lon: 112.4540 },
-  { name: '开封', lat: 34.7971, lon: 114.3076 },
-  { name: '焦作', lat: 35.2159, lon: 113.2418 },
-  { name: '武汉', lat: 30.5928, lon: 114.3055 },
-  { name: '宜昌', lat: 30.6919, lon: 111.2865 },
-  { name: '长沙', lat: 28.2282, lon: 112.9388 },
-  { name: '张家界', lat: 29.1170, lon: 110.4792 },
-  { name: '桂林', lat: 25.2736, lon: 110.2900 },
-  { name: '南宁', lat: 22.8170, lon: 108.3665 },
-  { name: '北海', lat: 21.4811, lon: 109.1200 },
-  { name: '海口', lat: 20.0440, lon: 110.1999 },
-  { name: '三亚', lat: 18.2528, lon: 109.5119 },
-  { name: '成都', lat: 30.5728, lon: 104.0668 },
-  { name: '绵阳', lat: 31.4675, lon: 104.6796 },
-  { name: '乐山', lat: 29.5521, lon: 103.7659 },
-  { name: '宜宾', lat: 28.7513, lon: 104.6417 },
-  { name: '阿坝', lat: 31.8994, lon: 102.2214 },
-  { name: '甘孜', lat: 31.6220, lon: 99.9930 },
-  { name: '贵阳', lat: 26.6470, lon: 106.6302 },
-  { name: '昆明', lat: 25.0389, lon: 102.7183 },
-  { name: '大理', lat: 25.6065, lon: 100.2676 },
-  { name: '丽江', lat: 26.8721, lon: 100.2299 },
-  { name: '景洪', lat: 22.0017, lon: 100.7979 },
-  { name: '拉萨', lat: 29.6500, lon: 91.1000 },
-  { name: '西安', lat: 34.3416, lon: 108.9398 },
-  { name: '延安', lat: 36.5853, lon: 109.4898 },
-  { name: '渭南', lat: 34.4994, lon: 109.5102 },
-  { name: '晋中', lat: 37.6870, lon: 112.7530 },
-  { name: '忻州', lat: 38.4167, lon: 112.7341 },
-  { name: '兰州', lat: 36.0611, lon: 103.8343 },
-  { name: '敦煌', lat: 40.1421, lon: 94.6619 },
-  { name: '西宁', lat: 36.6171, lon: 101.7782 },
-  { name: '海北', lat: 36.9541, lon: 100.9010 },
-  { name: '海西', lat: 37.3747, lon: 97.3708 },
-  { name: '银川', lat: 38.4872, lon: 106.2309 },
-  { name: '乌鲁木齐', lat: 43.8256, lon: 87.6168 },
-  { name: '喀什', lat: 39.4704, lon: 75.9898 },
-  { name: '伊宁', lat: 43.9169, lon: 81.3241 },
-  { name: '吐鲁番', lat: 42.9476, lon: 89.1841 },
-  { name: '阿勒泰', lat: 47.8449, lon: 88.1413 },
-  { name: '呼和浩特', lat: 40.8424, lon: 111.7490 },
-  { name: '包头', lat: 40.6574, lon: 109.8403 },
-  { name: '鄂尔多斯', lat: 39.6086, lon: 109.7813 },
-  { name: '海拉尔', lat: 49.2122, lon: 119.7365 },
-  { name: '哈尔滨', lat: 45.8038, lon: 126.5350 },
-  { name: '长春', lat: 43.8171, lon: 125.3235 },
-  { name: '沈阳', lat: 41.8057, lon: 123.4315 },
-  { name: '大连', lat: 38.9140, lon: 121.6147 },
-  { name: '延边', lat: 42.9048, lon: 129.5091 },
-  { name: '石家庄', lat: 38.0428, lon: 114.5149 },
-  { name: '保定', lat: 38.8740, lon: 115.4646 },
-  { name: '承德', lat: 40.9515, lon: 117.9634 },
-  { name: '秦皇岛', lat: 39.9354, lon: 119.6005 },
-  { name: '太原', lat: 37.8706, lon: 112.5489 },
-  { name: '大同', lat: 40.0768, lon: 113.3001 },
-  { name: '平遥', lat: 37.2010, lon: 112.1740 },
-  { name: '江门', lat: 22.5787, lon: 113.0819 },
-  { name: '韶关', lat: 24.8105, lon: 113.5972 },
+const LEGACY_CITIES: CityEntry[] = [
   { name: '香港', lat: 22.3193, lon: 114.1694 },
   { name: '澳门', lat: 22.1987, lon: 113.5439 },
   { name: '台北', lat: 25.0330, lon: 121.5654 },
@@ -189,101 +113,102 @@ const CITIES: CityEntry[] = [
   { name: '屏东', lat: 22.6760, lon: 120.4942 }
 ];
 
+// radiusKm 按景区实际范围逐项配置（大型景区 10–25km、城市小景点 0.5–3km），不再使用统一半径；重叠时取最近命中。
 const POIS: PoiEntry[] = [
-  { name: '故宫', city: '北京', lat: 39.9163, lon: 116.3972 },
-  { name: '天安门', city: '北京', lat: 39.9087, lon: 116.3975 },
-  { name: '颐和园', city: '北京', lat: 39.9999, lon: 116.2755 },
-  { name: '八达岭长城', city: '北京', lat: 40.3598, lon: 116.0200 },
-  { name: '天坛', city: '北京', lat: 39.8822, lon: 116.4066 },
-  { name: '外滩', city: '上海', lat: 31.2400, lon: 121.4900 },
-  { name: '东方明珠', city: '上海', lat: 31.2397, lon: 121.4998 },
-  { name: '上海迪士尼', city: '上海', lat: 31.1440, lon: 121.6570 },
-  { name: '西湖', city: '杭州', lat: 30.2431, lon: 120.1500 },
-  { name: '灵隐寺', city: '杭州', lat: 30.2407, lon: 120.1020 },
-  { name: '千岛湖', city: '杭州', lat: 29.6000, lon: 119.0400 },
-  { name: '乌镇', city: '嘉兴', lat: 30.7450, lon: 120.4870 },
-  { name: '拙政园', city: '苏州', lat: 31.3242, lon: 120.6295 },
-  { name: '周庄', city: '苏州', lat: 31.1140, lon: 120.8500 },
-  { name: '夫子庙', city: '南京', lat: 32.0206, lon: 118.7880 },
-  { name: '中山陵', city: '南京', lat: 32.0600, lon: 118.8500 },
-  { name: '鼋头渚', city: '无锡', lat: 31.5210, lon: 120.2240 },
-  { name: '普陀山', city: '舟山', lat: 30.0100, lon: 122.3900 },
-  { name: '雁荡山', city: '温州', lat: 28.4000, lon: 121.0500 },
-  { name: '鼓浪屿', city: '厦门', lat: 24.4470, lon: 118.0670 },
-  { name: '武夷山', city: '南平', lat: 27.7500, lon: 117.6800 },
-  { name: '开元寺', city: '泉州', lat: 24.9130, lon: 118.5850 },
-  { name: '滕王阁', city: '南昌', lat: 28.6820, lon: 115.8800 },
-  { name: '庐山', city: '九江', lat: 29.5500, lon: 115.9800 },
-  { name: '三清山', city: '上饶', lat: 28.9000, lon: 118.0600 },
-  { name: '婺源', city: '上饶', lat: 29.2480, lon: 117.8610 },
-  { name: '泰山', city: '泰安', lat: 36.2550, lon: 117.1000 },
-  { name: '曲阜三孔', city: '济宁', lat: 35.5900, lon: 116.9900 },
-  { name: '崂山', city: '青岛', lat: 36.1600, lon: 120.6300 },
-  { name: '栈桥', city: '青岛', lat: 36.0610, lon: 120.3200 },
-  { name: '八大关', city: '青岛', lat: 36.0530, lon: 120.3500 },
-  { name: '蓬莱阁', city: '烟台', lat: 37.8300, lon: 120.7600 },
-  { name: '云台山', city: '焦作', lat: 35.4200, lon: 113.3800 },
-  { name: '龙门石窟', city: '洛阳', lat: 34.5550, lon: 112.4700 },
-  { name: '少林寺', city: '郑州', lat: 34.5070, lon: 112.9350 },
-  { name: '清明上河园', city: '开封', lat: 34.8000, lon: 114.3100 },
-  { name: '黄鹤楼', city: '武汉', lat: 30.5440, lon: 114.2990 },
-  { name: '三峡大坝', city: '宜昌', lat: 30.8230, lon: 111.0030 },
-  { name: '橘子洲', city: '长沙', lat: 28.1900, lon: 112.9600 },
-  { name: '岳麓山', city: '长沙', lat: 28.1800, lon: 112.9300 },
-  { name: '张家界国家森林公园', city: '张家界', lat: 29.3150, lon: 110.4340 },
-  { name: '天门山', city: '张家界', lat: 29.0500, lon: 110.4750 },
-  { name: '漓江', city: '桂林', lat: 25.2700, lon: 110.2900 },
-  { name: '阳朔西街', city: '桂林', lat: 24.7780, lon: 110.4960 },
-  { name: '涠洲岛', city: '北海', lat: 21.0400, lon: 109.1200 },
-  { name: '天涯海角', city: '三亚', lat: 18.3000, lon: 109.3300 },
-  { name: '亚龙湾', city: '三亚', lat: 18.2300, lon: 109.6300 },
-  { name: '蜈支洲岛', city: '三亚', lat: 18.3100, lon: 109.7600 },
-  { name: '宽窄巷子', city: '成都', lat: 30.6630, lon: 104.0550 },
-  { name: '锦里', city: '成都', lat: 30.6420, lon: 104.0430 },
-  { name: '大熊猫基地', city: '成都', lat: 30.7350, lon: 104.1450 },
-  { name: '都江堰', city: '成都', lat: 31.0000, lon: 103.6000 },
-  { name: '青城山', city: '成都', lat: 30.9000, lon: 103.5700 },
-  { name: '九寨沟', city: '阿坝', lat: 33.2600, lon: 103.9180 },
-  { name: '四姑娘山', city: '阿坝', lat: 31.1000, lon: 102.9000 },
-  { name: '峨眉山', city: '乐山', lat: 29.5440, lon: 103.3340 },
-  { name: '乐山大佛', city: '乐山', lat: 29.5470, lon: 103.7700 },
-  { name: '稻城亚丁', city: '甘孜', lat: 28.4500, lon: 100.3300 },
-  { name: '泸沽湖', city: '丽江', lat: 27.7000, lon: 100.7800 },
-  { name: '玉龙雪山', city: '丽江', lat: 27.1000, lon: 100.1750 },
-  { name: '丽江古城', city: '丽江', lat: 26.8720, lon: 100.2340 },
-  { name: '洱海', city: '大理', lat: 25.9000, lon: 100.1900 },
-  { name: '布达拉宫', city: '拉萨', lat: 29.6558, lon: 91.1175 },
-  { name: '大昭寺', city: '拉萨', lat: 29.6530, lon: 91.1320 },
-  { name: '青海湖', city: '海北', lat: 36.9000, lon: 100.2000 },
-  { name: '茶卡盐湖', city: '海西', lat: 36.7000, lon: 99.0800 },
-  { name: '莫高窟', city: '敦煌', lat: 40.0350, lon: 94.8090 },
-  { name: '鸣沙山月牙泉', city: '敦煌', lat: 40.0900, lon: 94.6800 },
-  { name: '喀纳斯', city: '阿勒泰', lat: 48.7000, lon: 87.0000 },
-  { name: '火焰山', city: '吐鲁番', lat: 42.9500, lon: 89.5300 },
-  { name: '长白山', city: '延边', lat: 42.0000, lon: 128.0600 },
-  { name: '哈尔滨冰雪大世界', city: '哈尔滨', lat: 45.7800, lon: 126.5700 },
-  { name: '中央大街', city: '哈尔滨', lat: 45.7710, lon: 126.6170 },
-  { name: '亚布力', city: '哈尔滨', lat: 44.7000, lon: 128.6000 },
-  { name: '沈阳故宫', city: '沈阳', lat: 41.7960, lon: 123.4550 },
-  { name: '星海广场', city: '大连', lat: 38.8800, lon: 121.5900 },
-  { name: '平遥古城', city: '晋中', lat: 37.2010, lon: 112.1740 },
-  { name: '云冈石窟', city: '大同', lat: 40.1100, lon: 113.1200 },
-  { name: '五台山', city: '忻州', lat: 39.0000, lon: 113.5900 },
-  { name: '华山', city: '渭南', lat: 34.4800, lon: 110.0800 },
-  { name: '兵马俑', city: '西安', lat: 34.3841, lon: 109.2785 },
-  { name: '大雁塔', city: '西安', lat: 34.2186, lon: 108.9642 },
-  { name: '大唐不夜城', city: '西安', lat: 34.2200, lon: 108.9600 },
-  { name: '广州塔', city: '广州', lat: 23.1060, lon: 113.3240 },
-  { name: '长隆', city: '广州', lat: 23.0000, lon: 113.3300 },
-  { name: '世界之窗', city: '深圳', lat: 22.5360, lon: 113.9740 },
-  { name: '开平碉楼', city: '江门', lat: 22.3700, lon: 112.5700 },
-  { name: '丹霞山', city: '韶关', lat: 25.0300, lon: 113.7400 },
-  { name: '香港迪士尼', city: '香港', lat: 22.3130, lon: 114.0410 },
-  { name: '维多利亚港', city: '香港', lat: 22.2930, lon: 114.1690 },
-  { name: '大三巴', city: '澳门', lat: 22.1970, lon: 113.5410 },
-  { name: '日月潭', city: '南投', lat: 23.8500, lon: 120.9200 },
-  { name: '阿里山', city: '嘉义', lat: 23.5100, lon: 120.8000 },
-  { name: '垦丁', city: '屏东', lat: 21.9500, lon: 120.7700 }
+  { name: '故宫', city: '北京', lat: 39.9163, lon: 116.3972, radiusKm: 1.5 },
+  { name: '天安门', city: '北京', lat: 39.9087, lon: 116.3975, radiusKm: 1.0 },
+  { name: '颐和园', city: '北京', lat: 39.9999, lon: 116.2755, radiusKm: 2.5 },
+  { name: '八达岭长城', city: '北京', lat: 40.3598, lon: 116.0200, radiusKm: 4.0 },
+  { name: '天坛', city: '北京', lat: 39.8822, lon: 116.4066, radiusKm: 1.5 },
+  { name: '外滩', city: '上海', lat: 31.2400, lon: 121.4900, radiusKm: 1.0 },
+  { name: '东方明珠', city: '上海', lat: 31.2397, lon: 121.4998, radiusKm: 0.8 },
+  { name: '上海迪士尼', city: '上海', lat: 31.1440, lon: 121.6570, radiusKm: 3.5 },
+  { name: '西湖', city: '杭州', lat: 30.2431, lon: 120.1500, radiusKm: 5.0 },
+  { name: '灵隐寺', city: '杭州', lat: 30.2407, lon: 120.1020, radiusKm: 1.2 },
+  { name: '千岛湖', city: '杭州', lat: 29.6000, lon: 119.0400, radiusKm: 18.0 },
+  { name: '乌镇', city: '嘉兴', lat: 30.7450, lon: 120.4870, radiusKm: 1.5 },
+  { name: '拙政园', city: '苏州', lat: 31.3242, lon: 120.6295, radiusKm: 0.8 },
+  { name: '周庄', city: '苏州', lat: 31.1140, lon: 120.8500, radiusKm: 1.5 },
+  { name: '夫子庙', city: '南京', lat: 32.0206, lon: 118.7880, radiusKm: 1.0 },
+  { name: '中山陵', city: '南京', lat: 32.0600, lon: 118.8500, radiusKm: 2.5 },
+  { name: '鼋头渚', city: '无锡', lat: 31.5210, lon: 120.2240, radiusKm: 3.0 },
+  { name: '普陀山', city: '舟山', lat: 30.0100, lon: 122.3900, radiusKm: 6.0 },
+  { name: '雁荡山', city: '温州', lat: 28.4000, lon: 121.0500, radiusKm: 12.0 },
+  { name: '鼓浪屿', city: '厦门', lat: 24.4470, lon: 118.0670, radiusKm: 2.0 },
+  { name: '武夷山', city: '南平', lat: 27.7500, lon: 117.6800, radiusKm: 15.0 },
+  { name: '开元寺', city: '泉州', lat: 24.9130, lon: 118.5850, radiusKm: 1.0 },
+  { name: '滕王阁', city: '南昌', lat: 28.6820, lon: 115.8800, radiusKm: 0.8 },
+  { name: '庐山', city: '九江', lat: 29.5500, lon: 115.9800, radiusKm: 15.0 },
+  { name: '三清山', city: '上饶', lat: 28.9000, lon: 118.0600, radiusKm: 10.0 },
+  { name: '婺源', city: '上饶', lat: 29.2480, lon: 117.8610, radiusKm: 8.0 },
+  { name: '泰山', city: '泰安', lat: 36.2550, lon: 117.1000, radiusKm: 8.0 },
+  { name: '曲阜三孔', city: '济宁', lat: 35.5900, lon: 116.9900, radiusKm: 2.5 },
+  { name: '崂山', city: '青岛', lat: 36.1600, lon: 120.6300, radiusKm: 12.0 },
+  { name: '栈桥', city: '青岛', lat: 36.0610, lon: 120.3200, radiusKm: 1.0 },
+  { name: '八大关', city: '青岛', lat: 36.0530, lon: 120.3500, radiusKm: 1.5 },
+  { name: '蓬莱阁', city: '烟台', lat: 37.8300, lon: 120.7600, radiusKm: 2.0 },
+  { name: '云台山', city: '焦作', lat: 35.4200, lon: 113.3800, radiusKm: 12.0 },
+  { name: '龙门石窟', city: '洛阳', lat: 34.5550, lon: 112.4700, radiusKm: 3.0 },
+  { name: '少林寺', city: '郑州', lat: 34.5070, lon: 112.9350, radiusKm: 3.0 },
+  { name: '清明上河园', city: '开封', lat: 34.8000, lon: 114.3100, radiusKm: 1.5 },
+  { name: '黄鹤楼', city: '武汉', lat: 30.5440, lon: 114.2990, radiusKm: 0.8 },
+  { name: '三峡大坝', city: '宜昌', lat: 30.8230, lon: 111.0030, radiusKm: 5.0 },
+  { name: '橘子洲', city: '长沙', lat: 28.1900, lon: 112.9600, radiusKm: 2.5 },
+  { name: '岳麓山', city: '长沙', lat: 28.1800, lon: 112.9300, radiusKm: 3.0 },
+  { name: '张家界国家森林公园', city: '张家界', lat: 29.3150, lon: 110.4340, radiusKm: 20.0 },
+  { name: '天门山', city: '张家界', lat: 29.0500, lon: 110.4750, radiusKm: 6.0 },
+  { name: '漓江', city: '桂林', lat: 25.2700, lon: 110.2900, radiusKm: 15.0 },
+  { name: '阳朔西街', city: '桂林', lat: 24.7780, lon: 110.4960, radiusKm: 1.5 },
+  { name: '涠洲岛', city: '北海', lat: 21.0400, lon: 109.1200, radiusKm: 4.0 },
+  { name: '天涯海角', city: '三亚', lat: 18.3000, lon: 109.3300, radiusKm: 2.5 },
+  { name: '亚龙湾', city: '三亚', lat: 18.2300, lon: 109.6300, radiusKm: 4.0 },
+  { name: '蜈支洲岛', city: '三亚', lat: 18.3100, lon: 109.7600, radiusKm: 2.0 },
+  { name: '宽窄巷子', city: '成都', lat: 30.6630, lon: 104.0550, radiusKm: 0.8 },
+  { name: '锦里', city: '成都', lat: 30.6420, lon: 104.0430, radiusKm: 0.8 },
+  { name: '大熊猫基地', city: '成都', lat: 30.7350, lon: 104.1450, radiusKm: 2.5 },
+  { name: '都江堰', city: '成都', lat: 31.0000, lon: 103.6000, radiusKm: 3.5 },
+  { name: '青城山', city: '成都', lat: 30.9000, lon: 103.5700, radiusKm: 8.0 },
+  { name: '九寨沟', city: '阿坝', lat: 33.2600, lon: 103.9180, radiusKm: 22.0 },
+  { name: '四姑娘山', city: '阿坝', lat: 31.1000, lon: 102.9000, radiusKm: 22.0 },
+  { name: '峨眉山', city: '乐山', lat: 29.5440, lon: 103.3340, radiusKm: 12.0 },
+  { name: '乐山大佛', city: '乐山', lat: 29.5470, lon: 103.7700, radiusKm: 2.0 },
+  { name: '稻城亚丁', city: '甘孜', lat: 28.4500, lon: 100.3300, radiusKm: 18.0 },
+  { name: '泸沽湖', city: '丽江', lat: 27.7000, lon: 100.7800, radiusKm: 8.0 },
+  { name: '玉龙雪山', city: '丽江', lat: 27.1000, lon: 100.1750, radiusKm: 12.0 },
+  { name: '丽江古城', city: '丽江', lat: 26.8720, lon: 100.2340, radiusKm: 2.0 },
+  { name: '洱海', city: '大理', lat: 25.9000, lon: 100.1900, radiusKm: 12.0 },
+  { name: '布达拉宫', city: '拉萨', lat: 29.6558, lon: 91.1175, radiusKm: 1.0 },
+  { name: '大昭寺', city: '拉萨', lat: 29.6530, lon: 91.1320, radiusKm: 0.8 },
+  { name: '青海湖', city: '海北', lat: 36.9000, lon: 100.2000, radiusKm: 25.0 },
+  { name: '茶卡盐湖', city: '海西', lat: 36.7000, lon: 99.0800, radiusKm: 5.0 },
+  { name: '莫高窟', city: '敦煌', lat: 40.0350, lon: 94.8090, radiusKm: 3.0 },
+  { name: '鸣沙山月牙泉', city: '敦煌', lat: 40.0900, lon: 94.6800, radiusKm: 4.0 },
+  { name: '喀纳斯', city: '阿勒泰', lat: 48.7000, lon: 87.0000, radiusKm: 25.0 },
+  { name: '火焰山', city: '吐鲁番', lat: 42.9500, lon: 89.5300, radiusKm: 10.0 },
+  { name: '长白山', city: '延边', lat: 42.0000, lon: 128.0600, radiusKm: 20.0 },
+  { name: '哈尔滨冰雪大世界', city: '哈尔滨', lat: 45.7800, lon: 126.5700, radiusKm: 2.5 },
+  { name: '中央大街', city: '哈尔滨', lat: 45.7710, lon: 126.6170, radiusKm: 1.0 },
+  { name: '亚布力', city: '哈尔滨', lat: 44.7000, lon: 128.6000, radiusKm: 15.0 },
+  { name: '沈阳故宫', city: '沈阳', lat: 41.7960, lon: 123.4550, radiusKm: 1.0 },
+  { name: '星海广场', city: '大连', lat: 38.8800, lon: 121.5900, radiusKm: 1.5 },
+  { name: '平遥古城', city: '晋中', lat: 37.2010, lon: 112.1740, radiusKm: 2.0 },
+  { name: '云冈石窟', city: '大同', lat: 40.1100, lon: 113.1200, radiusKm: 2.0 },
+  { name: '五台山', city: '忻州', lat: 39.0000, lon: 113.5900, radiusKm: 15.0 },
+  { name: '华山', city: '渭南', lat: 34.4800, lon: 110.0800, radiusKm: 10.0 },
+  { name: '兵马俑', city: '西安', lat: 34.3841, lon: 109.2785, radiusKm: 2.5 },
+  { name: '大雁塔', city: '西安', lat: 34.2186, lon: 108.9642, radiusKm: 1.0 },
+  { name: '大唐不夜城', city: '西安', lat: 34.2200, lon: 108.9600, radiusKm: 1.0 },
+  { name: '广州塔', city: '广州', lat: 23.1060, lon: 113.3240, radiusKm: 0.8 },
+  { name: '长隆', city: '广州', lat: 23.0000, lon: 113.3300, radiusKm: 3.0 },
+  { name: '世界之窗', city: '深圳', lat: 22.5360, lon: 113.9740, radiusKm: 1.0 },
+  { name: '开平碉楼', city: '江门', lat: 22.3700, lon: 112.5700, radiusKm: 8.0 },
+  { name: '丹霞山', city: '韶关', lat: 25.0300, lon: 113.7400, radiusKm: 12.0 },
+  { name: '香港迪士尼', city: '香港', lat: 22.3130, lon: 114.0410, radiusKm: 1.5 },
+  { name: '维多利亚港', city: '香港', lat: 22.2930, lon: 114.1690, radiusKm: 2.0 },
+  { name: '大三巴', city: '澳门', lat: 22.1970, lon: 113.5410, radiusKm: 0.5 },
+  { name: '日月潭', city: '南投', lat: 23.8500, lon: 120.9200, radiusKm: 4.0 },
+  { name: '阿里山', city: '嘉义', lat: 23.5100, lon: 120.8000, radiusKm: 10.0 },
+  { name: '垦丁', city: '屏东', lat: 21.9500, lon: 120.7700, radiusKm: 8.0 },
 ];
 
 /** 农历节日（2024-2030），日期为公历、spanDays 为含起始日的假期天数；按需追加年份即可扩展。 */
@@ -347,7 +272,8 @@ export function parseCoordinates(place: string): Coordinates | null {
   const lat: number = Number(parts[0].trim());
   const lon: number = Number(parts[1].trim());
   if (!Number.isFinite(lat) || !Number.isFinite(lon) ||
-    lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+    lat < -90 || lat > 90 || lon < -180 || lon > 180 ||
+    (lat === 0 && lon === 0)) {
     return null;
   }
   return { lat, lon };
@@ -381,22 +307,158 @@ function distanceKm(left: Coordinates, right: Coordinates): number {
   return 2 * EARTH_RADIUS_KM * Math.asin(Math.sqrt(h));
 }
 
-/**
- * 地点标签（按 place 坐标字符串计算）：25km 内景点优先，否则 150km 内最近城市。
- * 命中返回「城市·景点」或「城市」；坐标无效或都未命中返回空串。
- * 供「主题·城市/景点」依据与首页「地点」维度分组名共用（单一真源）。
- */
-export function placeLabelOf(place: string): string {
+let regionIndex: RegionEntry[] = [];
+let regionIndexLoaded: boolean = false;
+const placeLabelCache: Map<string, string> = new Map<string, string>();
+
+function vlqDigit(code: number): number {
+  if (code >= 65 && code <= 90) {
+    return code - 65;
+  }
+  if (code >= 97 && code <= 122) {
+    return code - 71;
+  }
+  if (code >= 48 && code <= 57) {
+    return code + 4;
+  }
+  return code === 45 ? 62 : 63;
+}
+
+function decodeRing(encoded: string): number[] {
+  const values: number[] = [];
+  let index: number = 0;
+  while (index < encoded.length) {
+    let result: number = 0;
+    let shift: number = 0;
+    let continuation: boolean = true;
+    while (continuation && index < encoded.length) {
+      const digit: number = vlqDigit(encoded.charCodeAt(index));
+      index++;
+      continuation = (digit & 32) !== 0;
+      result += (digit & 31) * Math.pow(2, shift);
+      shift += 5;
+    }
+    const value: number = (result & 1) === 1 ? -Math.floor((result + 1) / 2) : Math.floor(result / 2);
+    values.push(value);
+  }
+  const ring: number[] = [];
+  let x: number = 0;
+  let y: number = 0;
+  for (let pointIndex: number = 0; pointIndex + 1 < values.length; pointIndex += 2) {
+    if (pointIndex === 0) {
+      x = values[0];
+      y = values[1];
+    } else {
+      x += values[pointIndex];
+      y += values[pointIndex + 1];
+    }
+    ring.push(x / 10000);
+    ring.push(y / 10000);
+  }
+  return ring;
+}
+
+function pointInRing(lon: number, lat: number, ring: number[]): boolean {
+  let inside: boolean = false;
+  const count: number = ring.length;
+  let previous: number = count - 2;
+  for (let current: number = 0; current < count; current += 2) {
+    const xi: number = ring[current];
+    const yi: number = ring[current + 1];
+    const xj: number = ring[previous];
+    const yj: number = ring[previous + 1];
+    if ((yi > lat) !== (yj > lat) &&
+      lon < (xj - xi) * (lat - yi) / (yj - yi) + xi) {
+      inside = !inside;
+    }
+    previous = current;
+  }
+  return inside;
+}
+
+function loadRegionIndex(): RegionEntry[] {
+  if (regionIndexLoaded) {
+    return regionIndex;
+  }
+  for (const line of CHINA_REGION_LINES) {
+    const fields: string[] = line.split('\t');
+    if (fields.length < 9) {
+      continue;
+    }
+    regionIndex.push({
+      district: fields[0],
+      city: fields[1],
+      minLon: Number(fields[2]),
+      minLat: Number(fields[3]),
+      maxLon: Number(fields[4]),
+      maxLat: Number(fields[5]),
+      lon: Number(fields[6]),
+      lat: Number(fields[7]),
+      polygon: fields[8]
+    });
+  }
+  regionIndexLoaded = true;
+  return regionIndex;
+}
+
+function findRegion(point: Coordinates): RegionEntry | null {
+  const entries: RegionEntry[] = loadRegionIndex();
+  let best: RegionEntry | null = null;
+  let bestDistance: number = 0;
+  for (const region of entries) {
+    if (point.lon < region.minLon || point.lon > region.maxLon ||
+      point.lat < region.minLat || point.lat > region.maxLat) {
+      continue;
+    }
+    const rings: string[] = region.polygon.split('|');
+    let inside: boolean = false;
+    for (const encoded of rings) {
+      if (pointInRing(point.lon, point.lat, decodeRing(encoded))) {
+        inside = true;
+        break;
+      }
+    }
+    if (!inside) {
+      continue;
+    }
+    const distance: number = distanceKm(point, { lat: region.lat, lon: region.lon });
+    if (best === null || distance < bestDistance) {
+      best = region;
+      bestDistance = distance;
+    }
+  }
+  return best;
+}
+
+function nearestRegion(point: Coordinates, maxKm: number): RegionEntry | null {
+  const entries: RegionEntry[] = loadRegionIndex();
+  let best: RegionEntry | null = null;
+  let bestDistance: number = maxKm;
+  for (const region of entries) {
+    const distance: number = distanceKm(point, { lat: region.lat, lon: region.lon });
+    if (distance <= bestDistance) {
+      bestDistance = distance;
+      best = region;
+    }
+  }
+  return best;
+}
+
+function regionLabelOf(region: RegionEntry): string {
+  return region.district === '' ? region.city : region.city + '·' + region.district;
+}
+
+function computePlaceLabel(place: string): string {
   const point: Coordinates | null = parseCoordinates(place);
   if (point === null) {
     return '';
   }
   let poiName: string = '';
   let poiCity: string = '';
-  let poiDistance: number = POI_MATCH_RADIUS_KM;
+  let poiDistance: number = Number.MAX_VALUE;
   for (const poi of POIS) {
     const distance: number = distanceKm(point, { lat: poi.lat, lon: poi.lon });
-    if (distance <= poiDistance) {
+    if (distance <= poi.radiusKm && distance < poiDistance) {
       poiDistance = distance;
       poiName = poi.name;
       poiCity = poi.city;
@@ -405,9 +467,17 @@ export function placeLabelOf(place: string): string {
   if (poiName !== '') {
     return poiCity + '·' + poiName;
   }
+  const region: RegionEntry | null = findRegion(point);
+  if (region !== null) {
+    return regionLabelOf(region);
+  }
+  const fallbackRegion: RegionEntry | null = nearestRegion(point, REGION_FALLBACK_RADIUS_KM);
+  if (fallbackRegion !== null) {
+    return regionLabelOf(fallbackRegion);
+  }
   let cityName: string = '';
-  let cityDistance: number = CITY_MATCH_RADIUS_KM;
-  for (const city of CITIES) {
+  let cityDistance: number = LEGACY_CITY_MATCH_RADIUS_KM;
+  for (const city of LEGACY_CITIES) {
     const distance: number = distanceKm(point, { lat: city.lat, lon: city.lon });
     if (distance <= cityDistance) {
       cityDistance = distance;
@@ -415,6 +485,21 @@ export function placeLabelOf(place: string): string {
     }
   }
   return cityName;
+}
+
+/**
+ * 地点标签（按 place 坐标字符串计算）：景点按各自 radiusKm 命中优先，其次按离线区县边界命中；
+ * 命中返回「城市·景点」或「城市·区县」（港澳返回城市）、台湾地区沿用城市兜底；
+ * 坐标无效或都未命中返回空串。供「主题·城市/景点」依据与首页「地点」维度分组名共用（单一真源）。
+ */
+export function placeLabelOf(place: string): string {
+  const cached: string | undefined = placeLabelCache.get(place);
+  if (cached !== undefined) {
+    return cached;
+  }
+  const label: string = computePlaceLabel(place);
+  placeLabelCache.set(place, label);
+  return label;
 }
 
 function cityLabelOf(photo: TravelPhoto): string {

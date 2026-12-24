@@ -142,7 +142,7 @@
     },
     {
       "name": "home_delete_batch_limit",
-      "value": "单次最多删除 50 张，请分批删除"
+      "value": "单次最多删除 50 张，已为您选取前 50 张"
     },
     {
       "name": "home_deleted_count",

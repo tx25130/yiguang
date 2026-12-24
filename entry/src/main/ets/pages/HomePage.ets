@@ -216,12 +216,46 @@ export struct HomePage {
     }
   }
 
+  /** 按当前维度从上到下的视觉顺序（分组顺序 → 组内顺序，去重）取已选中的前 limit 个 ID。 */
+  private topSelectedPhotoIds(limit: number): string[] {
+    const result: string[] = [];
+    const seen: Set<string> = new Set<string>();
+    const groups: PhotoGroup[] = this.groups(this.dimension);
+    for (const group of groups) {
+      for (const photo of group.photos) {
+        if (result.length >= limit) {
+          return result;
+        }
+        if (this.selectedPhotoIds.has(photo.id) && !seen.has(photo.id)) {
+          seen.add(photo.id);
+          result.push(photo.id);
+        }
+      }
+    }
+    // 兜底：极少数跨维度选中项未出现在当前维度分组时，按影像库顺序补足。
+    for (const photo of this.travelPhotos) {
+      if (result.length >= limit) {
+        break;
+      }
+      if (this.selectedPhotoIds.has(photo.id) && !seen.has(photo.id)) {
+        seen.add(photo.id);
+        result.push(photo.id);
+      }
+    }
+    return result;
+  }
+
   private onDeletePhotosAction(): void {
     const ids: string[] = Array.from(this.selectedPhotoIds);
-    if (ids.length === 0 || ids.length > DELETE_BATCH_LIMIT) {
-      this.getUIContext().getPromptAction().showToast({
-        message: ids.length === 0 ? $r('app.string.home_delete_no_selection') : $r('app.string.home_delete_batch_limit')
-      });
+    if (ids.length === 0) {
+      this.getUIContext().getPromptAction().showToast({ message: $r('app.string.home_delete_no_selection') });
+      return;
+    }
+    if (ids.length > DELETE_BATCH_LIMIT) {
+      // 超过单次删除上限：保留当前页从上到下的前 50 张选中，提示后让用户再次点删除确认。
+      const topIds: string[] = this.topSelectedPhotoIds(DELETE_BATCH_LIMIT);
+      this.selectedPhotoIds = new Set<string>(topIds);
+      this.getUIContext().getPromptAction().showToast({ message: $r('app.string.home_delete_batch_limit') });
       return;
     }
     this.checkPhotoDeletion(ids);
@@ -640,23 +674,31 @@ export struct HomePage {
 
   @Builder
   photoSelectionCircle(photos: TravelPhoto[], label: Resource, isThumbnail: boolean) {
-    Checkbox()
-      .shape(CheckBoxShape.CIRCLE)
-      .select(this.arePhotosSelected(photos))
-      .unselectedColor(isThumbnail ? $r('sys.color.icon_on_primary') : $r('sys.color.icon_secondary'))
-      .width(PHOTO_SELECTION_SIZE)
-      .height(PHOTO_SELECTION_SIZE)
-      .borderRadius(PHOTO_SELECTION_SIZE / 2)
-      .backgroundColor(isThumbnail ? $r('sys.color.ohos_id_color_mask_light') : Color.Transparent)
-      .margin({ right: isThumbnail ? PHOTO_SELECTION_INSET : 0, bottom: isThumbnail ? PHOTO_SELECTION_INSET : 0 })
-      .hitTestBehavior(isThumbnail ? HitTestMode.None : HitTestMode.Default)
-      .accessibilityLevel(isThumbnail ? 'no' : 'auto')
-      .accessibilityText(label)
-      .onChange((selected: boolean) => {
-        if (!isThumbnail) {
-          this.setPhotosSelected(photos, selected);
-        }
-      })
+    // Checkbox 仅作视觉展示（HitTestMode.None），点击由外层 Stack 承担：
+    // 避免状态变化导致 .select() 程序化翻转时触发 Checkbox.onChange，反向清空/覆盖本组选择。
+    Stack() {
+      Checkbox()
+        .shape(CheckBoxShape.CIRCLE)
+        .select(this.arePhotosSelected(photos))
+        .unselectedColor(isThumbnail ? $r('sys.color.icon_on_primary') : $r('sys.color.icon_secondary'))
+        .width(PHOTO_SELECTION_SIZE)
+        .height(PHOTO_SELECTION_SIZE)
+        .borderRadius(PHOTO_SELECTION_SIZE / 2)
+        .backgroundColor(isThumbnail ? $r('sys.color.ohos_id_color_mask_light') : Color.Transparent)
+        .hitTestBehavior(HitTestMode.None)
+        .accessibilityLevel('no')
+    }
+    .width(PHOTO_SELECTION_SIZE)
+    .height(PHOTO_SELECTION_SIZE)
+    .margin({ right: isThumbnail ? PHOTO_SELECTION_INSET : 0, bottom: isThumbnail ? PHOTO_SELECTION_INSET : 0 })
+    .hitTestBehavior(isThumbnail ? HitTestMode.None : HitTestMode.Default)
+    .accessibilityLevel(isThumbnail ? 'no' : 'auto')
+    .accessibilityText(label)
+    .onClick(() => {
+      if (!isThumbnail) {
+        this.setPhotosSelected(photos, !this.arePhotosSelected(photos));
+      }
+    })
   }
 
   @Builder
@@ -707,7 +749,10 @@ export struct HomePage {
                       onSelect: (p: TravelPhoto): void => this.activatePhoto(dim, p)
                     })
                   }
-                }, (photo: TravelPhoto): string => photo.id)
+                }, (photo: TravelPhoto): string =>
+                  // 选择态/多选态写入 key：ForEach 才会重建对应卡片并把新的 isSelected 传给 PhotoCard
+                  // （删除后 LazyForEach 重载组时，仅改 @Prop 实参可能出现勾选视觉不刷新）。
+                  `${photo.id}:${this.selectedPhotoIds.has(photo.id) ? 1 : 0}:${this.multiSelecting ? 1 : 0}`)
               }
               .id(this.gridDomId(dim, group))
               .columnsTemplate('1fr 1fr 1fr')

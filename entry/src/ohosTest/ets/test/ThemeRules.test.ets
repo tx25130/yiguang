@@ -124,7 +124,8 @@ export default function themeRulesTest() {
       const trip2: PhotoGroup | undefined = groupContaining(tripGroups, 't2');
       const trip3: PhotoGroup | undefined = groupContaining(tripGroups, 't3');
       expect(trip1 !== undefined && trip2 !== undefined && trip1.name === trip2.name).assertTrue();
-      expect(trip3 !== undefined && trip1 !== undefined && trip3.name !== trip1.name).assertTrue();
+      // 单日行程不生成标签，归入「未分组」。
+      expect(trip3 !== undefined && trip3.name === UNGROUPED_LABEL).assertTrue();
     })
 
     it('resolvesDistrictsAndAdaptivePoiRadius', 0, () => {

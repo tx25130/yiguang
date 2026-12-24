@@ -13,7 +13,7 @@ import { CHINA_REGION_LINES } from './ChinaRegions';
  *
  * 依据与判定来源：
  * - trip（行程）：拍摄日期 + EXIF GPS。按时间排序，相邻照片间隔 > 2 天或距离 > 300km
- *   视为新行程段；标签为「起止日期 · 城市」。
+ *   视为新行程段；标签为「起止日期 · 城市」。仅单日的行程段不生成标签，归入「未分组」。
  * - city（区县/景点）：EXIF GPS 与内置离线行政边界、景点坐标表匹配。先按各景点自己的半径命中
  *   「城市·景点」；否则按区县行政边界命中「城市·区县」；台湾地区沿用城市兜底表。
  * - holiday（节假日/节气）：内置 2024-2030 农历节日假期表（春节 8 天、端午/中秋 3 天）、
@@ -632,10 +632,16 @@ function resolveTripBasis(photos: TravelPhoto[]): Map<string, string[]> {
     }
     if (breakTrip) {
       const last: number = index - 1;
-      const city: string = dominantCity(items, start, last);
-      const label: string = tripLabelText(items[start].date, items[last].date, city);
-      for (let itemIndex: number = start; itemIndex <= last; itemIndex++) {
-        labels.set(items[itemIndex].photo.id, [label]);
+      if (items[start].date.dayNumber === items[last].date.dayNumber) {
+        for (let itemIndex: number = start; itemIndex <= last; itemIndex++) {
+          labels.set(items[itemIndex].photo.id, []);
+        }
+      } else {
+        const city: string = dominantCity(items, start, last);
+        const label: string = tripLabelText(items[start].date, items[last].date, city);
+        for (let itemIndex: number = start; itemIndex <= last; itemIndex++) {
+          labels.set(items[itemIndex].photo.id, [label]);
+        }
       }
       start = index;
     }

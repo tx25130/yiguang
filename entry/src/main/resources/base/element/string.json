@@ -1054,6 +1054,14 @@
       "value": "感谢"
     },
     {
+      "name": "settings_about_version",
+      "value": "版本号"
+    },
+    {
+      "name": "settings_about_version_unknown",
+      "value": "未知"
+    },
+    {
       "name": "settings_features_library_title",
       "value": "首页 · 旅行影像库"
     },

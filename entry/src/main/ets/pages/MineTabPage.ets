@@ -1,5 +1,6 @@
 import { common } from '@kit.AbilityKit';
-import { HdsListItemCard, PrefixCustomBuilder, SuffixArrow } from '@kit.UIDesignKit';
+import { bundleManager } from '@kit.AbilityKit';
+import { HdsListItemCard, PrefixCustomBuilder, SuffixArrow, SuffixText } from '@kit.UIDesignKit';
 import { BlurredTitlePage, CONTENT_MAX_WIDTH, PAGE_SIDE_PADDING, TITLE_LIST_START_OFFSET } from '../components/BlurredTitlePage';
 import { GlassCapsule } from '../components/GlassCapsule';
 import { saveThemeMode } from '../common/ThemeMode';
@@ -23,8 +24,24 @@ export struct MineTabPage {
   @StorageProp(KEY_USER_ACCOUNT_NICK_NAME) userNickName: string = '';
   @StorageProp(KEY_USER_ACCOUNT_AVATAR_URI) @Watch('onUserAvatarUriChange') userAvatarUri: string = '';
   @State userAvatarLoadFailed: boolean = false;
+  @State appVersion: string = '';
 
   private pageScroller: Scroller = new Scroller();
+
+  aboutToAppear(): void {
+    try {
+      const bundleInfo = bundleManager.getBundleInfoForSelfSync(
+        bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT
+      );
+      this.appVersion = bundleInfo.versionName;
+    } catch (error) {
+      this.appVersion = '';
+    }
+  }
+
+  private versionText(): ResourceStr {
+    return this.appVersion.length > 0 ? this.appVersion : $r('app.string.settings_about_version_unknown');
+  }
 
   private onUserAvatarUriChange(): void {
     this.userAvatarLoadFailed = false;
@@ -189,7 +206,25 @@ export struct MineTabPage {
     .width('100%')
   }
 
-  /** 关于组：已知问题 / 功能介绍 / 作者说明 / 反馈建议 / 感谢（均为只读二级页）。 */
+  /** 版本号信息行：只读展示当前应用 versionName。 */
+  @Builder
+  versionRow() {
+    ListItem() {
+      HdsListItemCard({
+        textItem: { primaryText: { text: $r('app.string.settings_about_version') } },
+        suffixItem: new SuffixText({ text: this.versionText() }),
+        cardHeight: 56,
+        cardBorderRadius: $r('sys.float.corner_radius_level8'),
+        cardBackgroundColor: $r('app.color.floating_card_bg'),
+        cardPrefixMargin: 0,
+        cardSuffixMargin: 0
+      })
+      .width('100%')
+    }
+    .width('100%')
+  }
+
+  /** 关于组：已知问题 / 功能介绍 / 作者说明 / 反馈建议 / 感谢（均为只读二级页）+ 版本号信息。 */
   @Builder
   aboutEntries() {
     this.groupHeader($r('app.string.settings_group_about'))
@@ -198,6 +233,7 @@ export struct MineTabPage {
     this.entryRow($r('app.string.settings_about_project'), 'pages/ProjectSettingsPage')
     this.entryRow($r('app.string.settings_about_feedback'), 'pages/FeedbackSettingsPage')
     this.entryRow($r('app.string.settings_about_thanks'), 'pages/ThanksSettingsPage')
+    this.versionRow()
   }
 
   /** 正文：顶部用户占位入口 + 关于组列表。宽度上限/横向留白/滚动绑定渐变模糊与 SettingsPageLayout 同款；

@@ -44,11 +44,15 @@ bash scripts/check-isolation.sh   # 期望：== 结果: PASS ==
 
 | 项 | 规范 | 校验方 |
 |---|---|---|
-| 目录名 | `snake_case`（小写字母/数字/下划线） | `check-isolation.sh` 断言 5 |
+| 目录名 | `snake_case`（小写字母/数字/下划线，且不以 `_` 开头） | `check-isolation.sh` 断言 5 / `new-demo.sh` |
 | 模块名 | `demo_<slug>` | `check-isolation.sh` 断言 5 |
-| 模块 `srcPath` | 位于 `submodules/_demos/<slug>/` 下 | `check-isolation.sh` 断言 5 |
+| 模块 `srcPath` | 位于 `submodules/_demos/<slug>/` 下（可再嵌套一层，如 `<slug>/demo_<slug>`） | `check-isolation.sh` 断言 5 |
 | Ability 名 | `Demo<Slug>Ability` | 约定 |
 | 首页 | `pages/<Slug>Page.ets` | 约定 |
+| 附加页 | `pages/<Slug>XxxPage.ets`（以 `<Slug>` 开头，避免多个 demo 同 bundle 重名） | 约定 |
+| 路由/资源 key | 路由以 `<slug>` 作前缀；资源 key 不强制前缀但不得与 entry 或在装 demo 冲突 | 约定 |
+| 配套 HAR | `<slug>_library`（不带 `demo_` 前缀），只被同目录的 demo HAP 依赖 | 约定 |
+| 模块登记 | 根 `build-profile.json5` 的 `modules` 中 `srcPath` 指向实际目录，`applyToProducts` 只写 `sample` | `check-isolation.sh` 断言 1 |
 
 基准示例：`submodules/_demos/<<BASELINE_DEMO>>/`（校验脚本以此类推）。
 

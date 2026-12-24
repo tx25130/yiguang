@@ -23,7 +23,7 @@ echo
 # ---------- 1. 必备文档 ----------
 echo "-- 1/6 必备文档"
 for f in README.md MIGRATION_CHECKLIST.md FILE_MANIFEST.md PROJECT_MAP_4A_PASTE.md \
-         MANIFEST.json checklists/COLD_START_TEST.md install.sh; do
+         MANIFEST.json checklists/COLD_START_TEST.md checklists/RELEASE_CHECKLIST.md install.sh; do
   [ -f "$f" ] && ok "$f" || bad "缺少 $f"
 done
 
@@ -31,6 +31,7 @@ done
 echo "-- 2/6 模板文件"
 TPL_EXPECT=(
   "templates/AGENTS.md"
+  "templates/build-profile.example.json5"
   "templates/docs/ai/PROJECT_MAP.md"
   "templates/docs/ai/RUNBOOK.md"
   "templates/docs/ai/SCOPE.md"
@@ -106,12 +107,12 @@ actual_tpl=$(find templates/submodules/_demos/_template -type f 2>/dev/null | wc
 claim_bad=0
 # 只匹配「明确指向 demo 模板」的声称值。
 # 注意：表格里 | 是分隔符，不能写成 [^|]*，否则 `| **直拷** | **15 个文件**` 会漏检。
-# 做法：先按「模板语境」筛行，再抽该行所有「N 个文件」中的数字，排除 26（安装总数另验）。
+# 做法：先按「模板语境」筛行，再抽该行所有「N 个文件」中的数字，排除 27（安装总数另验）。
 for f in FILE_MANIFEST.md MIGRATION_CHECKLIST.md README.md; do
   [ -f "$f" ] || continue
   while read -r n; do
     [ -z "$n" ] && continue
-    [ "$n" = "26" ] && continue
+    [ "$n" = "27" ] && continue
     [ "$n" -ge 10 ] 2>/dev/null || continue
     [ "$n" -le 30 ] 2>/dev/null || continue
     if [ "$n" != "$actual_tpl" ]; then
@@ -123,13 +124,13 @@ for f in FILE_MANIFEST.md MIGRATION_CHECKLIST.md README.md; do
 done
 [ $claim_bad -eq 0 ] && ok "文档声称的 demo 模板文件数与实际一致（$actual_tpl）"
 
-# 安装总数（26）也校验一次：应与源模板文件数一致
+# 安装总数（27）也校验一次：应与源模板文件数一致
 actual_total=$(find templates -type f 2>/dev/null | wc -l | tr -d ' ')
-if grep -qE '新增: 26|26 个文件|应为 26' MIGRATION_CHECKLIST.md 2>/dev/null; then
-  if [ "$actual_total" != "26" ]; then
-    bad "清单声称安装 26 个文件，但 templates/ 实际有 $actual_total 个"
+if grep -qE '新增: 27|27 个文件|应为 27' MIGRATION_CHECKLIST.md 2>/dev/null; then
+  if [ "$actual_total" != "27" ]; then
+    bad "清单声称安装 27 个文件，但 templates/ 实际有 $actual_total 个"
   else
-    ok "安装总数 26 与实际模板数一致"
+    ok "安装总数 27 与实际模板数一致"
   fi
 fi
 

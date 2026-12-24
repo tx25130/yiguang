@@ -8,8 +8,8 @@
 #
 # 行为:
 #   - 只新增文件，默认不覆盖已存在的文件（--force 才覆盖）
-#   - 不修改目标的 build-profile.json5（需手工加 sample product，见 MIGRATION_CHECKLIST §A4）
-#   - 安装后自动跑一次 check-isolation.sh 做健康检查
+#   - 不改目标已有的 build-profile.json5；提供 build-profile.example.json5（default + sample 双 product）供复制
+#   - 安装后自动跑一次 check-isolation.sh 做健康检查（会校验 default + sample 两个 product）
 set -uo pipefail
 
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/templates"
@@ -59,8 +59,8 @@ install_file() {
   fi
 }
 
-echo "== 1/5 规则层与事实层"
-for f in AGENTS.md; do install_file "$f"; done
+echo "== 1/5 规则层、事实层与构建配置模板"
+for f in AGENTS.md build-profile.example.json5; do install_file "$f"; done
 for f in PROJECT_MAP.md RUNBOOK.md SCOPE.md COMPONENT_INDEX.md DOC_INDEX.md DEMO_PLAYBOOK.md DEMO_REGISTRY.md; do
   install_file "docs/ai/$f"
 done
@@ -87,7 +87,7 @@ if [ ! -f "$DST/build-profile.json5" ]; then
 else
   if ! grep -q '"sample"' "$DST/build-profile.json5"; then
     echo "  [WARN] build-profile.json5 还没有 sample product"
-    echo "         必须手工补上，否则 demo 隔离机制不生效（见 MIGRATION_CHECKLIST §A4）"
+    echo "         可基于 build-profile.example.json5 补上，否则隔离自检将 FAIL（见 MIGRATION_CHECKLIST §A4）"
     echo
   fi
   ( cd "$DST" && bash scripts/check-isolation.sh )
@@ -105,11 +105,13 @@ echo "== 安装结果"
 echo "   新增: $copied   跳过: $skipped   失败: $failed"
 echo
 echo "== 后续步骤（必须做）"
-echo "   1. 填占位符:  grep -rno '<<[A-Z0-9_]*>>' AGENTS.md docs/ai | sort -u"
+echo "   1. 填占位符:  grep -rno '<<[A-Z0-9_]*>>' AGENTS.md docs/ai scripts submodules | sort -u"
 echo "      替换清单见 MIGRATION_CHECKLIST.md §B3.1（77 个占位符逐个说明）"
-echo "   2. 补 sample product: 见 MIGRATION_CHECKLIST.md §A4"
+echo "   2. 补构建配置: 无 build-profile.json5 时先 cp build-profile.example.json5 build-profile.json5 并配置签名；"
+echo "      已有工程按 MIGRATION_CHECKLIST §A4 补 sample product"
 echo "   3. 实测构建/安装/测试，回填 RUNBOOK §1.1 / §2.5 / §3.1（C 阶段，不可跳过）"
 echo "   4. 跑冷启动理解测试: checklists/COLD_START_TEST.md"
+echo "   5. 发布/上架前对照 checklists/RELEASE_CHECKLIST.md"
 echo
 echo "   完整流程: 打开迁移包的 MIGRATION_CHECKLIST.md，从阶段 A 开始"
 

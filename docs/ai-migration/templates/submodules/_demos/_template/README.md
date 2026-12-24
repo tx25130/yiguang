@@ -12,7 +12,7 @@
 ```bash
 $HVIGORW --mode module -p product=sample -p module=demo_<slug>@default -p buildMode=debug assembleHap --no-daemon
 hdc install -r submodules/_demos/<slug>/build/sample/outputs/default/demo_<slug>-default-signed.hap
-hdc shell aa start -a Demo<Slug>Ability -b com.tx.yiguang
+hdc shell aa start -a Demo<Slug>Ability -b <<APP_BUNDLE_NAME>>
 ```
 
 ## 变体

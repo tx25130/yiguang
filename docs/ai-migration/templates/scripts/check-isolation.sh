@@ -27,7 +27,7 @@ fi
 fail=0
 echo "== 隔离自检 =="
 
-# 1) default product 只含主模块；非主模块必须只挂 sample
+# 1) default product 只含主模块；非主模块必须只挂 sample；products 必须含 default + sample
 "$NODE_BIN" - "$MAIN_MODULE" <<'JS' || fail=1
 const fs = require('fs');
 const main = process.argv[2];
@@ -37,11 +37,19 @@ if (!fs.existsSync('build-profile.json5')) {
 }
 const cfg = JSON.parse(strip(fs.readFileSync('build-profile.json5', 'utf8')));
 const mods = cfg.modules || [];
+let ok = true;
+const products = ((cfg.app || {}).products || []).map(p => p.name);
+const missingProduct = ['default', 'sample'].filter(n => !products.includes(n));
+if (missingProduct.length) {
+  console.log('[FAIL] app.products 缺少 ' + missingProduct.join(', ') + '（实际 ' + JSON.stringify(products) + '）');
+  ok = false;
+} else {
+  console.log('[PASS] app.products 同时包含 default 与 sample');
+}
 const defaultMods = mods
   .filter(m => (m.targets || []).some(t => (t.applyToProducts || []).includes('default')))
   .map(m => m.name).sort();
 const expect = [main];
-let ok = true;
 if (JSON.stringify(defaultMods) !== JSON.stringify(expect)) {
   console.log('[FAIL] default product 模块集应为 ' + JSON.stringify(expect) + '，实际 ' + JSON.stringify(defaultMods));
   ok = false;

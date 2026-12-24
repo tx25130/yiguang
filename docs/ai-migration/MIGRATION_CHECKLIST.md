@@ -16,18 +16,18 @@ bash verify-package.sh                    # 先确认包本身完整
 bash install.sh <新工程根目录>             # 安装（只新增，不覆盖已有文件）
 ```
 
-`install.sh` 会：建目录 → 拷 26 个文件 → 给 `.sh` 加可执行权限 → 建 `submodules/_archive/`
+`install.sh` 会：建目录 → 拷 27 个文件 → 给 `.sh` 加可执行权限 → 建 `submodules/_archive/`
 → 自动跑一次 `check-isolation.sh` 健康检查 → 打印后续步骤。
 
 - [ ] 包自校验 PASS（`verify-package.sh`）
-- [ ] 安装输出 `新增: 26   失败: 0`
+- [ ] 安装输出 `新增: 27   失败: 0`
 - [ ] 若目标是已有同名文件的工程，用 `--force` 覆盖（⚠️ 会丢弃你的修改）
 
 > **不覆盖是默认行为**，避免冲掉你已改过的文档。重复安装会全部 `[SKIP]`。
 
-### A1.5 安装的 26 个文件逐项核对表
+### A1.5 安装的 27 个文件逐项核对表
 
-> `install.sh` 一次装 26 个文件，这条清单供你**核对装了什么、每个是什么性质**。
+> `install.sh` 一次装 27 个文件，这条清单供你**核对装了什么、每个是什么性质**。
 > 三档迁移方式说明：
 >
 > | 记号 | 含义 | 你要做什么 |
@@ -61,6 +61,12 @@ bash install.sh <新工程根目录>             # 安装（只新增，不覆�
 | `check-isolation.sh` | 🟡 已改造 | 源版本硬编码本机 node 路径且无 demo 时误报 FAIL；模板已改为：自动探测 node、`MAIN_MODULE`/`DEMO_ROOT` 可配、无 demo 视为初始态 PASS |
 | `new-demo.sh` | 🟡 已改造 | 同样去掉硬编码 node 路径；`DEMO_ROOT` 可配；新增禁止 `_` 开头 slug |
 
+**构建配置模板（1 个）**
+
+| 文件 | 方式 | 说明 |
+|---|---|---|
+| `build-profile.example.json5` | 🔵 需填占位 | `default` + `sample` 双 product 与 `entry` 模块骨架，不含签名；复制为 `build-profile.json5` 后按新工程改 SDK 版本（两处）并配置本机签名 |
+
 **demo 隔离区（1 + 15 个）**
 
 | 文件 | 方式 | 说明 |
@@ -78,11 +84,11 @@ bash install.sh <新工程根目录>             # 安装（只新增，不覆�
 
 ```bash
 cd <新工程根目录>
-find AGENTS.md docs/ai scripts submodules -type f | wc -l   # 26（+ 你原有的文件）
+find AGENTS.md build-profile.example.json5 docs/ai scripts submodules -type f | wc -l   # 27（+ 你原有的文件）
 find submodules/_demos/_template -type f | wc -l            # 15
 ```
 
-- [ ] 逐项核对上表，确认 26 个文件全部到位
+- [ ] 逐项核对上表，确认 27 个文件全部到位
 - [ ] 确认两个脚本是**改造版**而非源工程原版：
 
 ```bash
@@ -93,7 +99,7 @@ grep -c '/storage/Users' scripts/check-isolation.sh scripts/new-demo.sh
 ```
 
 > **关于「直拷」的两个例外，值得单独知道**：
-> 1. **`kickoff-check.md` 不在 26 个文件里** —— 它的提示词是通用方法论，但已整合进
+> 1. **`kickoff-check.md` 不在 27 个文件里** —— 它的提示词是通用方法论，但已整合进
 >    `checklists/COLD_START_TEST.md`（在迁移包内，不需要装进新工程）。
 > 2. **`submodules/_archive/` 的旧备份不迁** —— 旧工程 20+ 个备份目录与业务强绑定，
 >    新工程只需这个**空目录**存在即可。
@@ -106,6 +112,7 @@ DST="<新工程根目录>"
 mkdir -p "$DST"/{docs/ai,scripts,submodules/_demos,submodules/_archive}
 
 cp "$SRC/AGENTS.md"                      "$DST/AGENTS.md"
+cp "$SRC/build-profile.example.json5"     "$DST/"
 cp "$SRC/docs/ai/"*.md                   "$DST/docs/ai/"
 cp "$SRC/scripts/check-isolation.sh"     "$DST/scripts/"
 cp "$SRC/scripts/new-demo.sh"            "$DST/scripts/"
@@ -115,6 +122,7 @@ chmod +x "$DST/scripts/"*.sh
 ```
 
 - [ ] `AGENTS.md`
+- [ ] `build-profile.example.json5`（根目录，不含签名）
 - [ ] `docs/ai/` 七个文件（PROJECT_MAP / RUNBOOK / SCOPE / COMPONENT_INDEX / DOC_INDEX / DEMO_PLAYBOOK / DEMO_REGISTRY）
 - [ ] `scripts/check-isolation.sh`（**已 chmod +x**）
 - [ ] `scripts/new-demo.sh`（**已 chmod +x**）
@@ -126,7 +134,7 @@ chmod +x "$DST/scripts/"*.sh
 
 ```bash
 cd <新工程根目录>
-find AGENTS.md docs/ai scripts submodules -type f | wc -l   # 应为 26 + 你原有的文件
+find AGENTS.md build-profile.example.json5 docs/ai scripts submodules -type f | wc -l   # 应为 27 + 你原有的文件
 bash scripts/check-isolation.sh
 ```
 
@@ -164,6 +172,7 @@ src/main/resources/base/media/layered_image.json
 
 这是**最容易漏、后果最严重**的一项——缺了它整套 demo 隔离机制失效。
 
+- [ ] 可从 `build-profile.example.json5` 复制为 `build-profile.json5`（需按新工程改 SDK 版本并配置签名）；已有工程按下面参考结构补 `sample`
 - [ ] `products` 中同时有 `default` 与 `sample`
 - [ ] `default` 的模块只有 `entry`
 - [ ] 若已有 demo 模块，其 `applyToProducts` 只含 `sample`
@@ -205,7 +214,7 @@ bash scripts/check-isolation.sh
 ### B1. 找出所有未替换的占位符
 
 ```bash
-grep -rno '<<[A-Z0-9_]*>>' AGENTS.md docs/ai scripts submodules/README.md | sort -u
+grep -rno '<<[A-Z0-9_]*>>' AGENTS.md docs/ai scripts submodules/README.md submodules/_demos/_template/README.md | sort -u
 ```
 
 - [ ] 已运行，并保存了待替换清单
@@ -357,6 +366,7 @@ grep -rno '<<[A-Z0-9_]*>>' AGENTS.md docs/ai scripts submodules/README.md | sort
 | 占位符 | 填什么 |
 |---|---|
 | `<<DATE>>` `<<BASELINE_DEMO>>` | 日期 / 命名校验的基准 demo 名 |
+| `<<APP_BUNDLE_NAME>>` | demo 模板 README 中 `aa start` 命令的包名（模板已安装，阶段 B 一并替换） |
 
 **说明性占位符（不用填，属文档自述）**
 
@@ -366,7 +376,7 @@ grep -rno '<<[A-Z0-9_]*>>' AGENTS.md docs/ai scripts submodules/README.md | sort
 
 ```bash
 # 1) 不应再有未替换的占位符（C 阶段占位符除外）
-grep -rno '<<[A-Z0-9_]*>>' AGENTS.md docs/ai scripts submodules/README.md | sort -u
+grep -rno '<<[A-Z0-9_]*>>' AGENTS.md docs/ai scripts submodules/README.md submodules/_demos/_template/README.md | sort -u
 
 # 2) COMPONENT_INDEX 登记的路径必须真实存在（已排除占位符示例，避免误报）
 grep -oE '`entry/src/[^`]+`' docs/ai/COMPONENT_INDEX.md \
@@ -489,6 +499,7 @@ grep -rn '<<[A-Z0-9_]*>>' AGENTS.md docs/ai scripts submodules/README.md
 - [ ] demo 脚手架能生成并通过自检
 - [ ] 测试 demo 已清理（目录 + `build-profile.json5` 登记）
 - [ ] 占位符已清零
+- [ ] 发布 / 上架前已对照 `checklists/RELEASE_CHECKLIST.md`
 
 **D 阶段完成 = 迁移完成**：四阶段全勾 + 冷启动测试 ≥6/7 + 上述四项全过。
 

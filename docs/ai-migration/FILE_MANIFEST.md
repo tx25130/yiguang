@@ -1,7 +1,7 @@
 # 文件迁移清单
 
 > 逐文件说明：**直拷 / 改造后迁 / 不迁**，以及改造时具体改什么。
-> 对照源工程 `MyApplication20261215`（核对 2026-12-22）。
+> 对照源工程 `MyApplication20261215`（核对 2026-12-24）。
 
 ---
 
@@ -12,11 +12,12 @@
 | `README.md` | 包总索引：三步开始用、内容清单、三机制原理、成本、误区 | 包文档 |
 | `MIGRATION_CHECKLIST.md` | **操作手册**：A→B→C→D 四阶段 + 77 个占位符替换表 | 包文档 |
 | `FILE_MANIFEST.md` | 本文件：逐文件迁移方式 + 通用资产 | 包文档 |
-| `PROJECT_MAP_4A_PASTE.md` | 33 条通用踩坑约定，粘进新工程 `PROJECT_MAP.md` §4A | 包文档 |
+| `PROJECT_MAP_4A_PASTE.md` | 40 条通用踩坑约定（含 2026-12-23/24 实证），粘进新工程 `PROJECT_MAP.md` §4A | 包文档 |
 | `checklists/COLD_START_TEST.md` | 冷启动理解测试（唯一客观验收标准） | 包文档 |
+| `checklists/RELEASE_CHECKLIST.md` | 发布/上架前检查：`.app` 构建、签名切换、AGC 图标/截图规格、公开仓库卫生、隐私政策占位项 | 包文档 |
 | `install.sh` | 一键安装到目标工程（不覆盖已有文件） | 包工具 |
 | `verify-package.sh` | 校验本包完整性（缺文件/语法错/占位符未登记/链接失效） | 包工具 |
-| `MANIFEST.json` | 包元数据：版本 1.0.0、来源基线、阶段、已知限制 | 包元数据 |
+| `MANIFEST.json` | 包元数据：版本 1.1.0、来源基线、阶段、已知限制 | 包元数据 |
 
 ---
 
@@ -62,12 +63,13 @@
 | `scripts/check-isolation.sh` | `scripts/check-isolation.sh` | 🟡 已改造 | A1.5 脚本层 |
 | `scripts/new-demo.sh` | `scripts/new-demo.sh` | 🟡 已改造 | A1.5 脚本层 |
 | `scripts/gen-discover-config.sh` | **不迁** | 业务专属（百度 AK） | — |
+| `build-profile.example.json5` | `build-profile.example.json5` | 🟡 已改造 | A1.5 构建配置模板 |
 | `submodules/README.md` | `submodules/README.md` | 🔵 需填占位 | A1.5 demo 区 |
-| `submodules/_demos/_template/` | `submodules/_demos/_template/` | 🟢 直拷（15 文件） | A1.5 demo 区 |
+| `submodules/_demos/_template/` | `submodules/_demos/_template/` | 🟢 直拷（15 文件；README 中 `<<APP_BUNDLE_NAME>>` 阶段 B 替换） | A1.5 demo 区 |
 | `submodules/_archive/`（20+ 备份） | `submodules/_archive/`（**空目录**） | 只建目录，内容不迁 | A1.5 额外创建 |
 
 > **两个易错点**：
-> 1. `kickoff-check.md` **不进 26 个文件** —— 它的提示词是通用方法论，但已并入包内的
+> 1. `kickoff-check.md` **不进 27 个文件** —— 它的提示词是通用方法论，但已并入包内的
 >    `checklists/COLD_START_TEST.md`，不需要装进新工程。
 > 2. `submodules/_archive/` 只需**空目录**存在（`check-isolation.sh` 断言），
 >    源工程那 20+ 个业务备份目录**一个都不要带过去**。
@@ -78,16 +80,17 @@
 
 | 源文件 | 行数 | 方式 | 改造点 |
 |---|---|---|---|
-| `AGENTS.md` | 95 | **改造后迁** | 已模板化 → `templates/AGENTS.md`。替换 SDK 版本、Ability/页面名、UI 组件路径 |
-| `docs/ai/PROJECT_MAP.md` | 512 | **改造后迁** | §1/§3/§4A/§5/§6 保留结构；**§2 入口链全节重写**；删除全部历史「最后核对」条目（那是旧工程日志） |
-| `docs/ai/RUNBOOK.md` | 426 | **改造后迁** | 保留 §0/§1/§2/§3/§4 骨架；**所有绝对路径重测**；删除旧工程专属报错行与历史记录 |
-| `docs/ai/SCOPE.md` | 205 | **改造后迁** | 业务内容全换；「本期不做」「硬边界」「验收标准」的结构与写法保留 |
-| `docs/ai/COMPONENT_INDEX.md` | 268 | **改造后迁** | 结构保留，条目清空重填（源工程登记的 PuraPily/BalaBala/云上太学等外部工程**不要迁**） |
+| `AGENTS.md` | 95 | **改造后迁** | 已模板化 → `templates/AGENTS.md`。替换 SDK 版本、Ability/页面名、UI 组件路径；新增发布/仓库卫生与转场规则 |
+| `docs/ai/PROJECT_MAP.md` | 654 | **改造后迁** | §1/§3/§4A/§5/§6 保留结构；**§2 入口链全节重写**；删除全部历史「最后核对」条目（那是旧工程日志） |
+| `docs/ai/RUNBOOK.md` | 561 | **改造后迁** | 保留 §0/§1/§2/§3/§4 骨架；**所有绝对路径重测**；删除旧工程专属报错行与历史记录 |
+| `docs/ai/SCOPE.md` | 317 | **改造后迁** | 业务内容全换；「本期不做」「硬边界」「验收标准」的结构与写法保留 |
+| `docs/ai/COMPONENT_INDEX.md` | 369 | **改造后迁** | 结构保留，条目清空重填（源工程登记的 PuraPily/BalaBala/云上太学等外部工程**不要迁**） |
 | `docs/ai/DOC_INDEX.md` | 36 | **改造后迁** | 版本铁律保留，索引表重填 |
 | `docs/ai/DEMO_PLAYBOOK.md` | 86 | **改造后迁** | 流程可原样用；改 bundle 名与设备序列号 |
 | `docs/ai/DEMO_REGISTRY.md` | 42 | **改造后迁** | 台账清空；状态机定义保留 |
-| `docs/ai/kickoff-check.md` | 36 | **改造后迁** | **提示词原样保留**（这是通用方法论）；记录表清空 → 已整合进 `checklists/COLD_START_TEST.md` |
-| `submodules/README.md` | — | **改造后迁** | 改基准 demo 名；隔离规则保留 |
+| `docs/ai/kickoff-check.md` | 35 | **改造后迁** | **提示词原样保留**（这是通用方法论）；记录表清空 → 已整合进 `checklists/COLD_START_TEST.md` |
+| `submodules/README.md` | — | **改造后迁** | 改基准 demo 名；隔离规则保留；补附加页/HAR `<slug>_library`/srcPath 登记规则 |
+| `build-profile.example.json5` | — | **模板化** | 源工程示例去项目模块后保留 `default` + `sample` 双 product 与 `entry` 骨架，作为 `templates/build-profile.example.json5` |
 
 ---
 
@@ -95,7 +98,7 @@
 
 | 源文件 | 方式 | 改造点 |
 |---|---|---|
-| `scripts/check-isolation.sh` | **改造后迁** | ✅ 已做：去硬编码 node 路径；主模块名/根目录可配；无 demo 时视为初始态 PASS |
+| `scripts/check-isolation.sh` | **改造后迁** | ✅ 已做：去硬编码 node 路径；主模块名/根目录可配；无 demo 时视为初始态 PASS；强制校验 `app.products` 同时含 `default` 与 `sample` |
 | `scripts/new-demo.sh` | **改造后迁** | ✅ 已做：去硬编码 node 路径；`DEMO_ROOT` 可配；禁止 `_` 开头 slug |
 | `scripts/gen-discover-config.sh` | ❌ **不迁** | 业务专属（百度 AK 生成） |
 
@@ -126,7 +129,10 @@
 | `docs/REA_CAPABILITIES.md` | 工具能力记录，与工程无关 |
 | `docs/竞品分析/` | 业务调研 |
 | `docs/ai/REVIEW_FIXES_*.md` | 该项目审查批次记录 |
-| `build-profile.json5` 的 `signingConfigs` 段 | **含签名口令，红线**。新工程用 IDE 重新生成 |
+| `preview_image/`、`upload/*.app\|*.hap` | 源工程截图/发布产物；新工程按自己的界面与版本重新生成 |
+| `upload/icon.png` | 源工程 AGC 上传图标；新工程由自己的分层图标导出 |
+| `docs/ai-migration/` | 迁移包自身（缺省不装入新工程；`templates/` 才安装） |
+| `build-profile.json5`（整份） | 含本机路径与 `signingConfigs`，**含签名口令，红线**；新工程复制 `build-profile.example.json5` 后自行配置签名，且不入公开仓库 |
 
 ---
 
@@ -162,6 +168,17 @@
 | 设备锁屏时 `aa start` / `aa test` 报 `10106102`，开发者模式无法自动解锁；`power-shell wakeup` + 上滑后仍停在密码界面需用户手动解锁 | 中 |
 | 改写设备 preferences 前必须 `aa force-stop <bundle>` 并确认进程退出，否则旧进程内存缓存继续生效 | 中 |
 
+### 5.3 2026-12-23/24 新增实证（已并入 `PROJECT_MAP_4A_PASTE.md` 与 `RELEASE_CHECKLIST.md`）
+
+| 结论 | 价值 |
+|---|---|
+| 发布 `.app` 是工程级任务，必须 `--mode project` 执行 `assembleApp`；`--mode module` 报 `assembleApp was not found`；`buildMode=release` 不自动等于发布签名，构建后恢复 `build-profile.json5` | 高 |
+| 更换签名证书后 `install -r` 报 `9568332 install sign info inconsistent`：`bm uninstall -k` 无效；先 `tar` 备份应用数据 → 完整卸载 → 重装 → 恢复 preferences/沙箱文件 | 高 |
+| 发布签名包不能 `hdc install` 真机（`9568322 not trusted app source`）；真机调试需调试证书 + 含设备 UDID 的调试 Profile，发布包走 AGC 测试/分发 | 高 |
+| 华为账号登录 `1001502003`：查 Profile `app-identifier` = AGC APP ID、`metadata.client_id` = AGC 应用 Client ID、证书公钥指纹在 AGC 生效；hilog 看 `CheckIdentityAppId`/`check certFinger`/`appIdtf` | 高（接 Account Kit 时） |
+| 不要给全部页面/底栏统一叠加自定义 opacity 淡入淡出转场（实测性能明显变差，已回退系统默认）；点击热区 ≥40×40vp、双击间隔 70–400ms；滚动边界 `EdgeEffect.Spring + alwaysEnabled:true`；全屏转场按屏幕对角线 200/250/300ms 且用可计时曲线保证下限；透明输入框去默认圆角需 `.borderRadius(0)` | 高 |
+| 分层图标前景/背景 1024×1024（背景无透明、前景透明，两处资源一致）；AGC 上传图标 216×216（或 1024×1024，PNG≤3MB）；预览截图最低 1080×1920（9:16），JPG/PNG≤5MB 或 WEBP≤200KB | 高 |
+
 > 以上结论来自源工程实机验证。**新工程仍要重新验证**——设备、SDK、系统版本不同则结论可能变化。
 > 验证后再写进新工程的 §4A。
 
@@ -172,6 +189,7 @@
 ```text
 新工程/
 ├── AGENTS.md                                    ← templates/AGENTS.md（替换占位符）
+├── build-profile.example.json5                  ← templates/build-profile.example.json5（复制为 build-profile.json5 后配签名）
 ├── docs/
 │   └── ai/
 │       ├── PROJECT_MAP.md                       ← templates/docs/ai/

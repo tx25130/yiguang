@@ -1,6 +1,7 @@
 # §4A 片段：跨项目通用约定（可直接粘贴）
 
 > **用法**：把下面 §4A.6 起的表格块整段复制到新工程 `docs/ai/PROJECT_MAP.md` 的 §4A 末尾。
+> 本次新增 `4A.11`–`4A.14`（2026-12-23/24 实证）；历史结论顺延为 `4A.15`。
 >
 > **证据路径注意事项（重要）**：
 > 下表「证据」列的路径指向**源工程**（`MyApplication20261215`）的文件，仅作为**结论的来源出处**，
@@ -86,10 +87,55 @@
 | 改写设备 `preferences` 前必须 `aa force-stop <bundle>`（注意不带 `-b`）并确认进程退出，否则旧进程内存缓存继续生效、新文件不加载；恢复时同样先停进程再 `file send` | RUNBOOK §6 记录 | 实测 |
 | 多设备连接时每条 `hdc` 命令都要 `-t <serial>`，否则可能装错设备 | RUNBOOK §2 | 实测 |
 | 设备序列号若是局域网地址，**每次连接都可能变化**，必须用 `hdc list targets` 现取，不要硬编码旧值 | RUNBOOK §5 | 实测 |
+| 更换签名证书/Profile 后 `install -r` 报 `9568332 install sign info inconsistent`；`bm uninstall -k` 保留数据仍装不上；先 tar 备份应用数据 → 完整卸载 → 重装 → `force-stop` 后恢复 preferences 与沙箱文件 | RUNBOOK §2.6、§4 | 实机验证（2026-12-23） |
+| 发布证书签名的 `.app`/HAP 不能用 `hdc install` 直接装真机（`9568322 not trusted app source`）；真机调试须用调试证书 + 含设备 UDID 的调试 Profile，发布包走 AGC 测试/分发 | RUNBOOK §2.6、§4 | 实测 |
 
 ---
 
-## 4A.11 历史结论（无当前代码证据，谨慎采用）
+## 4A.11 动效、转场与交互基线（2026-12-23/24 源工程实机验证）
+
+| 约定 | 源工程证据 | 验证程度 |
+|---|---|---|
+| **不要给全部页面/底栏统一叠加自定义 opacity 淡入淡出转场**：整页 `pageTransition` + 底栏自定义淡入淡出后实机性能明显变差，已整体回退恢复系统默认转场；动效只做在需要的局部组件上 | 源工程 `ec6d723` 回退记录、`pages/Index.ets`、`pages/HomePage.ets` | 实机性能回退后回退 |
+| 全屏/详情覆盖层默认使用系统模态转场（`ModalTransition.DEFAULT`），不要随意设为 `ModalTransition.NONE`；关闭走 `onWillDismiss`/系统返回手势 | `pages/MinePage.ets` 的 `letterScreen` | 实机验证 |
+| 全屏图片预览等淡入淡出转场：按物理屏幕对角线设最短时长 `<8.5"` 200ms / `8.5–12"` 250ms / `>=12"` 300ms；要保证时长用可计时的 `Curve.EaseOut`，弹簧曲线会忽略 `duration`、无法保证最短时长 | `common/TransitionTiming.ets`、`pages/HomePage.ets`、`pages/MinePage.ets` | 代码保证 + 实机安装 |
+| 点击热区不小于 **40×40vp**；双击间隔控制在 **70–400ms**（源工程实机采用 350ms；450ms 超出规范） | `pages/Index.ets`、`pages/MinePage.ets`、`components/GlassCapsule.ets`、`pages/MineTabPage.ets` | 按 UX 规范修复 |
+| 列表/横向滚动区边界回弹统一显式 `.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })`（纵向主列表、面板 Scroll、横向胶囊/页签均可配置） | `components/RefreshableList.ets`、`pages/HomePage.ets`、`pages/MinePage.ets` | 实机 + 代码 |
+| 透明底、0 内边距的 `TextInput`/`TextArea` 仍受默认圆角裁切首行文字，需要显式 `.borderRadius(0)` | `pages/MinePage.ets` 的写信页标题/正文输入 | 实机复现修复 |
+| 图片预览首尾边界可做跟手阻尼位移（约 48vp 上限）+ 松手弹簧回位；中间切图/轻点关闭/双指缩放逻辑保持不变 | `components/PhotoPreview.ets` | 实机安装，手感由用户测试 |
+
+---
+
+## 4A.12 UI Design Kit 实测注意
+
+| 约定 | 源工程证据 | 验证程度 |
+|---|---|---|
+| `HdsListItemCard` 的 `cardPrefixMargin`/`cardSuffixMargin` 控制卡片距屏幕左右边缘的边距，**不是**卡片内文字缩进；卡片内容自带约 16vp 左右内边距，与自定义 Row 卡片对齐前先 `dumpLayout` 量测，勿盲目改 | `pages/MineTabPage.ets`、`pages/SettingsPage.ets` | 实机 dumpLayout |
+
+---
+
+## 4A.13 华为账号登录（Account Kit，源工程实机验证）
+
+| 约定 | 源工程证据 | 验证程度 |
+|---|---|---|
+| 登录报 `1001502003` 多由签名/AGC 配置不一致导致，不是登录代码必错：① 当前签名 Profile 的 `app-identifier` 必须等于 AGC 应用 APP ID；② `entry/src/main/module.json5` 的 `metadata.client_id` 填 **AGC 应用 Client ID**（不是 APP ID/项目 Client ID，相同可省略）；③ 该证书公钥指纹必须在 AGC 配置并已生效；用 hilog 关键字 `CheckIdentityAppId` / `check certFinger` / `appIdtf` vs `auth:appId` 定位 | 源工程 RUNBOOK 记录（2026-12-23） | 实机登录/退出/重启保持全部通过 |
+| 调试登录用手动调试签名（debug 类型证书 + 含目标设备 UDID 的调试 Profile + 对应 `.p12`）；release Profile 无设备、不能用于真机调试；登录数据只保存本地 UnionID/OpenID/昵称/头像与登录标记，不保存 authCode/idToken | `entry/src/main/ets/common/UserAccount.ets`、源工程 RUNBOOK 记录 | 实机验证 |
+
+---
+
+## 4A.14 应用图标、上架素材与发布（源工程实机/规范验证）
+
+| 约定 | 源工程证据 | 验证程度 |
+|---|---|---|
+| 分层图标前景/背景统一 **1024×1024**：背景 RGB 无透明像素、前景 RGBA 透明；`AppScope/resources/base/media/` 与 `entry/src/main/resources/base/media/` 两处逐字节一致；`startIcon.png` 用品牌图替换模板默认图，不再用四格占位 | `AppScope/resources/base/media/`、`entry/src/main/resources/base/media/` | 实机安装 + 规范检查 |
+| AGC 应用信息上传图标单独产出 **216×216 RGBA PNG**（或 1024×1024，PNG≤3MB），与包内分层图标一致；`upload/icon.png` 不参与打包 | `upload/icon.png` | AGC 规范 + 尺寸校验 |
+| 应用预览截图最低 **1080×1920（9:16）**：JPG/PNG/JPEG ≤5MB 或 WEBP ≤200KB；等比缩放保留完整顶部页签/底部导航，不裁切界面；文件名稳定避免 README 链接失效 | `preview_image/`、`README.md` | 批量尺寸/格式/大小校验 |
+| 发布 `.app` 为工程级任务，必须 `--mode project` 执行 `assembleApp`；`buildMode=release` 不自动等于发布签名，上架前确认签名指向发布证书/Profile 且构建后恢复 `build-profile.json5` | `build-profile.example.json5`、源工程 RUNBOOK §1.2 | 实测 |
+| 公开仓库卫生：`build-profile.json5`、签名材料（`.p12/.p7b/.cer/.csr`）、`docs/ai/`、`upload/*.app\|*.hap` 不入库；提供 `build-profile.example.json5`；二进制文件在 `.gitattributes` 标记 `binary` | 源工程 `.gitignore`、`.gitattributes`、`README.md` | 提交/推送实测 |
+
+---
+
+## 4A.15 历史结论（无当前代码证据，谨慎采用）
 
 > 以下结论来自源工程历史记录，**当前代码中已找不到对应实现或已不再适用**。
 > 保留是因为「知道曾经踩过」仍有价值，但采用前**必须在新工程重新验证**。
@@ -119,9 +165,9 @@ grep -n '源工程证据' docs/ai/PROJECT_MAP.md > /dev/null && echo "✓ 片段
 
 | 新工程特征 | 建议保留 | 建议删除 |
 |---|---|---|
-| 纯新起的空白工程 | 全部（作为「提前避坑」参考） | §4A.11 历史结论 |
-| 已有一些页面/组件 | §4A.6 / §4A.7 / §4A.9 | §4A.8（若无沉浸材质需求） |
-| 不做 demo 隔离机制 | §4A.6 / §4A.7 / §4A.9 / §4A.10 | — （与 demo 无关，均保留） |
+| 纯新起的空白工程 | 全部（作为「提前避坑」参考） | §4A.15 历史结论 |
+| 已有一些页面/组件 | §4A.6 / §4A.7 / §4A.9 / §4A.11 | §4A.8（若无沉浸材质需求） |
+| 不做 demo 隔离机制 | §4A.6 / §4A.7 / §4A.9 / §4A.10 / §4A.11 / §4A.12 / §4A.13 / §4A.14 | — （与 demo 无关，均保留） |
 
 > **重要**：粘贴后表内所有结论都还是「别人的经验」。**新工程一旦亲自验证过某条，
 > 就把「证据」列换成自己的文件路径**——那时它才真正成为本工程的事实源。

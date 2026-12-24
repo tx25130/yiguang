@@ -1,6 +1,6 @@
 # AI 工作流脚手架迁移包
 
-> **版本 1.0.0** · 生成于 2026-12-22 · 来源工程 `MyApplication20261215`
+> **版本 1.1.0** · 初版生成于 2026-12-22 · 更新于 2026-12-24 · 来源工程 `MyApplication20261215`
 >
 > 把已验证的 **AI 协作工作流**（门禁 / 事实源 / 闭环验证）复用到新的 HarmonyOS 工程。
 > 不迁移业务代码，只迁移纪律与方法。
@@ -27,6 +27,7 @@ bash install.sh /path/to/NewHarmonyProject
 ```text
 新工程/
 ├── AGENTS.md                     ← 规则层：8 条强制约束
+├── build-profile.example.json5   ← default + sample 双 product 配置模板（不含签名）
 ├── docs/ai/                      ← 事实源：7 个文件
 ├── scripts/                      ← check-isolation.sh / new-demo.sh
 └── submodules/                   ← demo 隔离区 + 模板
@@ -36,14 +37,15 @@ bash install.sh /path/to/NewHarmonyProject
 
 ## 2. 包内容清单
 
-### 2.1 指导文档（4 份，给人看）
+### 2.1 指导文档（5 份，给人看）
 
 | 文件 | 作用 | 何时读 |
 |---|---|---|
 | [MIGRATION_CHECKLIST.md](MIGRATION_CHECKLIST.md) | **操作手册**：A→B→C→D 四阶段逐项打勾 | 执行迁移时全程对照 |
 | [FILE_MANIFEST.md](FILE_MANIFEST.md) | 逐文件迁移方式（直拷/改造/不迁）+ 跨项目通用资产 | 想知道每个文件怎么处理时 |
-| [PROJECT_MAP_4A_PASTE.md](PROJECT_MAP_4A_PASTE.md) | 33 条通用踩坑约定，可直接粘进新工程 §4A | 新工程建成后 |
+| [PROJECT_MAP_4A_PASTE.md](PROJECT_MAP_4A_PASTE.md) | 40 条通用踩坑约定（含 2026-12-23/24 实证），可直接粘进新工程 §4A | 新工程建成后 |
 | [checklists/COLD_START_TEST.md](checklists/COLD_START_TEST.md) | 冷启动理解测试：**唯一客观验收标准** | 迁移完成前 |
+| [checklists/RELEASE_CHECKLIST.md](checklists/RELEASE_CHECKLIST.md) | 发布/上架前检查：`.app` 构建、签名切换、AGC 图标/截图规格、公开仓库卫生、隐私政策占位项 | 准备上架 / 发布前 |
 
 ### 2.2 工具脚本（3 个，给机器跑）
 
@@ -53,14 +55,22 @@ bash install.sh /path/to/NewHarmonyProject
 | [verify-package.sh](verify-package.sh) | 校验本包完整性（缺文件/语法错/占位符未登记/链接失效） | `bash verify-package.sh` |
 | [MANIFEST.json](MANIFEST.json) | 包元数据：版本、来源基线、阶段、已知限制 | 程序读取 |
 
-### 2.3 模板文件（26 个，给新工程用）
+### 2.3 模板文件（27 个，给新工程用）
 
 | 分类 | 内容 |
 |---|---|
+| 构建配置模板 | `templates/build-profile.example.json5`（`default` + `sample` 双 product、`entry` 模块骨架；不含签名） |
 | 规则层 | `templates/AGENTS.md` |
 | 事实层 | `templates/docs/ai/` 7 个文件（PROJECT_MAP / RUNBOOK / SCOPE / COMPONENT_INDEX / DOC_INDEX / DEMO_PLAYBOOK / DEMO_REGISTRY） |
 | 脚本层 | `templates/scripts/check-isolation.sh`、`new-demo.sh` |
 | demo 区 | `templates/submodules/README.md` + `templates/submodules/_demos/_template/`（15 文件，含图标） |
+
+### 2.4 1.1.0 更新摘要（相对 1.0.0）
+
+- **修正**：demo 模板 README 的包名改为占位符 `<<APP_BUNDLE_NAME>>`；刷新 `FILE_MANIFEST.md` 源工程行数与文件去向；zip 与 `docs/ai-migration/` 重新同步。
+- **RUNBOOK**：§1.2 发布 `.app`（`--mode project` + 发布签名切换/恢复）；§2.6 签名切换数据备份/完整卸载恢复、发布包不能 `hdc install`；§4 新增 `assembleApp was not found`、`9568332`、`9568322`、Account Kit `1001502003` 排查行。
+- **4A 约定**：新增动效/转场/热区/回弹、UI Design Kit 边距、Account Kit 登录、分层图标/AGC 素材/公开仓库卫生，共 40 条。
+- **脚本与规则**：`check-isolation.sh` 增加 `default` + `sample` 双 product 断言；`AGENTS.md` / `SCOPE.md` / DEMO 模板补发布与仓库卫生规则；新增 `build-profile.example.json5` 与 `checklists/RELEASE_CHECKLIST.md`。
 
 ---
 
@@ -106,13 +116,13 @@ bash install.sh /path/to/NewHarmonyProject
 
 | 前提 | 说明 | 谁负责 |
 |---|---|---|
-| `build-profile.json5` 有 `default` + `sample` 两个 product | 缺则 demo 隔离机制失效 | **手工补**（清单 §A4） |
-| `default` 只含 `entry`，`sample` 只含 `demo_*` | 同上 | 手工 |
+| `build-profile.json5` 有 `default` + `sample` 两个 product | 缺则 demo 隔离机制失效；`check-isolation.sh` 会 FAIL | 复制 `build-profile.example.json5` 或**手工补**（清单 §A4） |
+| `default` 只含 `entry`，`sample` 只含 `demo_*` | 同上 | 模板已给出骨架，新增 demo 用 `new-demo.sh` 登记 |
 | `submodules/_archive/` 存在 | `check-isolation.sh` 断言 | `install.sh` 自动建 |
 | 有 node 可用 | 脚本依赖 | 环境 |
 
-> **最易漏**：`sample` product。`install.sh` 会在健康检查时**主动警告**，但不会替你改配置
-> （避免破坏签名段等敏感结构）。
+> **最易漏**：`sample` product。`install.sh` 会在健康检查时**主动警告**，但不会替你改已有配置
+> （避免破坏签名段等敏感结构）；模板 `build-profile.example.json5` 含双 product，可复制后配置签名。
 
 ---
 
@@ -120,7 +130,7 @@ bash install.sh /path/to/NewHarmonyProject
 
 | 阶段 | 内容 | 耗时 | 需要设备 |
 |---|---|---|---|
-| A 骨架 | 建目录、装文件、补 sample product | 10 分钟 | 否 |
+| A 骨架 | 建目录、装文件、复制/补双 product | 10 分钟 | 否 |
 | B 替换 | 填 77 个占位符 | 20 分钟 | 否 |
 | C 实测 | 跑通构建/安装/测试，回填 RUNBOOK | **1–2 小时** | **是** |
 | D 验收 | 冷启动理解测试 | 20 分钟 | 否 |
@@ -170,9 +180,9 @@ bash install.sh /path/to/NewHarmonyProject
 
 见 [MANIFEST.json](MANIFEST.json) 的 `knownLimitations`：
 
-1. `install.sh` **不修改** `build-profile.json5`，`sample` product 需手工补。
+1. `install.sh` **不修改已有** `build-profile.json5`；模板提供 `build-profile.example.json5`（含 `default` + `sample`），复制后按实际 SDK 版本与签名调整；已有工程缺 `sample` 时按清单 §A4 手工补。
 2. RUNBOOK 的命令在新工程**必须重新实测**，模板中路径均为占位符。
-3. `PROJECT_MAP_4A_PASTE.md` 的 33 条约定来自源工程验证，新工程需自行复核后才算本工程事实。
+3. `PROJECT_MAP_4A_PASTE.md` 的 40 条约定来自源工程验证，新工程需自行复核后才算本工程事实。
 
 ---
 
@@ -180,7 +190,9 @@ bash install.sh /path/to/NewHarmonyProject
 
 | 项 | 值 |
 |---|---|
-| 版本 | 1.0.0（见 `MANIFEST.json`） |
+| 版本 | 1.1.0（见 `MANIFEST.json`） |
+| 初版生成 | 2026-12-22 |
+| 最近更新 | 2026-12-24 |
 | 来源基线 | HarmonyOS Stage / ArkTS / SDK 26.0.0 / 主模块 `entry` |
 | 自校验 | `bash verify-package.sh` |
 

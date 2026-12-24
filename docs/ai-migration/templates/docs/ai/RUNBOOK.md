@@ -79,6 +79,33 @@ entry/build/default/outputs/default/entry-default-unsigned.hap
 耗时：<<VERIFIED_DURATION>>
 ```
 
+### 1.2 构建发布 App Pack（`.app`，用于上架/分发）
+
+`.app` 是工程级任务，必须用 `--mode project`（用 `--mode module` 会报 `assembleApp was not found`）：
+
+```bash
+$HVIGORW --mode project -p product=default -p buildMode=release assembleApp --no-daemon; echo "exit=$?"
+```
+
+成功判据：`BUILD SUCCESSFUL`、`exit=0`，且以下产物时间戳更新：
+
+```text
+build/outputs/default/<工程名>-default-signed.app
+build/outputs/default/<工程名>-default-unsigned.app
+```
+
+- **签名区分**：`buildMode=release` 不等于自动使用发布证书。上架 AGC 前必须确认 `build-profile.json5` 当前签名指向发布证书/发布 Profile；仍用调试签名时只能本地验证，不可上传 AGC。
+- 若平时配置的是调试签名，构建 `.app` 前临时切到发布签名，构建完成**立刻恢复**原 `build-profile.json5`；不要把签名材料或改后的配置提交仓库。
+- 产物 `pack.info` 可核对 `bundleName` / `versionName` / `versionCode`。
+- 该命令首次在真实新工程执行后，在下方追加实测记录（时间/结果/耗时/签名类型）。
+
+```text
+实测时间：<<VERIFIED_TIME>>
+结果：<<VERIFIED_RESULT>>
+签名：发布证书 + 发布 Profile（或注明调试签名仅本地验证）
+耗时：<<VERIFIED_DURATION>>
+```
+
 ---
 
 ## 2. 安装、启动、验证
@@ -133,6 +160,17 @@ hdc -t "$SERIAL" file recv /data/local/tmp/dev.jpeg /tmp/dev.jpeg
 设备：<<DEVICE_MODEL>>  serial=<<DEVICE_SERIAL>>
 结果：<<VERIFIED_RESULT>>
 ```
+
+### 2.6 签名切换、数据备份与发布包限制（实测踩坑）
+
+- 更换签名证书/Profile 后，对设备上旧签名应用执行 `install -r` 可能报
+  `9568332 install sign info inconsistent`；`bm uninstall -k`（保留数据卸载）通常仍装不上新签名包。
+- 需要保留应用数据时：先把设备上的应用数据 `tar` 全量备份出来（preferences 与 `files/` 等沙箱文件，具体路径按设备与
+  应用实际目录确认）→ 完整卸载旧包 → 安装新签名 HAP → 启动一次 → `force-stop` 确认进程退出后再恢复 preferences、
+  恢复应用文件 → 重启核对数据完整。
+- 发布证书签名的 `.app`/HAP **不能直接** `hdc install` 到真机，会报 `9568322 not trusted app source`；
+  真机调试使用含目标设备 UDID 的调试 Profile（调试证书）签名的包，发布包上传 AGC 后走测试/分发。
+- 设备重新连接若 `hdc list targets` 为空，可先 `hdc tconn <设备地址>` 再重试安装/启动。
 
 ---
 
@@ -192,6 +230,10 @@ hdc -t "$SERIAL" shell aa test -b <<APP_BUNDLE_NAME>> -m entry_test \
 | `aa start` / `aa test` 报 `10106102` 且提示 screen is locked | 设备处于锁屏密码界面，开发者模式无法自动解锁 | 先 `power-shell wakeup` + 上滑；仍在密码界面则**请用户手动解锁**，不要猜密码或重启设备 |
 | `11211116 Invalid resource name 'xxx'` | 资源目录内文件名含非 ASCII 字符，restool 只允许 `[a-zA-Z0-9_]` | 移到 `rawfile/`（会打包进 HAP，注意体积）或改 ASCII 名 |
 | 终端打印 `Ensure the project source is trusted before proceeding.` | devecocli 首次信任提示，**不是错误** | 可忽略 |
+| `00306054 Task ['assembleApp'] was not found` | 用 `--mode module`（或模块任务）调用了工程级的 `assembleApp` | 改用 `--mode project` 执行（见 §1.2） |
+| `9568332 install sign info inconsistent` | 更换签名证书/Profile 后，新包与设备上已装旧应用的签名信息不一致；`bm uninstall -k` 通常无效 | 按 §2.6 备份应用数据 → 完整卸载 → 安装新包 → 恢复数据；或改回与设备上应用一致的签名 |
+| `9568322 not trusted app source` | 发布证书签名的 `.app`/HAP 不能通过 `hdc install` 直接装到真机 | 真机调试改用调试证书 + 含目标设备 UDID 的调试 Profile；发布包上传 AGC 走测试/分发 |
+| 华为账号登录报 `1001502003` | 签名/AGC 配置不一致：Profile `app-identifier` 与 AGC APP ID 不同、`metadata.client_id` 填错（应为 AGC 应用 Client ID，不是 APP ID/项目 Client ID），或证书公钥指纹未在 AGC 配置/生效 | 逐项核对 `module.json5` 的 `client_id`、`build-profile.json5` 当前 Profile 与 AGC 应用 APP ID/公钥指纹；用 hilog 关键字 `CheckIdentityAppId`、`check certFinger`、`appIdtf` vs `auth:appId` 定位；改完签名/指纹后重装复测；不要用错误 `client_id` 探针反复试 |
 | <<YOUR_ERROR>> | <<CAUSE>> | <<FIX>> |
 
 ---

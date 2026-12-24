@@ -1,7 +1,8 @@
 {
   "name": "harmonyos-ai-workflow-scaffold",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "createdAt": "2026-12-22",
+  "updatedAt": "2026-12-24",
   "sourceProject": "MyApplication20261215",
   "sourceBaseline": {
     "platform": "HarmonyOS Stage",
@@ -18,14 +19,16 @@
     "operate": "MIGRATION_CHECKLIST.md",
     "install": "install.sh",
     "verify": "checklists/COLD_START_TEST.md",
+    "releaseChecklist": "checklists/RELEASE_CHECKLIST.md",
     "verifyPackage": "verify-package.sh"
   },
   "documents": {
     "README.md": "包总索引",
     "MIGRATION_CHECKLIST.md": "操作手册（A→B→C→D + 77 占位符表）",
     "FILE_MANIFEST.md": "逐文件迁移方式 + 通用资产",
-    "PROJECT_MAP_4A_PASTE.md": "33 条通用约定，粘进新工程 §4A",
+    "PROJECT_MAP_4A_PASTE.md": "40 条通用约定（含 2026-12-23/24 实证），粘进新工程 §4A",
     "checklists/COLD_START_TEST.md": "冷启动理解测试",
+    "checklists/RELEASE_CHECKLIST.md": "发布/上架前检查：.app 构建、签名切换、AGC 素材规格、公开仓库卫生、隐私政策占位项",
     "MANIFEST.json": "包元数据"
   },
   "tools": {
@@ -33,13 +36,14 @@
     "verify-package.sh": "包完整性自校验"
   },
   "phases": {
-    "A": "建立骨架（拷贝文件、补 sample product）",
+    "A": "建立骨架（拷贝文件、补 sample product；提供 build-profile.example.json5）",
     "B": "替换占位符（77 个，逐个说明见 MIGRATION_CHECKLIST §B3.1）",
     "C": "实测回填（构建/安装/测试，不可跳过）",
     "D": "验收（冷启动理解测试 ≥6/7）"
   },
   "templates": {
-    "fileCount": 26,
+    "fileCount": 27,
+    "config": ["templates/build-profile.example.json5"],
     "rules": ["templates/AGENTS.md"],
     "facts": [
       "templates/docs/ai/PROJECT_MAP.md",
@@ -62,8 +66,8 @@
     "manifest": "bash verify-package.sh  # 校验本包完整性"
   },
   "knownLimitations": [
-    "install.sh 不修改 build-profile.json5，sample product 需手工补（MIGRATION_CHECKLIST §A4）",
+    "install.sh 不修改已有 build-profile.json5；模板提供 build-profile.example.json5（含 default + sample），新工程复制后需按实际 SDK 版本与签名调整，已有工程缺 sample product 时按 MIGRATION_CHECKLIST §A4 手工补",
     "RUNBOOK 的命令在新工程必须重新实测，模板中的路径均为占位符",
-    "PROJECT_MAP_4A_PASTE.md 的 33 条约定来自源工程验证，新工程需自行复核"
+    "PROJECT_MAP_4A_PASTE.md 的 40 条约定来自源工程验证，新工程需自行复核后才算本工程事实"
   ]
 }

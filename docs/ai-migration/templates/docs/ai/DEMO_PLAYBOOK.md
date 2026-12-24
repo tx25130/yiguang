@@ -46,6 +46,8 @@
 | 模块名 | `demo_<slug>` | `demo_top_tab_motion` |
 | Ability 名 | `Demo<Slug>Ability` | `DemoTop_tab_motionAbility` |
 | 首页 | `pages/<Slug>Page.ets` | `pages/Top_tab_motionPage.ets` |
+| 附加页 | 以 `<Slug>` 为前缀 | `pages/Bottom_navBasicPage.ets` |
+| 配套 HAR | `<slug>_library`（不带 `demo_` 前缀，只被同目录 demo 依赖） | `top_nav_library` |
 | product | 只挂 `sample` | `applyToProducts: ["sample"]` |
 
 > 这些规范不是风格问题：`scripts/check-isolation.sh` 断言 5 会**实际校验**目录名与模块名，
@@ -75,6 +77,9 @@ bash scripts/check-isolation.sh
 成功判据：构建 `exit=0`、`BUILD SUCCESSFUL`、
 产物 `submodules/_demos/<slug>/build/sample/outputs/default/demo_<slug>-default-signed.hap` 时间戳更新，
 且隔离自检 PASS。
+
+> 前置：根 `build-profile.json5` 必须同时含 `default` 与 `sample` 两个 product（模板见 `build-profile.example.json5`，
+> 说明见迁移包 `MIGRATION_CHECKLIST.md` §A4）；缺 `sample` 时隔离自检会 FAIL。
 
 ---
 

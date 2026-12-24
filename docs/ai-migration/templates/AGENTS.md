@@ -79,8 +79,11 @@
 - 新测试放 `entry/src/ohosTest/ets/test/`，并在 `List.test.ets` 注册。
 - 只改任务直接相关的文件；不顺手重构、升级依赖或格式化无关代码。
 - 不自行新增页面、权限、网络能力、依赖、存储、账号体系或模块；需要时先说明理由和影响，等确认。
+- 临时切换 `build-profile.json5`（例如切发布签名构建 `.app`）后必须恢复原配置；签名材料、`build-profile.json5`、`upload/*.app|*.hap` 不得提交到公开仓库。
+- 页面与底栏动效优先使用系统默认转场；不要给全部页面/页签统一叠加自定义 opacity 转场（实测性能明显变差）。
 - 新组件/页面遵循「示例与文档优先」门禁；demo 严格放 `submodules/_demos/` 并挂 `sample`，不得进 `default`。
 - 构建一律使用 `docs/ai/RUNBOOK.md` 中已验证的绝对路径命令，不要用裸 `hvigorw`。
+- 上架/发布前按平台规范校验应用图标、预览截图等资产的尺寸、格式与体积（清单见迁移包 `checklists/RELEASE_CHECKLIST.md`，新工程可沿用其规格）。
 - 未经用户明确要求，不删除或放宽本文件中的约束。
 
 ## 组件一致性（强制）

@@ -8,28 +8,32 @@ HarmonyOS Stage 应用（ArkTS / ArkUI）：包名 `com.tx.yiguang`，SDK 与 mo
 
 | 首次启动引导页 | 启动页 |
 | :---: | :---: |
-| <img src="preview_image/screenshot_20261224_034702_com.tx.yiguang.jpg" width="240" alt="首次启动引导页" /> | <img src="preview_image/screenshot_20261224_035436_com.huawei.hmos.photos.jpg" width="240" alt="启动页" /> |
+| <img src="preview_image/guide.jpg" width="240" alt="首次启动引导页" /> | <img src="preview_image/startup.jpg" width="240" alt="启动页" /> |
 
 | 首页 · 时间 | 首页 · 地点 | 首页 · 主题 |
 | :---: | :---: | :---: |
-| <img src="preview_image/screenshot_20261224_034742_com.tx.yiguang.jpg" width="220" alt="首页 · 时间" /> | <img src="preview_image/screenshot_20261224_034746_com.tx.yiguang.jpg" width="220" alt="首页 · 地点" /> | <img src="preview_image/screenshot_20261224_034752_com.tx.yiguang.jpg" width="220" alt="首页 · 主题" /> |
+| <img src="preview_image/home_time.jpg" width="220" alt="首页 · 时间" /> | <img src="preview_image/home_place.jpg" width="220" alt="首页 · 地点" /> | <img src="preview_image/home_theme.jpg" width="220" alt="首页 · 主题" /> |
 
 | 发现 | 时光 · 信箱 |
 | :---: | :---: |
-| <img src="preview_image/screenshot_20261224_035729_com.tx.yiguang.jpg" width="240" alt="发现" /> | <img src="preview_image/screenshot_20261224_040037_com.huawei.hmos.photos.jpg" width="240" alt="时光 · 信箱" /> |
+| <img src="preview_image/discover.jpg" width="240" alt="发现" /> | <img src="preview_image/time_mailbox.jpg" width="240" alt="时光 · 信箱" /> |
 
-| 时光 · 日历 | 时光 · 收藏 |
+| 时光 · 日历 | 时光 · 收藏 · 收藏信 |
 | :---: | :---: |
-| <img src="preview_image/screenshot_20261224_043837_com.tx.yiguang.jpg" width="240" alt="时光 · 日历" /> | <img src="preview_image/screenshot_20261224_043840_com.tx.yiguang.jpg" width="240" alt="时光 · 收藏" /> |
+| <img src="preview_image/time_calendar.jpg" width="240" alt="时光 · 日历" /> | <img src="preview_image/time_collection_letters.jpg" width="240" alt="时光 · 收藏 · 收藏信" /> |
+
+| 时光 · 收藏 · 足迹 |
+| :---: |
+| <img src="preview_image/time_collection_footprints.jpg" width="240" alt="时光 · 收藏 · 足迹" /> |
 
 ## 功能概览
 
 - **首次启动引导页**：欢迎标题与「作者想说的话」，点击「开始使用」写入已展示标记并进入主页，后续启动直接进入主页。
 - **首页 · 旅行影像库**：按「时间 / 地点 / 主题」浏览照片，支持相册导入复制到沙箱、EXIF 拍摄地点、主题分组、SHA-256 去重、多选删除、系统分享、原图预览。
 - **发现**：附近与本城热门两栏推荐，可选接入百度 Place API 2.0（配置见下），无配置/失败时回退本地数据；可在设置中控制底部导航栏是否显示发现页签。
-- **时光**：信箱、信纸、日历、收藏。支持本机写信/封存/到期阅读、8 套信纸模板、12 种心情、投递时间；写信页影像库支持按时间/地点/主题选择多图、导入与移除附图；回信/收信页支持影像库预览与收藏。
+- **时光**：信箱、信纸、日历、收藏。支持本机写信/封存/到期阅读、8 套信纸模板、12 种心情、投递时间；写信页影像库支持按时间/地点/主题选择多图、导入与移除附图；回信/收信页支持影像库预览与收藏；收藏页分为「收藏信 / 足迹」，收藏信展示集邮与星标卡片，足迹以时间轴懒加载展示已读信件。
 - **我的**：用户入口支持**华为账号登录/退出**（UnionID/OpenID、昵称、头像仅保存在本机，不存授权码/idToken、未接云同步）；提供已知问题、功能介绍、作者说明、反馈建议、感谢；右上角玻璃胶囊为主题三态循环 + 设置入口。
-- **设置**：外观（底栏材质档、沉浸样式、显示发现页）、首页（默认打开标题栏、照片加载动画）、发现（图片切换动画）。
+- **设置**：外观（底部导航栏材质、沉浸样式、显示发现页）、首页（默认打开标题栏、图片预览背景）、发现（图片切换动画）。
 - **应用图标**：软件包使用分层图标 `AppScope/app.json5` 的 `$media:layered_image`；`upload/icon.png` 为与软件包图标一致的 216×216 单层 PNG，供上架 AppGallery Connect 上传使用。
 
 ## 本地准备

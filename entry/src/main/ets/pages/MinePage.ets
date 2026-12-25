@@ -27,7 +27,8 @@ import { TitlePageTabs } from '../components/TitlePageTabs';
 import {
   TimeLetter, TimeMailboxStats, TimeMailboxFilter,
   calculateMailboxStats, filterLetters, saveLetters,
-  getFootprints, getStampPreview, getLetterPhotoPaths, getLetterPhotoSourceIds, applyLetterPhotoSelection,
+  getStampPreview, getFootprintLetters, getLetterPhotoPaths, getLetterPhotoSourceIds,
+  applyLetterPhotoSelection,
   TimeMood, getTimeMoods, formatCountdown, formatDateTime, createDraft, createReplyDraft, copyLetter, updateLetterArrival,
   getMinimumArriveTime
 } from '../common/TimeLetter';
@@ -38,6 +39,14 @@ import {
 import { getAllPaperTemplates, TimePaperTemplate } from '../common/TimePaper';
 import { fullScreenFadeTransition } from '../common/TransitionTiming';
 import { syncLetterReminders } from '../common/LetterReminder';
+import { FootprintTimelineDataSource } from '../common/FootprintTimelineDataSource';
+import { FootprintTimelineCard } from '../components/FootprintTimelineCard';
+import {
+  SystemCalendarEvent, formatSystemEventTimeRange, hasWholeCalendarReadPermission,
+  isCalendarReadPermissionGranted, loadSystemCalendarEvents, openSystemCalendarEvent,
+  requestCalendarReadPermission, requestCalendarReadPermissionOnSetting,
+  requestWholeCalendarReadPermission, systemEventsOnDay
+} from '../common/SystemCalendar';
 
 const INACTIVE_TITLE_OPACITY: number = 0.58;
 const MAILBOX_COVER_ASPECT_RATIO: number = 16 / 9;
@@ -52,12 +61,10 @@ export struct MinePage {
   @Prop bottomInset: number = 0;
   @Consume navigationIndicatorHeight: number;
   @Prop @Watch('scrollTop') scrollTopRequest: number = 0;
-  @Prop @Watch('requestRefresh') refreshRequest: number = 0;
   @Prop @Watch('onTabActiveChange') pageActive: boolean = false;
   @Prop @Watch('onRouteResume') routeResumeTick: number = 0;
 
   @State private currentColumnIndex: number = 0;
-  @State private columnRefreshRequests: number[] = [0, 0, 0];
   @State @Watch('onMailboxChange') private letters: TimeLetter[] = [];
   @State @Watch('onMailboxFilterChange') private mailboxFilter: TimeMailboxFilter = 'arrived';
   @State private revealedIds: string[] = [];
@@ -91,6 +98,12 @@ export struct MinePage {
   @State private statusBarHeight: number = 0;
   @State private now: number = Date.now();
   @State private day: number = Date.now();
+  @State private systemEvents: SystemCalendarEvent[] = [];
+  @State private calendarPermissionGranted: boolean = false;
+  @State private calendarPermissionDenied: boolean = false;
+  private calendarPermissionRequested: boolean = false;
+  private calendarLoadedMonth: string = '';
+  private calendarLoadSeq: number = 0;
   @State private ready: boolean = false;
   @State private closing: boolean = false;
   @State private busy: boolean = false;
@@ -99,6 +112,7 @@ export struct MinePage {
   @State private calPicked: boolean = false;
   @State private active: TimeLetter = createDraft('', '', 0, 'default', 'calm');
   @State private favoriteIconScale: number = 1;
+  @State private collectionSubTab: string = 'letters';
   @State private photos: TravelPhoto[] = [];
   @State private photoDimension: number = PHOTO_DIM_TIME;
   @State private photoThumbsTick: number = 0;
@@ -133,6 +147,8 @@ export struct MinePage {
   private photoCopying: boolean = false;
   private pendingPhotoPaths: Set<string> = new Set<string>();
   private papers: TimePaperTemplate[] = getAllPaperTemplates();
+  private moods: TimeMood[] = getTimeMoods();
+  private footprintDataSource: FootprintTimelineDataSource = new FootprintTimelineDataSource();
   private titles: Scroller = new Scroller();
   private revealSeenIds: string[] = [];
   private revealQueue: TimeLetter[] = [];
@@ -445,6 +461,9 @@ export struct MinePage {
         this.tick();
         this.initRevealed();
         this.checkMailboxReveal();
+        if (this.pageActive && this.currentColumnIndex === 1) {
+          this.syncSystemCalendarEvents(true).catch(() => {});
+        }
       }
     }
   }
@@ -527,10 +546,16 @@ export struct MinePage {
       return;
     }
     this.checkMailboxReveal();
+    if (this.currentColumnIndex === 1) {
+      this.syncSystemCalendarEvents(true).catch(() => {});
+    }
   }
 
   private onRouteResume(): void {
     this.checkMailboxReveal();
+    if (this.pageActive && this.currentColumnIndex === 1) {
+      this.syncSystemCalendarEvents(true).catch(() => {});
+    }
   }
 
   /** 仅在首页路由位于栈顶时播放；设置等二级页覆盖时不提前播掉动画。
@@ -976,10 +1001,6 @@ export struct MinePage {
     this.columnScrollers[index].scrollTo({ xOffset: 0, yOffset: -TITLE_LIST_START_OFFSET, animation: true });
   }
 
-  private requestRefresh(): void {
-    this.columnRefreshRequests[this.currentColumnIndex]++;
-  }
-
   private getMailboxStats(): TimeMailboxStats {
     return calculateMailboxStats(this.letters);
   }
@@ -1283,15 +1304,32 @@ export struct MinePage {
     }))
   }
 
-  /** 集邮小卡 */
+  /** 集邮小卡（收藏页专用）：星标角标 + 首图 + 标题 + 心情/日期。 */
   @Builder
   wallCard(letter: TimeLetter) {
     Column({ space: 6 }) {
-      Image(this.letterImage(letter))
-        .width('100%')
-        .height(84)
-        .objectFit(ImageFit.Cover)
-        .borderRadius(10)
+      Stack({ alignContent: Alignment.TopEnd }) {
+        Image(this.letterImage(letter))
+          .width('100%')
+          .height(84)
+          .objectFit(ImageFit.Cover)
+          .borderRadius(10)
+          .hitTestBehavior(HitTestMode.None)
+        Row() {
+          SymbolGlyph($r('sys.symbol.star_fill'))
+            .fontSize(12)
+            .fontColor([$r('app.color.on_accent')])
+        }
+        .width(22)
+        .height(22)
+        .borderRadius(11)
+        .backgroundColor($r('sys.color.icon_emphasize'))
+        .justifyContent(FlexAlign.Center)
+        .margin({ top: 6, right: 6 })
+        .hitTestBehavior(HitTestMode.None)
+      }
+      .width('100%')
+      .hitTestBehavior(HitTestMode.None)
       Text(letter.title || $r('app.string.time_untitled'))
         .fontSize(14)
         .fontWeight(FontWeight.Medium)
@@ -1300,18 +1338,19 @@ export struct MinePage {
         .textOverflow({ overflow: TextOverflow.Ellipsis })
         .width('100%')
       Row({ space: 4 }) {
-        if (this.isUnreadArrived(letter)) {
-          Column().width(6).height(6).borderRadius(3).backgroundColor($r('sys.color.icon_emphasize'))
-        }
-        Text(this.statusLabel(letter))
+        SymbolGlyph(this.moodById(letter.moodId).icon)
+          .fontSize(12)
+          .fontColor([$r('sys.color.font_secondary')])
+        Text(this.moodById(letter.moodId).name)
           .fontSize(11)
           .fontColor($r('sys.color.font_secondary'))
-        Blank()
-        Text(this.letterTimeText(letter))
-          .fontSize(11)
-          .fontColor(this.letterTimeColor(letter))
           .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
+        Blank()
+        Text(this.formatShortDay(letter.arriveAt))
+          .fontSize(11)
+          .fontColor($r('sys.color.font_secondary'))
+          .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
       }
       .width('100%')
       .alignItems(VerticalAlign.Center)
@@ -1321,7 +1360,7 @@ export struct MinePage {
     .borderRadius(14)
     .backgroundColor($r('app.color.floating_card_bg'))
     .onClick(() => { this.handleLetterClick(letter); })
-    .gesture(LongPressGesture().onAction(() => { this.confirmDeleteLetter(letter); }))
+    .gesture(LongPressGesture().onAction(() => { this.showCollectionLetterActions(letter); }))
   }
 
   /** 双列卡片行：收藏页集邮小卡共用（末项单卡时补占位保持等宽）。 */
@@ -1497,16 +1536,6 @@ export struct MinePage {
     .borderRadius(14)
     .backgroundColor($r('app.color.floating_card_bg'))
     .border({ width: this.isUnreadArrived(letter) ? 1.5 : 0, color: $r('sys.color.icon_emphasize') })
-    .scale({
-      x: this.revealPulseId === letter.id ? 1 + this.revealPulseRadius * 0.002 : 1,
-      y: this.revealPulseId === letter.id ? 1 + this.revealPulseRadius * 0.002 : 1
-    })
-    .shadow({
-      radius: this.revealPulseId === letter.id ? this.revealPulseRadius : 0,
-      color: $r('sys.color.icon_emphasize'),
-      offsetX: 0,
-      offsetY: 0
-    })
     .onClick(() => { this.handleLetterClick(letter); })
     .gesture(LongPressGesture().onAction(() => { this.confirmDeleteLetter(letter); }))
   }
@@ -1515,6 +1544,22 @@ export struct MinePage {
   @Builder
   mailboxRevealItem() {
     Stack({ alignContent: Alignment.Top }) {
+      // 阴影脉冲画在置顶区裁切容器外层，避免被 clip(true) 裁掉；位于置顶卡下方不挡内容。
+      if (this.revealPulseId !== '' && this.revealPulseRadius > 0) {
+        Row()
+          .width('100%')
+          .height(MAILBOX_PINNED_CARD_HEIGHT)
+          .borderRadius(14)
+          .backgroundColor($r('app.color.floating_card_bg'))
+          .shadow({
+            radius: this.revealPulseRadius,
+            color: $r('sys.color.icon_emphasize'),
+            offsetX: 0,
+            offsetY: 0
+          })
+          .translate({ y: this.mailboxHeadHeight + 10 })
+          .hitTestBehavior(HitTestMode.None)
+      }
       Column() {
         Column({ space: 10 }) {
           this.mailboxCover()
@@ -1630,6 +1675,221 @@ export struct MinePage {
     return this.onDay(this.day);
   }
 
+  private calendarMonthKey(): string {
+    const d: Date = new Date(this.day);
+    return d.getFullYear().toString() + '-' + (d.getMonth() + 1).toString();
+  }
+
+  private calendarMonthRange(): number[] {
+    const d: Date = new Date(this.day);
+    const start: number = new Date(d.getFullYear(), d.getMonth(), 1).getTime();
+    const end: number = new Date(d.getFullYear(), d.getMonth() + 1, 1).getTime();
+    return [start, end];
+  }
+
+  private daySystemEvents(): SystemCalendarEvent[] {
+    return systemEventsOnDay(this.systemEvents, this.day);
+  }
+
+  /** 读取当前月系统日历日程：首次进入日历栏请求权限，拒绝后由卡片按钮重新授权。 */
+  private async syncSystemCalendarEvents(force: boolean = false): Promise<void> {
+    if (this.detached || !this.pageActive || this.currentColumnIndex !== 1) {
+      return;
+    }
+    const ctx: common.UIAbilityContext = this.contextForLetters();
+    let granted: boolean = isCalendarReadPermissionGranted(ctx);
+    if (!this.calendarPermissionRequested) {
+      this.calendarPermissionRequested = true;
+      if (!hasWholeCalendarReadPermission(ctx)) {
+        // 若清单声明并获批 READ_WHOLE_CALENDAR（AGC ACL），先申请可读取所有应用创建的日程；
+        // 未声明/未获批时静默回退普通 READ_CALENDAR（仅本应用创建的日程）。
+        const wholeGranted: boolean = await requestWholeCalendarReadPermission(ctx);
+        if (this.detached) {
+          return;
+        }
+        if (wholeGranted) {
+          granted = true;
+        } else if (!granted) {
+          granted = await requestCalendarReadPermission(ctx);
+          if (this.detached) {
+            return;
+          }
+        }
+      } else if (!granted) {
+        granted = await requestCalendarReadPermission(ctx);
+        if (this.detached) {
+          return;
+        }
+      }
+    }
+    this.calendarPermissionGranted = granted;
+    this.calendarPermissionDenied = !granted;
+    if (!granted) {
+      this.systemEvents = [];
+      this.calendarLoadedMonth = '';
+      return;
+    }
+    const monthKey: string = this.calendarMonthKey();
+    if (!force && this.calendarLoadedMonth === monthKey) {
+      return;
+    }
+    if (this.calendarLoadedMonth !== monthKey) {
+      this.systemEvents = [];
+      this.calendarLoadedMonth = '';
+    }
+    const seq: number = ++this.calendarLoadSeq;
+    const range: number[] = this.calendarMonthRange();
+    try {
+      const events: SystemCalendarEvent[] = await loadSystemCalendarEvents(ctx, range[0], range[1]);
+      if (this.detached || seq !== this.calendarLoadSeq || monthKey !== this.calendarMonthKey()) {
+        return;
+      }
+      this.systemEvents = events;
+      this.calendarLoadedMonth = monthKey;
+    } catch (err) {
+      console.info(`[MinePage] load system calendar failed: ${JSON.stringify(err)}`);
+    }
+  }
+
+  private async retryCalendarPermission(): Promise<void> {
+    const ctx: common.UIAbilityContext = this.contextForLetters();
+    let granted: boolean = isCalendarReadPermissionGranted(ctx);
+    if (!granted) {
+      if (!this.calendarPermissionRequested) {
+        this.calendarPermissionRequested = true;
+        granted = await requestCalendarReadPermission(ctx);
+      } else {
+        granted = await requestCalendarReadPermissionOnSetting(ctx);
+      }
+    }
+    if (this.detached) {
+      return;
+    }
+    this.calendarPermissionGranted = granted;
+    this.calendarPermissionDenied = !granted;
+    if (granted) {
+      await this.syncSystemCalendarEvents(true);
+    }
+  }
+
+  private async openSystemEventItem(event: SystemCalendarEvent): Promise<void> {
+    const ok: boolean = await openSystemCalendarEvent(this.contextForLetters(), event.calendarId, event.eventId);
+    if (!ok && !this.detached) {
+      this.toast($r('app.string.time_calendar_event_open_failed'));
+    }
+  }
+
+  @Builder
+  systemCalendarPermissionCard() {
+    ListItem() {
+      Column({ space: 8 }) {
+        Text($r('app.string.time_calendar_sync_title'))
+          .fontSize(15)
+          .fontWeight(FontWeight.Medium)
+          .fontColor($r('app.color.floating_card_text'))
+          .width('100%')
+        Text($r('app.string.time_calendar_sync_permission_hint'))
+          .fontSize(13)
+          .fontColor($r('sys.color.font_secondary'))
+          .width('100%')
+        Button($r('app.string.time_calendar_sync_allow'))
+          .type(ButtonType.Capsule)
+          .buttonStyle(ButtonStyleMode.EMPHASIZED)
+          .height(36)
+          .fontSize(14)
+          .onClick(() => {
+            this.retryCalendarPermission().catch(() => {});
+          })
+      }
+      .width('100%')
+      .padding(12)
+      .borderRadius(16)
+      .backgroundColor($r('app.color.floating_card_bg'))
+      .alignItems(HorizontalAlign.Start)
+    }
+  }
+
+  @Builder
+  systemCalendarEventRow(event: SystemCalendarEvent) {
+    Row({ space: 10 }) {
+      Column() {
+        if (event.isAllDay) {
+          Text($r('app.string.time_calendar_all_day'))
+            .fontSize(12)
+            .fontWeight(FontWeight.Medium)
+            .fontColor($r('sys.color.icon_emphasize'))
+        } else {
+          Text(formatSystemEventTimeRange(event))
+            .fontSize(12)
+            .fontColor($r('sys.color.font_secondary'))
+            .maxLines(2)
+          }
+      }
+      .width(92)
+      .alignItems(HorizontalAlign.Start)
+
+      Column({ space: 4 }) {
+        Text(event.title.length > 0 ? event.title : $r('app.string.time_calendar_event_untitled'))
+          .fontSize(15)
+          .fontWeight(FontWeight.Medium)
+          .fontColor($r('app.color.floating_card_text'))
+          .maxLines(2)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .width('100%')
+        if (event.location.length > 0) {
+          Text(event.location)
+            .fontSize(12)
+            .fontColor($r('sys.color.font_secondary'))
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .width('100%')
+        }
+      }
+      .layoutWeight(1)
+      .alignItems(HorizontalAlign.Start)
+
+      SymbolGlyph($r('sys.symbol.chevron_right'))
+        .fontSize(16)
+        .fontColor([$r('sys.color.font_secondary')])
+    }
+    .width('100%')
+    .padding(12)
+    .borderRadius(14)
+    .backgroundColor($r('app.color.floating_card_bg'))
+    .onClick(() => {
+      this.openSystemEventItem(event).catch(() => {});
+    })
+  }
+
+  @Builder
+  systemCalendarSection() {
+    if (this.calendarPermissionDenied && !this.calendarPermissionGranted) {
+      this.systemCalendarPermissionCard()
+    } else if (this.calendarPermissionGranted) {
+      if (this.daySystemEvents().length > 0) {
+        ListItem() {
+          Row() {
+            Text($r('app.string.time_calendar_system_events'))
+              .fontSize(13)
+              .fontWeight(FontWeight.Medium)
+              .fontColor($r('sys.color.font_secondary'))
+            Blank()
+            Text(this.daySystemEvents().length.toString())
+              .fontSize(12)
+              .fontColor($r('sys.color.font_secondary'))
+          }
+          .width('100%')
+          .padding({ left: 4, right: 4 })
+        }
+        ForEach(this.daySystemEvents(), (event: SystemCalendarEvent) => {
+          ListItem() {
+            this.systemCalendarEventRow(event)
+          }
+        }, (event: SystemCalendarEvent) => event.key)
+      }
+    }
+  }
+
   @Builder
   calendarColumn() {
     ListItem() {
@@ -1656,6 +1916,7 @@ export struct MinePage {
               }
               const d = new Date(value);
               this.day = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 9).getTime();
+              this.syncSystemCalendarEvents(false).catch(() => {});
             }
           });
         })
@@ -1686,30 +1947,231 @@ export struct MinePage {
         }.columnsTemplate('1fr 1fr 1fr 1fr 1fr 1fr 1fr').rowsGap(4).width('100%')
       }.padding(12).borderRadius(16).backgroundColor($r('app.color.floating_card_bg'))
     }
-    this.rows(this.dayLetters())
+    this.systemCalendarSection()
+    if (this.dayLetters().length === 0 && this.daySystemEvents().length === 0) {
+      this.emptyState()
+    } else {
+      ForEach(this.dayLetters(), (letter: TimeLetter) => {
+        ListItem() {
+          this.letterItem(letter)
+        }
+      }, (letter: TimeLetter) => this.letterKey(letter))
+    }
   }
 
 
+
+  private favoriteCount(): number {
+    return this.letters.filter((l: TimeLetter): boolean => l.isFavorited && l.status === 'arrived').length;
+  }
+
+  private favoriteRows(): TimeLetter[][] {
+    return this.wallPairs(getStampPreview(this.letters));
+  }
+
+  private hasStamp(id: string): boolean {
+    return this.letters.some((l: TimeLetter): boolean =>
+      l.isFavorited && l.status === 'arrived' && l.moodId === id);
+  }
+
+  private collectedMoodCount(): number {
+    let count = 0;
+    for (const m of this.moods) {
+      if (this.hasStamp(m.id)) count++;
+    }
+    return count;
+  }
+
+  private moodById(id: string): TimeMood {
+    return this.moods.find((m: TimeMood): boolean => m.id === id) ?? this.moods[0];
+  }
+
+  private mood(): TimeMood {
+    return this.moodById(this.active.moodId);
+  }
+
+  private collectionSubTabs(): string[] {
+    return ['letters', 'footprints'];
+  }
+
+  private collectionSubTabLabel(tab: string): Resource {
+    return tab === 'footprints' ? $r('app.string.time_collection_footprints') :
+      $r('app.string.time_album');
+  }
+
+  private formatTimelineDate(timestamp: number): string {
+    const d = new Date(timestamp);
+    const month = (d.getMonth() + 1).toString().padStart(2, '0');
+    const day = d.getDate().toString().padStart(2, '0');
+    return `${d.getFullYear()}.${month}.${day}`;
+  }
+
+  private async unfavoriteLetter(letter: TimeLetter): Promise<void> {
+    if (this.busy) return;
+    const item = copyLetter(letter);
+    item.isFavorited = false;
+    const saved = await this.persist(item);
+    if (saved && !this.detached) {
+      this.toast($r('app.string.time_unfavorite_done'));
+    }
+  }
+
+  private showCollectionLetterActions(letter: TimeLetter): void {
+    try {
+      this.getUIContext().showActionSheet({
+        title: letter.title || $r('app.string.time_untitled'),
+        message: $r('app.string.time_collection_actions_message'),
+        autoCancel: true,
+        sheets: [
+          {
+            title: $r('app.string.time_undo'),
+            action: () => { this.unfavoriteLetter(letter).catch(() => {}); }
+          },
+          {
+            title: $r('app.string.time_remove'),
+            action: () => { this.confirmDeleteLetter(letter); }
+          }
+        ]
+      });
+    } catch (err) {
+      this.confirmDeleteLetter(letter);
+    }
+  }
+
+  @Builder
+  collectionEmptyState() {
+    ListItem() {
+      Column({ space: 10 }) {
+        SymbolGlyph($r('sys.symbol.star'))
+          .fontSize(28)
+          .fontColor([$r('sys.color.icon_secondary')])
+        Text($r('app.string.time_collection_empty_title'))
+          .fontSize(15)
+          .fontWeight(FontWeight.Medium)
+          .fontColor($r('app.color.floating_card_text'))
+        Text($r('app.string.time_collection_empty_hint'))
+          .fontSize(13)
+          .fontColor($r('sys.color.font_secondary'))
+          .textAlign(TextAlign.Center)
+        Button($r('app.string.time_collection_empty_action'))
+          .type(ButtonType.Capsule)
+          .buttonStyle(ButtonStyleMode.EMPHASIZED)
+          .height(36)
+          .fontSize(14)
+          .onClick(() => { this.pageTabsController.changeIndex(0); })
+      }
+      .width('100%')
+      .padding(20)
+      .borderRadius(16)
+      .backgroundColor($r('app.color.floating_card_bg'))
+      .alignItems(HorizontalAlign.Center)
+    }
+  }
+
+  @Builder
+  footprintEmptyState() {
+    ListItem() {
+      Column({ space: 10 }) {
+        SymbolGlyph($r('sys.symbol.clock'))
+          .fontSize(28)
+          .fontColor([$r('sys.color.icon_secondary')])
+        Text($r('app.string.time_footprint_empty_title'))
+          .fontSize(15)
+          .fontWeight(FontWeight.Medium)
+          .fontColor($r('app.color.floating_card_text'))
+        Text($r('app.string.time_footprint_empty_hint'))
+          .fontSize(13)
+          .fontColor($r('sys.color.font_secondary'))
+          .textAlign(TextAlign.Center)
+        Button($r('app.string.time_collection_empty_action'))
+          .type(ButtonType.Capsule)
+          .buttonStyle(ButtonStyleMode.EMPHASIZED)
+          .height(36)
+          .fontSize(14)
+          .onClick(() => { this.pageTabsController.changeIndex(0); })
+      }
+      .width('100%')
+      .padding(20)
+      .borderRadius(16)
+      .backgroundColor($r('app.color.floating_card_bg'))
+      .alignItems(HorizontalAlign.Center)
+    }
+  }
+
+  @Builder
+  footprintTimelineColumn() {
+    if (this.footprintDataSource.totalCount() === 0) {
+      this.footprintEmptyState()
+    } else {
+      ListItem() {
+        Row() {
+          Text($r('app.string.time_footprint_timeline_title'))
+            .fontSize(14)
+            .fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.floating_card_text'))
+          Blank()
+          Text($r('app.string.time_footprint_timeline_hint'))
+            .fontSize(11)
+            .fontColor($r('sys.color.font_secondary'))
+        }
+        .width('100%')
+        .padding({ left: 4, right: 4, top: 4, bottom: 10 })
+        .alignItems(VerticalAlign.Center)
+      }
+      LazyForEach(this.footprintDataSource, (letter: TimeLetter, index: number) => {
+        ListItem() {
+          FootprintTimelineCard({
+            letter: letter,
+            isLast: index === this.footprintDataSource.totalCount() - 1,
+            dateText: this.formatTimelineDate(letter.arriveAt),
+            moodName: this.moodById(letter.moodId).name,
+            moodIcon: this.moodById(letter.moodId).icon,
+            onOpen: (item: TimeLetter): void => { this.handleLetterClick(item); }
+          })
+        }
+      }, (letter: TimeLetter): string => 'footprint-' + this.letterKey(letter))
+    }
+  }
 
   @Builder
   collectionColumn() {
     ListItem() {
       Column({ space: 12 }) {
-        Row({ space: 16 }) {
-          this.count($r('app.string.time_album'), getStampPreview(this.letters).length)
-          this.count($r('app.string.time_collection_footprints'), getFootprints(this.letters))
+        Row() {
+          Text($r('app.string.time_collection_stamps'))
+            .fontSize(15)
+            .fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.floating_card_text'))
+          Blank()
+          Text($r('app.string.time_collection_stamps_progress', this.collectedMoodCount(), this.moods.length))
+            .fontSize(12)
+            .fontColor($r('sys.color.font_secondary'))
         }
-        Text($r('app.string.time_collection_stamps')).fontSize(14)
+        .width('100%')
+        .alignItems(VerticalAlign.Center)
         Grid() {
-          ForEach(getTimeMoods(), (m: TimeMood) => {
+          ForEach(this.moods, (m: TimeMood) => {
             GridItem() {
-              Column() {
-                SymbolGlyph(m.icon).fontSize(24).fontColor([$r('sys.color.icon_emphasize')])
-                  .accessibilityText(m.name).opacity(this.hasStamp(m.id) ? 1 : 0.22)
+              Column({ space: 4 }) {
+                Column() {
+                  SymbolGlyph(m.icon)
+                    .fontSize(20)
+                    .fontColor([this.hasStamp(m.id) ? $r('sys.color.icon_emphasize') : $r('sys.color.icon_secondary')])
+                }
+                .width(34)
+                .height(34)
+                .borderRadius(17)
+                .justifyContent(FlexAlign.Center)
+                .alignItems(HorizontalAlign.Center)
+                .backgroundColor(this.hasStamp(m.id) ?
+                  $r('app.color.discover_selected_card_bg') : $r('app.color.floating_page_bg'))
+                Text(m.name)
+                  .fontSize(10)
+                  .fontColor(this.hasStamp(m.id) ?
+                    $r('app.color.floating_card_text') : $r('sys.color.font_secondary'))
+                  .maxLines(1)
               }
               .width('100%')
-              .height(28)
-              .justifyContent(FlexAlign.Center)
               .alignItems(HorizontalAlign.Center)
             }
           }, (m: TimeMood) => m.id)
@@ -1717,28 +2179,58 @@ export struct MinePage {
         .columnsTemplate('1fr 1fr 1fr 1fr 1fr 1fr')
         .rowsGap(10)
         .width('100%')
-      }.width('100%').padding(16).borderRadius(16).backgroundColor($r('app.color.floating_card_bg'))
-    }
-    if (getStampPreview(this.letters).length === 0) {
-      this.emptyState()
-    }
-    ForEach(this.wallPairs(getStampPreview(this.letters)), (pair: TimeLetter[]) => {
-      ListItem() {
-        this.wallPairRow(pair)
       }
-    }, (pair: TimeLetter[]) => this.wallPairKey(pair))
-  }
-
-  private hasStamp(id: string): boolean {
-    return getStampPreview(this.letters).some((l: TimeLetter) => l.moodId === id);
-  }
-
-  @Builder
-  count(label: Resource, n: number) {
-    Column({ space: 4 }) {
-      Text(n.toString()).fontSize(18).fontWeight(FontWeight.Bold).fontColor($r('sys.color.font_emphasize'))
-      Text(label).fontSize(12).fontColor($r('sys.color.font_secondary'))
-    }.layoutWeight(1)
+      .width('100%')
+      .padding(16)
+      .margin({ bottom: 10 })
+      .borderRadius(16)
+      .backgroundColor($r('app.color.floating_card_bg'))
+    }
+    ListItem() {
+      Row({ space: 6 }) {
+        ForEach(this.collectionSubTabs(), (tab: string) => {
+          Text(this.collectionSubTabLabel(tab))
+            .fontSize(13)
+            .fontWeight(this.collectionSubTab === tab ? FontWeight.Medium : FontWeight.Normal)
+            .fontColor(this.collectionSubTab === tab ?
+              $r('sys.color.font_emphasize') : $r('sys.color.font_secondary'))
+            .textAlign(TextAlign.Center)
+            .maxLines(1)
+            .padding({ left: 4, right: 4, top: 8, bottom: 8 })
+            .layoutWeight(1)
+            .borderRadius(13)
+            .backgroundColor(this.collectionSubTab === tab ?
+              $r('app.color.discover_selected_card_bg') : $r('app.color.floating_page_bg'))
+            .accessibilitySelected(this.collectionSubTab === tab)
+            .onClick(() => { this.collectionSubTab = tab; })
+        }, (tab: string) => tab)
+      }
+      .width('100%')
+      .margin({ bottom: 10 })
+      .alignItems(VerticalAlign.Center)
+    }
+    if (this.collectionSubTab === 'footprints') {
+      this.footprintTimelineColumn()
+    } else if (this.favoriteCount() === 0) {
+      this.collectionEmptyState()
+    } else {
+      ListItem() {
+        Text($r('app.string.time_collection_letters_header'))
+          .width('100%')
+          .padding({ left: 4, right: 4, top: 4 })
+          .margin({ bottom: 10 })
+          .fontSize(14)
+          .fontColor($r('sys.color.font_secondary'))
+      }
+      ForEach(this.favoriteRows(), (pair: TimeLetter[]) => {
+        ListItem() {
+          Column() {
+            this.wallPairRow(pair)
+          }
+          .padding({ bottom: 10 })
+        }
+      }, (pair: TimeLetter[]) => this.wallPairKey(pair))
+    }
   }
 
   private schedule(t: number, quick: boolean = false): void {
@@ -1779,11 +2271,6 @@ export struct MinePage {
     this.active = next;
     this.changed();
     if (closePanel) this.sheet = false;
-  }
-
-  private mood(): TimeMood {
-    const moods = getTimeMoods();
-    return moods.find((m: TimeMood): boolean => m.id === this.active.moodId) ?? moods[0];
   }
 
   private formatShortDateTime(timestamp: number): string {
@@ -3013,6 +3500,7 @@ export struct MinePage {
 
   private onMailboxChange(): void {
     this.mailboxRevision++;
+    this.footprintDataSource.notifyDataReload(getFootprintLetters(this.letters));
     this.syncPinnedHeight();
   }
 
@@ -3037,22 +3525,12 @@ export struct MinePage {
   @Builder
   refreshableColumn(index: number) {
     RefreshableList({
-      refreshRequest: this.columnRefreshRequests[index],
+      refreshEnabled: false,
       bottomInset: this.bottomInset,
-      listItemSpacing: 10,
+      listItemSpacing: index === 2 ? 0 : 10,
       listStartOffset: TITLE_LIST_START_OFFSET,
       endOffsetExtra: index === 0 ? 68 : 0,
       scroller: this.columnScrollers[index],
-      onRefresh: (): void => {
-        this.reload();
-      },
-      onRefreshFailure: (): void => {
-        try {
-          this.getUIContext().getPromptAction().showToast({ message: $r('app.string.time_refresh_failed') });
-        } catch (err) {
-          // Toast 不可用时静默
-        }
-      },
       listItems: (): void => this.columnItems(index)
     })
   }
@@ -3132,6 +3610,9 @@ export struct MinePage {
           this.checkMailboxReveal();
         } else {
           this.cancelRevealAnimation();
+          if (index === 1) {
+            this.syncSystemCalendarEvents(true).catch(() => {});
+          }
         }
       }
     })

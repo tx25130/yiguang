@@ -362,3 +362,14 @@ export function getFootprints(letters: TimeLetter[]): number {
 export function getStampPreview(letters: TimeLetter[]): TimeLetter[] {
   return letters.filter(letter => letter.isFavorited && letter.status === 'arrived');
 }
+
+/** 获取已读抵达信件的足迹列表（按抵达时间从新到旧，同时间按写信时间倒序）。 */
+export function getFootprintLetters(letters: TimeLetter[]): TimeLetter[] {
+  return letters
+    .filter((letter: TimeLetter): boolean => letter.status === 'arrived' && letter.isRead === true)
+    .slice()
+    .sort((a: TimeLetter, b: TimeLetter): number => {
+      if (b.arriveAt !== a.arriveAt) return b.arriveAt - a.arriveAt;
+      return b.createdAt - a.createdAt;
+    });
+}

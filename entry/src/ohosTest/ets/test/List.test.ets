@@ -12,6 +12,8 @@ import discoverGeocodeTest from './DiscoverGeocode.test'
 import discoverCacheTest from './DiscoverCache.test'
 import letterPhotoStoreTest from './LetterPhotoStore.test'
 import previewBackdropTest from './PreviewBackdrop.test'
+import systemCalendarTest from './SystemCalendar.test'
+import timeLetterTest from './TimeLetter.test'
 
 export default function testsuite() {
   abilityTest()
@@ -28,4 +30,6 @@ export default function testsuite() {
   discoverCacheTest()
   letterPhotoStoreTest()
   previewBackdropTest()
+  systemCalendarTest()
+  timeLetterTest()
 }

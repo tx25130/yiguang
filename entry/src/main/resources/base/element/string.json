@@ -17,6 +17,14 @@
       "value": "用于读取照片拍摄地点以按地点整理旅行影像"
     },
     {
+      "name": "reason_read_calendar",
+      "value": "用于在时光页日历中同步显示系统日历日程"
+    },
+    {
+      "name": "reason_read_whole_calendar",
+      "value": "用于在时光页日历中同步显示系统日历中的全部日程"
+    },
+    {
       "name": "reason_location",
       "value": "用于获取当前位置以推荐附近地点"
     },
@@ -273,12 +281,52 @@
       "value": "足迹"
     },
     {
-      "name": "time_collection_drafts",
-      "value": "草稿"
-    },
-    {
       "name": "time_collection_stamps",
       "value": "集邮"
+    },
+    {
+      "name": "time_collection_stamps_progress",
+      "value": "已收集 %1$d/%2$d"
+    },
+    {
+      "name": "time_collection_letters_header",
+      "value": "收藏信"
+    },
+    {
+      "name": "time_collection_empty_title",
+      "value": "还没有收藏信"
+    },
+    {
+      "name": "time_collection_empty_hint",
+      "value": "读信时点底部「收藏」，喜欢的信会出现在这里。"
+    },
+    {
+      "name": "time_collection_empty_action",
+      "value": "去信箱"
+    },
+    {
+      "name": "time_collection_actions_message",
+      "value": "取消收藏后，信件仍会保留在信箱。"
+    },
+    {
+      "name": "time_footprint_timeline_title",
+      "value": "来信足迹"
+    },
+    {
+      "name": "time_footprint_timeline_hint",
+      "value": "按抵达时间排列"
+    },
+    {
+      "name": "time_footprint_empty_title",
+      "value": "还没有足迹"
+    },
+    {
+      "name": "time_footprint_empty_hint",
+      "value": "读过的信会按抵达时间在这里串联成时光轴。"
+    },
+    {
+      "name": "time_unfavorite_done",
+      "value": "已取消收藏"
     },
     {
       "name": "time_refresh_failed",
@@ -966,14 +1014,6 @@
       "value": "暂未接入按自定义时间地点主题导入。"
     },
     {
-      "name": "settings_notes_issue_huawei_one_click_login",
-      "value": "华为一键登录"
-    },
-    {
-      "name": "settings_notes_issue_huawei_one_click_login_detail",
-      "value": "暂未接入华为一键登录（可替代方案：华为登录）。"
-    },
-    {
       "name": "settings_notes_issue_scan",
       "value": "系统级扫一扫"
     },
@@ -1006,14 +1046,6 @@
       "value": "未分组"
     },
     {
-      "name": "settings_notes_issue_collection_footprints",
-      "value": "时光页收藏暂未找到好的足迹-时光轴设计"
-    },
-    {
-      "name": "settings_notes_issue_collection_footprints_detail",
-      "value": "收藏栏的足迹暂未找到好的时光轴展示设计。"
-    },
-    {
       "name": "settings_notes_issue_reply_handling",
       "value": "回信处理方式"
     },
@@ -1030,20 +1062,36 @@
       "value": "暂时未想好信纸页的分类逻辑（设想：按时间分类、按人生阶段分类、旅行信件单独划出）。"
     },
     {
-      "name": "settings_notes_issue_calendar_connect",
-      "value": "时光页日历系统联动"
-    },
-    {
-      "name": "settings_notes_issue_calendar_connect_detail",
-      "value": "时光页日历暂未接入系统日历联动。"
-    },
-    {
       "name": "settings_notes_issue_letter_share",
       "value": "信件分享功能"
     },
     {
       "name": "settings_notes_issue_letter_share_detail",
       "value": "暂未想好信件分享功能该如何实现。"
+    },
+    {
+      "name": "settings_notes_issue_system_calendar_sync",
+      "value": "联动系统日历"
+    },
+    {
+      "name": "settings_notes_issue_system_calendar_sync_detail",
+      "value": "暂未实现联动系统日历。"
+    },
+    {
+      "name": "settings_notes_issue_huawei_account_login",
+      "value": "华为账号登录"
+    },
+    {
+      "name": "settings_notes_issue_huawei_account_login_detail",
+      "value": "暂未实现华为账号登录。"
+    },
+    {
+      "name": "settings_notes_issue_agent_notification",
+      "value": "代理通知功能"
+    },
+    {
+      "name": "settings_notes_issue_agent_notification_detail",
+      "value": "暂未实现代理通知功能。"
     },
     {
       "name": "settings_about_user",
@@ -1477,6 +1525,34 @@
     {
       "name": "time_cal_no_pick",
       "value": "未选择日期"
+    },
+    {
+      "name": "time_calendar_all_day",
+      "value": "全天"
+    },
+    {
+      "name": "time_calendar_event_untitled",
+      "value": "未命名日程"
+    },
+    {
+      "name": "time_calendar_system_events",
+      "value": "系统日程"
+    },
+    {
+      "name": "time_calendar_sync_title",
+      "value": "同步系统日历"
+    },
+    {
+      "name": "time_calendar_sync_permission_hint",
+      "value": "允许读取系统日历后，可在日历中同步显示系统日程。"
+    },
+    {
+      "name": "time_calendar_sync_allow",
+      "value": "允许读取"
+    },
+    {
+      "name": "time_calendar_event_open_failed",
+      "value": "暂时无法打开系统日程"
     },
     {
       "name": "time_back_today",

@@ -173,12 +173,9 @@ struct Index {
     return this.showDiscoverTab ? 3 : 2;
   }
 
-  /** 当前布局下该页签是否支持双击刷新（发现/时光，首页与「我的」不刷新）。 */
+  /** 当前布局下该页签是否支持双击刷新（仅发现页；首页、时光与「我的」不刷新）。 */
   private canRefreshTab(index: number): boolean {
-    if (this.showDiscoverTab) {
-      return index === 1 || index === 2;
-    }
-    return index === 1;
+    return this.showDiscoverTab && index === 1;
   }
 
   /** 发现页签显隐切换后，把当前页签下标从旧布局映射到新布局。 */
@@ -338,7 +335,6 @@ struct Index {
           MinePage({
             bottomInset: TAB_BAR_HEIGHT + this.barBottomMargin + CONTENT_BOTTOM_GAP,
             scrollTopRequest: this.scrollTopRequests[this.timeTabIndex()],
-            refreshRequest: this.refreshRequests[this.timeTabIndex()],
             pageActive: this.currentIndex === this.timeTabIndex(),
             routeResumeTick: this.routeResumeTick
           })

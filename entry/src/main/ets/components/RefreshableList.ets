@@ -42,6 +42,8 @@ export struct RefreshableList {
   // 可选：异步刷新协议（接入真实网络/定位数据时优先传入）；刷新头保持到 Promise 结束，
   // 失败（reject 或 throw）时调用 onRefreshFailure 并收起。未传入时走同步 onRefresh。
   onRefreshAsync: (() => Promise<void>) | undefined = undefined;
+  // 为 false 时关闭下拉刷新并忽略 refreshRequest 触发（如时光页）。
+  refreshEnabled: boolean = true;
   // 可选：数据更新失败时回调（如 Toast 提示）；未传入时失败静默收起刷新头。
   onRefreshFailure: () => void = () => {};
   @BuilderParam listItems: () => void;
@@ -63,7 +65,7 @@ export struct RefreshableList {
   }
 
   private startFromTab(): void {
-    if (this.isRefreshing || this.refreshTimer !== -1) {
+    if (!this.refreshEnabled || this.isRefreshing || this.refreshTimer !== -1) {
       return;
     }
     this.scroller.scrollEdge(Edge.Top);
@@ -127,9 +129,9 @@ export struct RefreshableList {
       }
       .width('100%')
       .refreshOffset(REFRESH_OFFSET)
-      .pullToRefresh(true)
+      .pullToRefresh(this.refreshEnabled)
       .onOffsetChange((offset: number) => {
-        const isVisible = offset >= HEADER_REVEAL_OFFSET;
+        const isVisible = this.refreshEnabled && offset >= HEADER_REVEAL_OFFSET;
         if (this.headerParams.isVisible !== isVisible) {
           this.headerParams.isVisible = isVisible;
           this.header?.update(this.headerParams);

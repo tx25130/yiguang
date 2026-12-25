@@ -57,12 +57,6 @@ struct NotesSettingsPage {
       fixed: false
     });
     time.push({
-      key: 'collection_footprints',
-      title: $r('app.string.settings_notes_issue_collection_footprints'),
-      detail: $r('app.string.settings_notes_issue_collection_footprints_detail'),
-      fixed: false
-    });
-    time.push({
       key: 'reply_handling',
       title: $r('app.string.settings_notes_issue_reply_handling'),
       detail: $r('app.string.settings_notes_issue_reply_handling_detail'),
@@ -75,15 +69,21 @@ struct NotesSettingsPage {
       fixed: false
     });
     time.push({
-      key: 'calendar_connect',
-      title: $r('app.string.settings_notes_issue_calendar_connect'),
-      detail: $r('app.string.settings_notes_issue_calendar_connect_detail'),
-      fixed: false
-    });
-    time.push({
       key: 'letter_share',
       title: $r('app.string.settings_notes_issue_letter_share'),
       detail: $r('app.string.settings_notes_issue_letter_share_detail'),
+      fixed: false
+    });
+    time.push({
+      key: 'system_calendar_sync',
+      title: $r('app.string.settings_notes_issue_system_calendar_sync'),
+      detail: $r('app.string.settings_notes_issue_system_calendar_sync_detail'),
+      fixed: false
+    });
+    time.push({
+      key: 'agent_notification',
+      title: $r('app.string.settings_notes_issue_agent_notification'),
+      detail: $r('app.string.settings_notes_issue_agent_notification_detail'),
       fixed: false
     });
     const ungrouped: NotesIssue[] = [];
@@ -100,9 +100,9 @@ struct NotesSettingsPage {
       fixed: false
     });
     ungrouped.push({
-      key: 'huawei_one_click_login',
-      title: $r('app.string.settings_notes_issue_huawei_one_click_login'),
-      detail: $r('app.string.settings_notes_issue_huawei_one_click_login_detail'),
+      key: 'huawei_account_login',
+      title: $r('app.string.settings_notes_issue_huawei_account_login'),
+      detail: $r('app.string.settings_notes_issue_huawei_account_login_detail'),
       fixed: false
     });
     const groups: NotesIssueGroup[] = [];

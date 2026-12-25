@@ -95,7 +95,7 @@ MyApplication20261215/
 逐项解释（每个都是"这是啥 → 有什么用 → 💡 新手提示"）：
 
 📁 **AppScope/** — 应用"户口本"
-   放整个应用统一的东西：`app.json5` 里有包名 `com.tx.yiguang`、版本号 1.1.1、应用图标和应用名；`resources/` 里是全局图标素材（`background.png`/`foreground.png`/`layered_image.json`）。
+   放整个应用统一的东西：`app.json5` 里有包名 `com.tx.yiguang`、版本号 1.2.0、应用图标和应用名；`resources/` 里是全局图标素材（`background.png`/`foreground.png`/`layered_image.json`）。
    💡 新手提示：改应用显示名或版本号看 `AppScope/app.json5`，不要在别的模块里找。
 
 📁 **entry/** — 主应用模块（HAP）

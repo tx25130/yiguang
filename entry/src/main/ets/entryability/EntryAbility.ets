@@ -8,10 +8,12 @@ import { loadPhotos } from '../common/TravelLibrary';
 import { PhotoPreloader } from '../common/PhotoPreloader';
 import { loadDefaultTitleSetting } from '../common/DefaultTitle';
 import { loadHeroSwitchSetting } from '../common/HeroSwitchAnimation';
+import { loadPreviewBackdropSetting } from '../common/PreviewBackdrop';
 import { loadShowDiscoverTabSetting } from '../common/ShowDiscoverTab';
 import { loadUserAccount, verifyHuaweiIdState } from '../common/UserAccount';
 import { isFirstLaunchGuideShown } from '../common/FirstLaunchGuide';
 import { enqueueSharedImportUris } from '../common/ShareImport';
+import { loadLettersWithPhotoMigration } from '../common/LetterPhotoStore';
 
 const DOMAIN = 0x0000;
 
@@ -64,6 +66,8 @@ export default class EntryAbility extends UIAbility {
     loadDefaultTitleSetting(this.context);
     // 同步「图片切换动画」设置到 AppStorage，供发现页顶部图片使用
     loadHeroSwitchSetting(this.context);
+    // 同步「图片预览背景」设置到 AppStorage，供首页与信件预览背景层读取
+    loadPreviewBackdropSetting(this.context);
     // 同步「底部导航栏显示发现页」设置到 AppStorage，供 Index 决定是否渲染发现页签
     loadShowDiscoverTabSetting(this.context);
     // 加载华为账号登录态并静默校验，供「我的」页与用户页显示
@@ -78,6 +82,13 @@ export default class EntryAbility extends UIAbility {
     }).catch(() => {
       // 预解码失败不影响启动
     });
+
+    // 旧版信件附图仍指向首页旅行影像库：应用首屏前先复制到各信件独立目录，避免首页删图波及旧信。
+    try {
+      await loadLettersWithPhotoMigration(this.context);
+    } catch (err) {
+      hilog.error(DOMAIN, 'testTag', 'Failed to migrate letter photos. Cause: %{public}s', JSON.stringify(err));
+    }
 
     // 首次启动先进入引导页，点击「开始使用」写入标记后再进入主页。
     const startPage: string = isFirstLaunchGuideShown(this.context) ? 'pages/Index' : 'pages/GuidePage';

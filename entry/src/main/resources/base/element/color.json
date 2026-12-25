@@ -9,6 +9,10 @@
       "value": "$color:page_surface_light"
     },
     {
+      "name": "preview_backdrop_blur",
+      "value": "#B3F1F3F5"
+    },
+    {
       "name": "page_surface_light",
       "value": "#F1F3F5"
     },
@@ -55,10 +59,6 @@
     {
       "name": "photo_placeholder_bg",
       "value": "#F0F0F0"
-    },
-    {
-      "name": "photo_skeleton_bg",
-      "value": "#E8E8E8"
     },
     {
       "name": "discover_selected_card_bg",

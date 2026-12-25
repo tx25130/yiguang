@@ -11,6 +11,13 @@ import { curves } from '@kit.ArkUI';
 import { TravelPhoto } from '../common/TravelLibrary';
 import { KEY_PREVIEW_SESSION } from '../common/PreviewSession';
 import { KEY_HERO_SWITCH_ANIMATION, DEFAULT_HERO_SWITCH_ANIMATION, heroSwitchTransition } from '../common/HeroSwitchAnimation';
+import {
+  DEFAULT_PREVIEW_BACKDROP, KEY_PREVIEW_BACKDROP, PREVIEW_BACKDROP_BLUR,
+  PREVIEW_BACKDROP_PAGE, normalizePreviewBackdropKey
+} from '../common/PreviewBackdrop';
+
+// 模糊遮罩：系统通用属性 backdropBlur 对背后首页做高斯模糊，再叠半透明主题底色。
+const BLUR_BACKDROP_RADIUS: number = 20;
 
 /** 预览打开时由 HomePage 传入的起点矩形（被点缩略图相对窗口的 vp 坐标与尺寸）。 */
 export interface PhotoPreviewOrigin {
@@ -36,6 +43,8 @@ export struct PhotoPreview {
   @State private previewIndex: number = 0;
   /** 滑动切图动画档位（设置 → 图片切换动画，与发现页顶部图片同源 5 档）。 */
   @StorageLink(KEY_HERO_SWITCH_ANIMATION) heroSwitchKey: string = DEFAULT_HERO_SWITCH_ANIMATION;
+  /** 图片预览背景方式（设置 → 首页 → 图片预览背景，3 档）。 */
+  @StorageLink(KEY_PREVIEW_BACKDROP) previewBackdropKey: string = DEFAULT_PREVIEW_BACKDROP;
   /** 图片缩放倍数（1.0=原始，8.0=最大）。 */
   @State private zoomScale: number = 1.0;
   private zoomScaleStart: number = 1.0;
@@ -89,6 +98,10 @@ export struct PhotoPreview {
       clearTimeout(this.flyInTimer);
       this.flyInTimer = -1;
     }
+  }
+
+  private backdropMode(): string {
+    return normalizePreviewBackdropKey(this.previewBackdropKey);
   }
 
   /** 打开时重置状态（由 @Link @Watch 在 isShow 变化时调用）。 */
@@ -316,15 +329,33 @@ export struct PhotoPreview {
       })
   }
 
+  /** 图片预览背景层：3 档由设置切换（页面底色 / 模糊 / 无遮罩）。 */
   @Builder
-  previewBuilder() {
-    Stack() {
-      // 透明背景（按用户要求去掉展开时的纯黑底，背后首页内容透出）。
+  backdropLayer() {
+    if (this.backdropMode() === PREVIEW_BACKDROP_PAGE) {
       Column()
         .width('100%')
         .height('100%')
         .margin({ top: -200, bottom: -200 })
-        .backgroundColor(Color.Transparent)
+        .backgroundColor($r('app.color.floating_page_bg'))
+        .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
+        .hitTestBehavior(HitTestMode.None)
+    } else if (this.backdropMode() === PREVIEW_BACKDROP_BLUR) {
+      Column()
+        .width('100%')
+        .height('100%')
+        .margin({ top: -200, bottom: -200 })
+        .backgroundColor($r('app.color.preview_backdrop_blur'))
+        .backdropBlur(BLUR_BACKDROP_RADIUS)
+        .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
+        .hitTestBehavior(HitTestMode.None)
+    }
+  }
+
+  @Builder
+  previewBuilder() {
+    Stack() {
+      this.backdropLayer()
 
       // 图片解码期间显示加载指示器（避免空白像卡住）。
       if (!this.previewImgLoaded) {

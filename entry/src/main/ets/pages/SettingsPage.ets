@@ -1,9 +1,9 @@
 import { common } from '@kit.AbilityKit';
 import { HdsListItemCard, SuffixArrow, SuffixSwitch } from '@kit.UIDesignKit';
 import { KEY_HDS_LEVEL, KEY_STYLE } from '../common/BottomBarMaterial';
-import { KEY_PHOTO_LOADING_ANIMATION } from '../common/PhotoLoadingAnimation';
 import { KEY_DEFAULT_TITLE } from '../common/DefaultTitle';
 import { KEY_HERO_SWITCH_ANIMATION } from '../common/HeroSwitchAnimation';
+import { KEY_PREVIEW_BACKDROP } from '../common/PreviewBackdrop';
 import {
   DEFAULT_SHOW_DISCOVER_TAB, KEY_SHOW_DISCOVER_TAB, saveShowDiscoverTabSetting
 } from '../common/ShowDiscoverTab';
@@ -89,10 +89,10 @@ struct SettingsPage {
     this.materialEntry($r('app.string.settings_bottom_bar_material'), KEY_HDS_LEVEL)
     this.materialEntry($r('app.string.settings_immersive_style'), KEY_STYLE)
     this.showDiscoverEntry()
-    // 首页：默认打开标题栏 / 照片加载动画。
+    // 首页：默认打开标题栏 / 图片预览背景。
     this.groupHeader($r('app.string.settings_group_home'))
     this.materialEntry($r('app.string.settings_default_title'), KEY_DEFAULT_TITLE)
-    this.materialEntry($r('app.string.settings_photo_loading_animation'), KEY_PHOTO_LOADING_ANIMATION)
+    this.materialEntry($r('app.string.settings_preview_backdrop'), KEY_PREVIEW_BACKDROP)
     // 发现：图片切换动画。
     this.groupHeader($r('app.string.settings_group_discover'))
     this.materialEntry($r('app.string.settings_hero_switch_animation'), KEY_HERO_SWITCH_ANIMATION)

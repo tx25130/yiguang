@@ -10,6 +10,8 @@ import discoverConfigTest from './DiscoverConfig.test'
 import discoverSortTest from './DiscoverSort.test'
 import discoverGeocodeTest from './DiscoverGeocode.test'
 import discoverCacheTest from './DiscoverCache.test'
+import letterPhotoStoreTest from './LetterPhotoStore.test'
+import previewBackdropTest from './PreviewBackdrop.test'
 
 export default function testsuite() {
   abilityTest()
@@ -24,4 +26,6 @@ export default function testsuite() {
   discoverSortTest()
   discoverGeocodeTest()
   discoverCacheTest()
+  letterPhotoStoreTest()
+  previewBackdropTest()
 }

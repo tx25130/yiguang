@@ -26,13 +26,18 @@ import { RefreshableList } from '../components/RefreshableList';
 import { TitlePageTabs } from '../components/TitlePageTabs';
 import {
   TimeLetter, TimeMailboxStats, TimeMailboxFilter,
-  calculateMailboxStats, filterLetters, loadLetters, saveLetters,
-  getFootprints, getStampPreview, getLetterPhotoPaths,
+  calculateMailboxStats, filterLetters, saveLetters,
+  getFootprints, getStampPreview, getLetterPhotoPaths, getLetterPhotoSourceIds, applyLetterPhotoSelection,
   TimeMood, getTimeMoods, formatCountdown, formatDateTime, createDraft, createReplyDraft, copyLetter, updateLetterArrival,
   getMinimumArriveTime
 } from '../common/TimeLetter';
+import {
+  allocateLetterPhotoPath, cleanupLetterPhotoDir, copyPhotoToPath, deleteFileQuietly,
+  loadLettersWithPhotoMigration, removeLetterPhotoDir
+} from '../common/LetterPhotoStore';
 import { getAllPaperTemplates, TimePaperTemplate } from '../common/TimePaper';
 import { fullScreenFadeTransition } from '../common/TransitionTiming';
+import { syncLetterReminders } from '../common/LetterReminder';
 
 const INACTIVE_TITLE_OPACITY: number = 0.58;
 const MAILBOX_COVER_ASPECT_RATIO: number = 16 / 9;
@@ -125,6 +130,8 @@ export struct MinePage {
   private draftEdited: boolean = false;
   private detached: boolean = false;
   private retryArrivalAfter: number = 0;
+  private photoCopying: boolean = false;
+  private pendingPhotoPaths: Set<string> = new Set<string>();
   private papers: TimePaperTemplate[] = getAllPaperTemplates();
   private titles: Scroller = new Scroller();
   private revealSeenIds: string[] = [];
@@ -425,8 +432,11 @@ export struct MinePage {
     this.busy = true;
     this.ready = false;
     try {
-      this.letters = await loadLetters(this.contextForLetters());
+      this.letters = await loadLettersWithPhotoMigration(this.contextForLetters());
       this.ready = true;
+      syncLetterReminders(this.contextForLetters(), this.letters).catch((err: Error) => {
+        console.error('Failed to sync letter reminders: ' + JSON.stringify(err));
+      });
     } catch {
       this.toast($r('app.string.time_refresh_failed'));
     } finally {
@@ -750,6 +760,38 @@ export struct MinePage {
         this.letters = next;
         this.arrivalDirty = false;
         this.retryArrivalAfter = 0;
+        const ctx: common.UIAbilityContext = this.contextForLetters();
+        if (remove) {
+          removeLetterPhotoDir(ctx, item.id).catch((err: Error) => {
+            console.error('Failed to remove letter photo dir: ' + JSON.stringify(err));
+          });
+        } else if (!readOnlyChange) {
+          const keepPaths: Set<string> = new Set<string>(getLetterPhotoPaths(item));
+          if (this.visible && this.active.id === item.id) {
+            for (const path of getLetterPhotoPaths(this.active)) {
+              keepPaths.add(path);
+            }
+          }
+          for (const path of this.pendingPhotoPaths) {
+            keepPaths.add(path);
+          }
+          // 清理为异步执行：删除前再确认当前草稿与在途复制路径，避免误删保存后新增的副本。
+          cleanupLetterPhotoDir(ctx, item.id, keepPaths, (path: string): boolean => {
+            if (this.pendingPhotoPaths.has(path)) {
+              return true;
+            }
+            return this.visible && this.active.id === item.id &&
+              getLetterPhotoPaths(this.active).includes(path);
+          }).catch((err: Error) => {
+            console.error('Failed to cleanup letter photo dir: ' + JSON.stringify(err));
+          });
+        }
+        if (!automatic) {
+          syncLetterReminders(ctx, next,
+            !remove && !readOnlyChange && item.status === 'waiting').catch((err: Error) => {
+            console.error('Failed to sync letter reminders: ' + JSON.stringify(err));
+          });
+        }
       }
       if (!saved && version === this.writeVersion && !this.detached) {
         this.toast($r('app.string.time_save_error'));
@@ -891,6 +933,7 @@ export struct MinePage {
       item.content = '';
       item.photoPath = undefined;
       item.photoPaths = undefined;
+      item.photoSourceIds = undefined;
     }
     this.active = item;
     if (seal) this.toast($r('app.string.time_sent'));
@@ -1790,43 +1833,196 @@ export struct MinePage {
     if (closePanel) this.sheet = false;
   }
 
-  /** 当前信件附图列表（兼容旧单图 photoPath）。 */
+  /** 当前信件附图列表（只包含信件目录内的独立副本路径）。 */
   private activePhotoPaths(): string[] {
     return getLetterPhotoPaths(this.active);
   }
 
-  private isPhotoSelected(path: string): boolean {
-    return this.activePhotoPaths().includes(path);
+  private activePhotoSources(): string[] {
+    return getLetterPhotoSourceIds(this.active);
   }
 
-  /** 更新当前信件附图：同步 photoPaths 与兼容字段 photoPath，并整体替换 active 触发刷新。 */
-  private applyActivePhotos(paths: string[]): void {
+  /** 首页照片是否已作为当前信件附图（按来源 ID 回显，兼容旧路径/未迁移数据）。 */
+  private isPhotoSelected(photo: TravelPhoto): boolean {
+    const sources: string[] = this.activePhotoSources();
+    if (sources.includes(photo.id)) {
+      return true;
+    }
+    return this.activePhotoPaths().includes(photo.path);
+  }
+
+  private selectedCopyIndex(photo: TravelPhoto): number {
+    const paths: string[] = this.activePhotoPaths();
+    const sources: string[] = this.activePhotoSources();
+    for (let i: number = 0; i < paths.length; i++) {
+      if (sources[i] === photo.id) {
+        return i;
+      }
+    }
+    for (let i: number = 0; i < paths.length; i++) {
+      if (paths[i] === photo.path) {
+        return i;
+      }
+    }
+    return -1;
+  }
+
+  /** 更新当前信件附图：同步 photoPaths/photoPath/photoSourceIds，并整体替换 active 触发刷新。 */
+  private applyActivePhotos(paths: string[], sources: string[]): void {
     const next: TimeLetter = copyLetter(this.active);
-    next.photoPaths = paths.slice();
-    next.photoPath = paths.length > 0 ? paths[0] : undefined;
+    applyLetterPhotoSelection(next, paths, sources);
     this.active = next;
     this.changed();
   }
 
+  /** 把首页照片复制到当前信件独立目录并追加（replaceAll 为普通态单选替换全部）。 */
+  private async attachHomePhoto(photo: TravelPhoto, replaceAll: boolean, closeOnPick: boolean): Promise<void> {
+    if (this.photoCopying || this.active.status !== 'draft') {
+      return;
+    }
+    this.photoCopying = true;
+    const ctx: common.UIAbilityContext = this.contextForLetters();
+    const letterId: string = this.active.id;
+    let dest: string = '';
+    try {
+      dest = await allocateLetterPhotoPath(ctx, letterId, photo.path);
+      this.pendingPhotoPaths.add(dest);
+      await copyPhotoToPath(photo.path, dest);
+      if (this.detached || !this.visible || this.active.id !== letterId || this.active.status !== 'draft') {
+        await deleteFileQuietly(dest);
+        return;
+      }
+      const paths: string[] = replaceAll ? [] : this.activePhotoPaths().slice();
+      const sources: string[] = replaceAll ? [] : this.activePhotoSources().slice();
+      paths.push(dest);
+      sources.push(photo.id);
+      this.applyActivePhotos(paths, sources);
+      if (closeOnPick) {
+        this.sheet = false;
+      }
+    } catch {
+      if (dest !== '') {
+        await deleteFileQuietly(dest);
+      }
+      this.toast($r('app.string.time_photo_copy_failed'));
+    } finally {
+      if (dest !== '') {
+        this.pendingPhotoPaths.delete(dest);
+      }
+      this.photoCopying = false;
+    }
+  }
+
+  /** 取消勾选某张首页照片对应的信件副本（副本文件在保存成功后清理）。 */
+  private detachHomePhoto(photo: TravelPhoto): void {
+    const paths: string[] = this.activePhotoPaths();
+    const sources: string[] = this.activePhotoSources();
+    const nextPaths: string[] = [];
+    const nextSources: string[] = [];
+    for (let i: number = 0; i < paths.length; i++) {
+      const matched: boolean = sources[i] === photo.id || paths[i] === photo.path;
+      if (!matched) {
+        nextPaths.push(paths[i]);
+        nextSources.push(sources[i] ?? '');
+      }
+    }
+    this.applyActivePhotos(nextPaths, nextSources);
+  }
+
   /** 影像库网格点按：多选态切换该照片是否作为信件附图；普通态单选并关闭弹窗。 */
   private onPhotoTap(photo: TravelPhoto, closeOnPick: boolean): void {
-    const current: string[] = this.activePhotoPaths();
+    if (this.photoCopying) {
+      return;
+    }
     if (this.photoMultiSelect) {
-      if (current.includes(photo.path)) {
-        this.applyActivePhotos(current.filter((p: string): boolean => p !== photo.path));
+      if (this.isPhotoSelected(photo)) {
+        this.detachHomePhoto(photo);
       } else {
-        this.applyActivePhotos(current.concat([photo.path]));
+        this.attachHomePhoto(photo, false, false);
       }
       return;
     }
-    this.applyActivePhotos([photo.path]);
-    if (closeOnPick) this.sheet = false;
+    const index: number = this.selectedCopyIndex(photo);
+    if (index >= 0) {
+      const paths: string[] = this.activePhotoPaths();
+      const sources: string[] = this.activePhotoSources();
+      this.applyActivePhotos([paths[index]], [sources[index] ?? photo.id]);
+      if (closeOnPick) {
+        this.sheet = false;
+      }
+      return;
+    }
+    this.attachHomePhoto(photo, true, closeOnPick);
   }
 
-  /** 移除当前信件全部附图（不删除影像库/系统相册原图）。 */
+  /** 移除当前信件全部附图（只删除信件目录副本，不删除影像库/系统相册原图）。 */
   private removeActivePhotos(closePanel: boolean): void {
-    this.applyActivePhotos([]);
-    if (closePanel) this.sheet = false;
+    if (this.photoCopying) {
+      return;
+    }
+    this.applyActivePhotos([], []);
+    if (closePanel) {
+      this.sheet = false;
+    }
+  }
+
+  /** 全选首页影像库：为尚未附着的照片逐个复制副本，保留已有副本/来源映射。 */
+  private async selectAllHomePhotos(): Promise<void> {
+    if (this.photoCopying || this.active.status !== 'draft') {
+      return;
+    }
+    const missing: TravelPhoto[] = this.photos.filter((photo: TravelPhoto): boolean => !this.isPhotoSelected(photo));
+    if (missing.length === 0) {
+      return;
+    }
+    this.photoCopying = true;
+    const ctx: common.UIAbilityContext = this.contextForLetters();
+    const letterId: string = this.active.id;
+    const basePaths: string[] = this.activePhotoPaths().slice();
+    const baseSources: string[] = this.activePhotoSources().slice();
+    const addedPaths: string[] = [];
+    const addedSources: string[] = [];
+    const createdPaths: string[] = [];
+    let failed: boolean = false;
+    try {
+      for (const photo of missing) {
+        if (this.detached || !this.visible || this.active.id !== letterId || this.active.status !== 'draft') {
+          break;
+        }
+        let dest: string = '';
+        try {
+          dest = await allocateLetterPhotoPath(ctx, letterId, photo.path);
+          this.pendingPhotoPaths.add(dest);
+          await copyPhotoToPath(photo.path, dest);
+          createdPaths.push(dest);
+          addedPaths.push(dest);
+          addedSources.push(photo.id);
+        } catch {
+          failed = true;
+          if (dest !== '') {
+            await deleteFileQuietly(dest);
+            this.pendingPhotoPaths.delete(dest);
+          }
+        }
+      }
+      const canApply: boolean = !this.detached && this.visible && this.active.id === letterId &&
+        this.active.status === 'draft' && addedPaths.length > 0;
+      if (canApply) {
+        this.applyActivePhotos(basePaths.concat(addedPaths), baseSources.concat(addedSources));
+      } else {
+        for (const path of createdPaths) {
+          await deleteFileQuietly(path);
+        }
+      }
+      if (failed) {
+        this.toast($r('app.string.time_photo_copy_failed'));
+      }
+    } finally {
+      for (const path of createdPaths) {
+        this.pendingPhotoPaths.delete(path);
+      }
+      this.photoCopying = false;
+    }
   }
 
   /** 从系统图库导入照片到旅行影像库（复用 TravelLibrary 导入与去重逻辑）。 */
@@ -2058,10 +2254,10 @@ export struct MinePage {
           .autoResize(true)
           .interpolation(ImageInterpolation.Medium)
           .border({
-            width: this.isPhotoSelected(photo.path) ? 2 : 0,
+            width: this.isPhotoSelected(photo) ? 2 : 0,
             color: $r('sys.color.icon_emphasize')
           })
-        if (this.isPhotoSelected(photo.path)) {
+        if (this.isPhotoSelected(photo)) {
           SymbolGlyph($r('sys.symbol.checkmark_circle_fill'))
             .fontSize(18)
             .fontColor([$r('sys.color.icon_emphasize')])
@@ -2071,7 +2267,7 @@ export struct MinePage {
       .width('100%')
       .accessibilityText(photoLabel(photo, position))
       .focusable(true)
-      .accessibilitySelected(this.isPhotoSelected(photo.path))
+      .accessibilitySelected(this.isPhotoSelected(photo))
       .onClick(() => { this.onPhotoTap(photo, closeOnPick); })
     }
   }
@@ -2165,8 +2361,7 @@ export struct MinePage {
    *  仅传静态 kind，动态状态在构建函数内现取，避免 @Builder 按值传参不刷新。 */
   private allPhotosSelected(): boolean {
     if (this.photos.length === 0) return false;
-    const attached: string[] = this.activePhotoPaths();
-    return this.photos.every((photo: TravelPhoto): boolean => attached.includes(photo.path));
+    return this.photos.every((photo: TravelPhoto): boolean => this.isPhotoSelected(photo));
   }
 
   /** 首页同款多选入口：未多选时进入多选；多选态再次点击按“全选/取消全选”切换全部照片。 */
@@ -2175,10 +2370,13 @@ export struct MinePage {
       this.photoMultiSelect = true;
       return;
     }
+    if (this.photoCopying) {
+      return;
+    }
     if (this.allPhotosSelected()) {
-      this.applyActivePhotos([]);
+      this.applyActivePhotos([], []);
     } else {
-      this.applyActivePhotos(this.photos.map((photo: TravelPhoto): string => photo.path));
+      this.selectAllHomePhotos();
     }
   }
 
@@ -2211,6 +2409,9 @@ export struct MinePage {
   }
 
   private photoActionEnabled(kind: string): boolean {
+    if (this.photoCopying) {
+      return false;
+    }
     if (kind === 'remove') {
       return !this.photoImporting && this.activePhotoPaths().length > 0;
     }
@@ -2225,6 +2426,9 @@ export struct MinePage {
   }
 
   private onPhotoAction(kind: string): void {
+    if (this.photoCopying) {
+      return;
+    }
     if (kind === 'multi') {
       this.onPhotoMultiAction();
     } else if (kind === 'import') {

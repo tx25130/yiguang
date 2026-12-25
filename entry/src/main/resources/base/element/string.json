@@ -93,6 +93,18 @@
       "value": "所选照片均已导入"
     },
     {
+      "name": "home_import_share_hint_title",
+      "value": "导入提示"
+    },
+    {
+      "name": "home_import_share_hint_message",
+      "value": "大批量导入图片建议从图库选择图片分享导入(驿光已支持)"
+    },
+    {
+      "name": "home_import_share_hint_continue",
+      "value": "仍要导入"
+    },
+    {
       "name": "home_import_save_failed",
       "value": "保存旅行影像库失败，本次导入未生效"
     },
@@ -103,6 +115,10 @@
     {
       "name": "home_empty_import_hint",
       "value": "点右上角「导入」从相册选择旅行照片"
+    },
+    {
+      "name": "home_more_actions",
+      "value": "多功能"
     },
     {
       "name": "home_share",
@@ -134,7 +150,7 @@
     },
     {
       "name": "home_delete_photos_message",
-      "value": "确定从影像库移除 %1$d 张照片？系统相册原图会保留。"
+      "value": "确定从影像库移除 %1$d 张照片？系统相册原图会保留，信件中的附图不受影响。"
     },
     {
       "name": "home_delete_photos_confirm",
@@ -353,12 +369,12 @@
       "value": "调节首页和「我的」页顶部胶囊的材质厚度。写信和读信工具条使用固定材质。"
     },
     {
-      "name": "settings_photo_loading_animation",
-      "value": "照片加载动画"
+      "name": "settings_preview_backdrop",
+      "value": "图片预览背景"
     },
     {
-      "name": "settings_photo_loading_animation_detail",
-      "value": "选择首页照片加载时的占位动画样式。"
+      "name": "settings_preview_backdrop_detail",
+      "value": "选择图片展开预览时的背景显示方式，点击后可对比三种效果。"
     },
     {
       "name": "settings_default_title",
@@ -1262,6 +1278,30 @@
       "value": "直接切换，无过渡效果。"
     },
     {
+      "name": "preview_backdrop_page",
+      "value": "页面底色遮罩"
+    },
+    {
+      "name": "preview_backdrop_page_desc",
+      "value": "预览时铺满主题页面底色，滑动和缩放都看不到首页网格照片。"
+    },
+    {
+      "name": "preview_backdrop_blur",
+      "value": "模糊遮罩"
+    },
+    {
+      "name": "preview_backdrop_blur_desc",
+      "value": "预览时用系统背景模糊虚化背后的首页内容，再叠半透明主题底色。"
+    },
+    {
+      "name": "preview_backdrop_none",
+      "value": "无遮罩"
+    },
+    {
+      "name": "preview_backdrop_none_desc",
+      "value": "预览时保持透明，不铺遮罩，首页内容从图片下方透出。"
+    },
+    {
       "name": "time_default",
       "value": "明日清晨"
     },
@@ -1427,6 +1467,10 @@
       "value": "影像库 %d"
     },
     {
+      "name": "time_photo_copy_failed",
+      "value": "添加照片失败，请重试"
+    },
+    {
       "name": "time_quick",
       "value": "一分钟后"
     },
@@ -1507,16 +1551,8 @@
       "value": "影像库已更新，请重新选择照片"
     },
     {
-      "name": "home_delete_all_protected",
-      "value": "所选 %1$d 张照片均用于信件，已全部保留"
-    },
-    {
-      "name": "home_delete_protected",
-      "value": "已选 %1$d 张，其中 %2$d 张用于信件，将保留。移除其余 %3$d 张？系统相册原图会保留。"
-    },
-    {
       "name": "home_delete_check_failed",
-      "value": "暂时无法核对信件和照片，未删除任何照片"
+      "value": "暂时无法读取照片，未删除任何照片"
     },
     {
       "name": "photo_unavailable",
@@ -1565,6 +1601,18 @@
     {
       "name": "time_reply_original",
       "value": "原信于 %1$s 抵达"
+    },
+    {
+      "name": "letter_reminder_title",
+      "value": "信件已抵达"
+    },
+    {
+      "name": "letter_reminder_content",
+      "value": "你封存的信件已到开启时间，点击查看"
+    },
+    {
+      "name": "letter_reminder_close",
+      "value": "知道了"
     }
   ]
 }

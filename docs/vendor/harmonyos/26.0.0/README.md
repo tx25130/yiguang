@@ -1,6 +1,6 @@
 # docs/vendor/harmonyos/26.0.0 — 官方文档钉住区
 
-最后核对：2026-12-16
+最后核对：2026-12-25（新增 `agent-powered-reminder.md`：代理提醒 Agent-powered Reminder API 26.0.0 摘要与项目接入说明。）
 
 本目录存放**与项目基线 API 26.0.0 对齐的官方文档摘录**，供离线/稳定查阅。
 

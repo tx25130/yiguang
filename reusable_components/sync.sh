@@ -13,7 +13,6 @@ cp "$ROOT/entry/src/main/ets/common/BottomBarMaterial.ets"     "$ROOT/reusable_c
 cp "$ROOT/entry/src/main/ets/common/TravelLibrary.ets"         "$ROOT/reusable_components/common/"
 cp "$ROOT/entry/src/main/ets/common/ThemeRules.ets"            "$ROOT/reusable_components/common/"
 cp "$ROOT/entry/src/main/ets/common/DefaultTitle.ets"          "$ROOT/reusable_components/common/"
-cp "$ROOT/entry/src/main/ets/common/PhotoLoadingAnimation.ets"  "$ROOT/reusable_components/common/"
 cp "$ROOT/entry/src/main/ets/common/PhotoGroupDataSource.ets"  "$ROOT/reusable_components/common/"
 cp "$ROOT/entry/src/main/ets/common/PhotoPreloader.ets"        "$ROOT/reusable_components/common/"
 # FloatingTabBar.ets / BlankHomePage.ets 是从 Index/HomePage 提炼的模板，不随源码同步。

@@ -18,8 +18,10 @@ export interface TimeLetter {
   moodId: string;
   /** 旧版单张附图路径（兼容读取，写入时同步为 photoPaths 首项）。 */
   photoPath?: string;
-  /** 信件附图列表（写信页可添加多张）。 */
+  /** 信件附图列表（写信页可添加多张，指向信件独立副本）。 */
   photoPaths?: string[];
+  /** 与 photoPaths 对齐的首页影像库照片 ID（仅用于写信页回显勾选，不用于读取首页文件）。 */
+  photoSourceIds?: string[];
   quickMinute?: boolean;
   isRead?: boolean;
 }
@@ -168,6 +170,8 @@ function parseLetters(lettersJson: preferences.ValueType): TimeLetter[] {
       (item.photoPath !== undefined && typeof item.photoPath !== 'string') ||
       (item.photoPaths !== undefined && (!Array.isArray(item.photoPaths) ||
         (item.photoPaths as string[]).some((p: string): boolean => typeof p !== 'string'))) ||
+      (item.photoSourceIds !== undefined && (!Array.isArray(item.photoSourceIds) ||
+        (item.photoSourceIds as string[]).some((p: string): boolean => typeof p !== 'string'))) ||
       (item.quickMinute !== undefined && typeof item.quickMinute !== 'boolean') ||
       (item.isRead !== undefined && typeof item.isRead !== 'boolean')) {
       throw new Error('Invalid mailbox');
@@ -240,17 +244,72 @@ export function getLetterPhotoPaths(letter: TimeLetter): string[] {
   return typeof letter.photoPath === 'string' && letter.photoPath.length > 0 ? [letter.photoPath] : [];
 }
 
-export function referencedPhotoPaths(letters: TimeLetter[]): Set<string> {
-  const result: Set<string> = new Set<string>();
-  for (const letter of letters) {
-    const paths: string[] = getLetterPhotoPaths(letter);
-    for (const path of paths) {
-      if (path !== '') {
-        result.add(path);
-      }
-    }
+/** 读取与附图列表对齐的首页来源照片 ID；缺省/旧数据用空串占位。 */
+export function getLetterPhotoSourceIds(letter: TimeLetter): string[] {
+  const paths: string[] = getLetterPhotoPaths(letter);
+  const raw: string[] = Array.isArray(letter.photoSourceIds) ? letter.photoSourceIds : [];
+  const result: string[] = [];
+  for (let i: number = 0; i < paths.length; i++) {
+    const source: string | undefined = raw[i];
+    result.push(typeof source === 'string' ? source : '');
   }
   return result;
+}
+
+/** 写回信件附图（同步 photoPaths/photoPath/photoSourceIds，空列表清空三个字段）。 */
+export function applyLetterPhotoSelection(letter: TimeLetter, paths: string[], sourceIds: string[]): void {
+  const nextPaths: string[] = [];
+  const nextSources: string[] = [];
+  for (let i: number = 0; i < paths.length; i++) {
+    const path: string = paths[i];
+    if (typeof path !== 'string' || path.length === 0) {
+      continue;
+    }
+    nextPaths.push(path);
+    const source: string | undefined = sourceIds[i];
+    nextSources.push(typeof source === 'string' ? source : '');
+  }
+  if (nextPaths.length === 0) {
+    letter.photoPaths = undefined;
+    letter.photoPath = undefined;
+    letter.photoSourceIds = undefined;
+    return;
+  }
+  letter.photoPaths = nextPaths;
+  letter.photoPath = nextPaths[0];
+  letter.photoSourceIds = nextSources.some((id: string): boolean => id.length > 0) ? nextSources : undefined;
+}
+
+/** 用完整信件快照覆盖存储（仅供旧附图迁移等整体校正使用，仍走串行写入队列）。 */
+export function saveLettersSnapshot(context: common.UIAbilityContext,
+  letters: TimeLetter[]): Promise<TimeLetter[] | undefined> {
+  let snapshot: string = '[]';
+  try {
+    snapshot = JSON.stringify(letters);
+  } catch (err) {
+    console.error('Failed to serialize time letters snapshot:', err);
+    return Promise.resolve<TimeLetter[] | undefined>(undefined);
+  }
+  const run: Promise<TimeLetter[] | undefined> = mailboxWrite.then(async () => {
+    try {
+      const parsed: TimeLetter[] = parseLetters(snapshot);
+      const pref = await preferences.getPreferences(context, PREFS_NAME);
+      const previous = await pref.get(KEY_TIME_LETTERS, '[]');
+      try {
+        await pref.put(KEY_TIME_LETTERS, snapshot);
+        await pref.flush();
+      } catch {
+        await pref.put(KEY_TIME_LETTERS, previous);
+        return undefined;
+      }
+      return parsed;
+    } catch (err) {
+      console.error('Failed to save time letters snapshot:', err);
+      return undefined;
+    }
+  });
+  mailboxWrite = run;
+  return run;
 }
 
 export function createReplyDraft(original: TimeLetter): TimeLetter {

@@ -334,18 +334,6 @@ export interface ImportOutcome {
   backfilledSourceUri: boolean;
 }
 
-export function removablePhotoIds(photos: TravelPhoto[], selected: string[], protectedPaths: Set<string>): string[] {
-  const selectedIds: Set<string> = new Set<string>(selected);
-  const result: string[] = [];
-  for (let i: number = 0; i < photos.length; i++) {
-    const photo: TravelPhoto = photos[i];
-    if (selectedIds.has(photo.id) && !protectedPaths.has(photo.path)) {
-      result.push(photo.id);
-    }
-  }
-  return result;
-}
-
 export function showImportResult(ui: UIContext, ctx: common.UIAbilityContext, outcome: ImportOutcome, denied: boolean, retry: (uris: string[]) => void): void {
   const addedCount: number = outcome.added.length;
   const duplicateCount: number = outcome.duplicates;

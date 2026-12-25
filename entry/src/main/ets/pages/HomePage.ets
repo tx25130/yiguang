@@ -3,11 +3,11 @@ import { common } from '@kit.AbilityKit';
 import { systemShare } from '@kit.ShareKit';
 import { uniformTypeDescriptor } from '@kit.ArkData';
 import { fileIo, fileUri } from '@kit.CoreFileKit';
-import { BasicPrefetcher } from '@kit.ArkUI';
+import { BasicPrefetcher, SymbolGlyphModifier } from '@kit.ArkUI';
 import { BlurredTitlePage, CONTENT_MAX_WIDTH, PAGE_SIDE_PADDING, TITLE_LIST_START_OFFSET } from '../components/BlurredTitlePage';
 import { GlassCapsule } from '../components/GlassCapsule';
 import { TitlePageTabs } from '../components/TitlePageTabs';
-import { TravelPhoto, PhotoGroup, TravelDeleteOutcome, ImportOutcome, ImportPickerPreset, importFromUris, loadPhotos, savePhotos, removePhotos, removablePhotoIds, showImportResult, requestMediaLocationPermission, discardImportedPhotos, buildImportPickerPreset, filterNewImportUris } from '../common/TravelLibrary';
+import { TravelPhoto, PhotoGroup, TravelDeleteOutcome, ImportOutcome, ImportPickerPreset, importFromUris, loadPhotos, savePhotos, removePhotos, showImportResult, requestMediaLocationPermission, discardImportedPhotos, buildImportPickerPreset, filterNewImportUris } from '../common/TravelLibrary';
 import {
   photoGroupA11yName, photoGroupKey, photoGroupTitle, resolvePhotoGroups, themeBasisTitle
 } from '../common/PhotoGrouping';
@@ -15,10 +15,10 @@ import { PhotoGroupDataSource } from '../common/PhotoGroupDataSource';
 import { PhotoCard } from '../components/PhotoCard';
 import { PhotoPreview, PhotoPreviewOrigin } from '../components/PhotoPreview';
 import { KEY_DEFAULT_TITLE, DEFAULT_TITLE_INDEX, titleIndexFromKey } from '../common/DefaultTitle';
-import { loadLetters, referencedPhotoPaths } from '../common/TimeLetter';
 import { PhotoPreloader } from '../common/PhotoPreloader';
 import { fullScreenFadeTransition } from '../common/TransitionTiming';
 import { KEY_SHARE_IMPORT_TICK, takePendingSharedImportUris, requeueSharedImportUris } from '../common/ShareImport';
+import { isHomeImportShareHintShown, markHomeImportShareHintShown } from '../common/ImportShareHint';
 
 const INACTIVE_TITLE_OPACITY: number = 0.58;
 const CARD_GAP: number = 12;
@@ -195,6 +195,30 @@ export struct HomePage {
     if (this.importingPhotos || this.deletingPhotos) {
       return;
     }
+    const ctx: common.UIAbilityContext | undefined = this.getUIContext().getHostContext() as
+      common.UIAbilityContext | undefined;
+    if (ctx && !isHomeImportShareHintShown(ctx)) {
+      markHomeImportShareHintShown(ctx);
+      this.getUIContext().showAlertDialog({
+        title: $r('app.string.home_import_share_hint_title'),
+        message: $r('app.string.home_import_share_hint_message'),
+        primaryButton: { value: $r('app.string.time_cancel'), action: (): void => {} },
+        secondaryButton: {
+          value: $r('app.string.home_import_share_hint_continue'),
+          action: (): void => {
+            this.openImportPicker();
+          }
+        }
+      });
+      return;
+    }
+    await this.openImportPicker();
+  }
+
+  private async openImportPicker(): Promise<void> {
+    if (this.importingPhotos || this.deletingPhotos) {
+      return;
+    }
     this.importingPhotos = true;
     try {
       const ctx: common.UIAbilityContext | undefined = this.getUIContext().getHostContext() as
@@ -342,7 +366,7 @@ export struct HomePage {
     this.checkPhotoDeletion(ids);
   }
 
-  // 首次预检和确认共用同一入口。引用或可删集合变化时重新确认，绝不扩大原选择。
+  // 首次预检和确认共用同一入口：信件附图已独立存档，删除首页照片不再读取或保护信件引用；确认集合变化时重新确认，绝不扩大原选择。
   private async checkPhotoDeletion(ids: string[], confirmed?: string[]): Promise<void> {
     if (this.deletingPhotos || this.importingPhotos) return;
     const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
@@ -352,10 +376,11 @@ export struct HomePage {
     try {
       await this.loadingPhotos;
       const current: TravelPhoto[] = await loadPhotos(ctx, true);
-      const referenced: Set<string> = referencedPhotoPaths(await loadLetters(ctx));
-      const removingIds: string[] = removablePhotoIds(current, ids, referenced);
       const selected: Set<string> = new Set<string>(ids);
-      const count: number = current.filter((p: TravelPhoto): boolean => selected.has(p.id)).length;
+      const removingIds: string[] = current
+        .filter((p: TravelPhoto): boolean => selected.has(p.id))
+        .map((p: TravelPhoto): string => p.id);
+      const count: number = removingIds.length;
       if (count !== ids.length) {
         this.travelPhotos = current;
         this.selectedPhotoIds = new Set<string>();
@@ -363,17 +388,14 @@ export struct HomePage {
         this.getUIContext().getPromptAction().showToast({ message: $r('app.string.home_delete_changed') });
         return;
       }
-      if (removingIds.length === 0) {
-        this.getUIContext().getPromptAction().showToast({ message: $r('app.string.home_delete_all_protected', count) });
+      if (count === 0) {
         return;
       }
-      if (!confirmed || confirmed.length !== removingIds.length ||
+      if (!confirmed || confirmed.length !== count ||
         !confirmed.every((id: string): boolean => removingIds.includes(id))) {
-        const kept: number = count - removingIds.length;
         this.getUIContext().showAlertDialog({
           title: $r('app.string.home_delete_photos_title'),
-          message: kept > 0 ? $r('app.string.home_delete_protected', count, kept, removingIds.length) :
-            $r('app.string.home_delete_photos_message', count),
+          message: $r('app.string.home_delete_photos_message', count),
           primaryButton: { value: $r('app.string.time_cancel'), action: (): void => {} },
           secondaryButton: { value: $r('app.string.home_delete_photos_confirm'), action: (): void => {
             this.checkPhotoDeletion(ids, removingIds);
@@ -863,6 +885,57 @@ export struct HomePage {
     .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
   }
 
+  /** 分享入口统一由多功能菜单触发：多选态分享选中照片，非多选分享应用信息。 */
+  private onShareMenuAction(): void {
+    if (this.multiSelecting) {
+      this.shareSelectedPhotos();
+    } else {
+      this.shareApp();
+    }
+  }
+
+  /** 系统菜单分享项图标：按现有工具栏图标规格 20vp 统一大小。 */
+  private shareMenuIcon(): SymbolGlyphModifier {
+    const icon: SymbolGlyphModifier = new SymbolGlyphModifier($r('sys.symbol.share'));
+    icon.fontSize(20);
+    return icon;
+  }
+
+  /** 首页右上角多功能按钮的系统菜单内容（仅分享项，文字 14fp 与现有菜单文字统一）。 */
+  @Builder
+  moreMenuContent() {
+    Menu() {
+      MenuItem({
+        content: $r('app.string.home_share'),
+        symbolStartIcon: this.shareMenuIcon()
+      })
+        .contentFont({ size: 14 })
+        .onClick((): void => {
+          this.onShareMenuAction();
+        })
+    }
+  }
+
+  /** 首页右上角多功能按钮：系统 ohos_ic_public_more 图标 + 系统菜单弹窗承载分享等功能。 */
+  @Builder
+  moreButton() {
+    Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.TEXTUAL }) {
+      Image($r('sys.media.ohos_ic_public_more'))
+        .width(HEADER_ICON_SIZE)
+        .height(HEADER_ICON_SIZE)
+        .fillColor($r('sys.color.icon_emphasize'))
+    }
+    .width(40)
+    .height(36)
+    .padding(0)
+    .enabled(!this.importingPhotos && !this.deletingPhotos)
+    .opacity(!this.importingPhotos && !this.deletingPhotos ? 1 : 0.4)
+    .accessibilityText($r('app.string.home_more_actions'))
+    .bindMenu(this.moreMenuContent(), {
+      placement: Placement.BottomRight
+    })
+  }
+
   @Builder
   headerButton(icon: Resource, a11y: Resource, cb: () => void, useMediaIcon: boolean = false) {
     Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.TEXTUAL }) {
@@ -995,14 +1068,8 @@ export struct HomePage {
           this.importPhotos();
         }, false)
       }
-      // 右侧分享按钮：多选态分享选中照片（含分组信息），否则分享应用信息（两态保持不变）。
-      this.headerButton($r('sys.symbol.share'), $r('app.string.home_share'), (): void => {
-        if (this.multiSelecting) {
-          this.shareSelectedPhotos();
-        } else {
-          this.shareApp();
-        }
-      }, false)
+      // 右侧多功能按钮：系统菜单弹窗承载分享（多选态分享选中照片，非多选分享应用信息）。
+      this.moreButton()
     }
     .height('100%')
     .padding({ left: 4, right: 4 })

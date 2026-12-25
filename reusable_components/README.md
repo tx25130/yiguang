@@ -15,10 +15,9 @@ reusable_components/
                  RefreshableList.ets  TitlePageTabs.ets  PhotoCard.ets
                  FloatingTabBar.ets   BlankHomePage.ets（后两个为提炼模板）
   common/        ThemeMode.ets  BottomBarMaterial.ets  TravelLibrary.ets  ThemeRules.ets
-                 DefaultTitle.ets  PhotoLoadingAnimation.ets
-                 PhotoGroupDataSource.ets  PhotoPreloader.ets
+                 DefaultTitle.ets  PhotoGroupDataSource.ets  PhotoPreloader.ets
   INDEX.md       组件清单（快照路径 / 权威来源 / 用途 / sha256 / 复制依赖）
-  sync.sh        从 entry 同步 14 个权威实现到本目录（不含两个提炼模板）
+  sync.sh        从 entry 同步 13 个权威实现到本目录（不含两个提炼模板）
 ```
 
 ## 复用方式（只复制，不 import）

@@ -49,12 +49,12 @@
 - **文件**：`components/TitlePageTabs.ets`
 
 ### 8. PhotoCard —— 照片卡片（可复用列表项）
-- **一句话**：`@Reusable` 照片卡片，支持占位图/骨架屏两档加载动画和圆形多选复选框。
-- **关键参数**：`photo`(TravelPhoto)、`isSelected`、`isMultiSelecting`、`onSelect`；`loadingAnimation` 读 `AppStorage` 的照片加载动画档位。
-- **适合**：相册/影像库类网格或列表；需携带 `TravelLibrary/PhotoLoadingAnimation/PhotoPreloader` 与对应颜色、文案资源。
+- **一句话**：`@Reusable` 照片卡片，加载中显示灰色占位图 + `LoadingProgress`，支持圆形多选复选框。
+- **关键参数**：`photo`(TravelPhoto)、`isSelected`、`isMultiSelecting`、`onSelect`。
+- **适合**：相册/影像库类网格或列表；需携带 `TravelLibrary/PhotoPreloader` 与 `photo_placeholder_bg`/`home_photo` 资源。
 - **文件**：`components/PhotoCard.ets`
 
-## 工具 / 服务模块（8 个）
+## 工具 / 服务模块（7 个）
 
 ### 9. ThemeMode —— 主题模式
 - **一句话**：三态主题（system/light/dark）+ 持久化 + 状态栏联动。
@@ -86,19 +86,13 @@
 - **适合**：设置页“默认打开标题栏”选项与首页初始页签。
 - **文件**：`common/DefaultTitle.ets`
 
-### 14. PhotoLoadingAnimation —— 照片加载动画档位
-- **一句话**：照片加载动画 2 档（占位图+LoadingProgress / 骨架屏）的选项与持久化。
-- **常用 API**：`PHOTO_LOADING_OPTIONS`、`KEY_PHOTO_LOADING_ANIMATION`、`DEFAULT_PHOTO_LOADING_ANIMATION`、`savePhotoLoadingSetting`、`loadPhotoLoadingSetting`。
-- **适合**：设置页“照片加载动画”选项与 `PhotoCard` 的加载样式。
-- **文件**：`common/PhotoLoadingAnimation.ets`
-
-### 15. PhotoGroupDataSource —— 照片分组懒加载数据源
+### 14. PhotoGroupDataSource —— 照片分组懒加载数据源
 - **一句话**：`LazyForEach` 照片分组数据源，按需挂载并支持预取，降低全量 `ForEach` 的内存峰值。
 - **常用 API**：`PhotoGroupDataSource`、`notifyDataReload(groups)`、`totalCount/getData`、`prefetch/cancel`。
 - **适合**：照片分组列表、长列表的分组渲染。
 - **文件**：`common/PhotoGroupDataSource.ets`
 
-### 16. PhotoPreloader —— 图片预解码缓存
+### 15. PhotoPreloader —— 图片预解码缓存
 - **一句话**：启动时并行预解码照片为 `PixelMap` 单例缓存，首页渲染 0 延迟。
 - **常用 API**：`getInstance()`、`preload(photos, maxSize=50)`、`getCached(photoId)`、`isCached(photoId)`、`clear()`。
 - **适合**：本地照片较多的列表；与 `PhotoCard` 配合使用。
@@ -120,7 +114,6 @@
 | 相册导入与分组 | `TravelLibrary` |
 | 主题维度自动分组 | `ThemeRules` |
 | 默认打开标题栏 | `DefaultTitle` |
-| 照片加载动画档位 | `PhotoLoadingAnimation` |
 | 分组列表懒加载 | `PhotoGroupDataSource` |
 | 图片预解码缓存 | `PhotoPreloader` |
 

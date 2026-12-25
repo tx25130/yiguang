@@ -9,6 +9,10 @@
       "value": "$color:page_surface_dark"
     },
     {
+      "name": "preview_backdrop_blur",
+      "value": "#B3000000"
+    },
+    {
       "name": "floating_card_text",
       "value": "#E6FFFFFF"
     },
@@ -47,10 +51,6 @@
     {
       "name": "photo_placeholder_bg",
       "value": "#2C2C2E"
-    },
-    {
-      "name": "photo_skeleton_bg",
-      "value": "#1C1C1E"
     },
     {
       "name": "discover_selected_card_bg",

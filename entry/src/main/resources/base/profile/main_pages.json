@@ -9,6 +9,7 @@
     "pages/ProjectSettingsPage",
     "pages/FeedbackSettingsPage",
     "pages/ThanksSettingsPage",
-    "pages/UserSettingsPage"
+    "pages/UserSettingsPage",
+    "pages/AboutAppPage"
   ]
 }

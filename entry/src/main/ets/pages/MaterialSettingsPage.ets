@@ -7,10 +7,6 @@ import {
   KEY_DEFAULT_TITLE, DEFAULT_TITLE_OPTIONS, saveDefaultTitleSetting, DefaultTitleOption
 } from '../common/DefaultTitle';
 import {
-  KEY_HERO_SWITCH_ANIMATION, DEFAULT_HERO_SWITCH_ANIMATION, HERO_SWITCH_OPTIONS,
-  saveHeroSwitchSetting, HeroSwitchOption
-} from '../common/HeroSwitchAnimation';
-import {
   DEFAULT_PREVIEW_BACKDROP, KEY_PREVIEW_BACKDROP, getPreviewBackdropOptions,
   savePreviewBackdropSetting, PreviewBackdropOption
 } from '../common/PreviewBackdrop';
@@ -23,7 +19,6 @@ struct MaterialSettingsPage {
   @StorageLink(KEY_HDS_LEVEL) hdsLevel: string = DEFAULT_HDS_LEVEL;
   @StorageLink(KEY_STYLE) styleKey: string = DEFAULT_STYLE;
   @StorageLink(KEY_DEFAULT_TITLE) defaultTitleKey: string = 'place';
-  @StorageLink(KEY_HERO_SWITCH_ANIMATION) heroSwitchKey: string = DEFAULT_HERO_SWITCH_ANIMATION;
   @StorageLink(KEY_PREVIEW_BACKDROP) previewBackdropKey: string = DEFAULT_PREVIEW_BACKDROP;
   @State private settingType: string = '';
 
@@ -40,10 +35,6 @@ struct MaterialSettingsPage {
     return this.settingType === KEY_DEFAULT_TITLE;
   }
 
-  private isHeroSwitch(): boolean {
-    return this.settingType === KEY_HERO_SWITCH_ANIMATION;
-  }
-
   private isPreviewBackdrop(): boolean {
     return this.settingType === KEY_PREVIEW_BACKDROP;
   }
@@ -53,8 +44,6 @@ struct MaterialSettingsPage {
     if (context) {
       if (this.isDefaultTitle()) {
         saveDefaultTitleSetting(context, value);
-      } else if (this.isHeroSwitch()) {
-        saveHeroSwitchSetting(context, value);
       } else if (this.isPreviewBackdrop()) {
         savePreviewBackdropSetting(context, value);
       } else {
@@ -64,8 +53,6 @@ struct MaterialSettingsPage {
       let targetKey: string = KEY_HDS_LEVEL;
       if (this.isDefaultTitle()) {
         targetKey = KEY_DEFAULT_TITLE;
-      } else if (this.isHeroSwitch()) {
-        targetKey = KEY_HERO_SWITCH_ANIMATION;
       } else if (this.isPreviewBackdrop()) {
         targetKey = KEY_PREVIEW_BACKDROP;
       } else if (this.isImmersiveStyle()) {
@@ -75,22 +62,74 @@ struct MaterialSettingsPage {
     }
   }
 
+  private getOptionDescription(key: string): ResourceStr {
+    if (this.isPreviewBackdrop()) {
+      const option: PreviewBackdropOption | undefined = getPreviewBackdropOptions().find(
+        (item: PreviewBackdropOption): boolean => item.key === key);
+      return option ? option.description : '';
+    }
+    if (this.isDefaultTitle()) {
+      if (key === 'time') {
+        return $r('app.string.settings_default_title_time_desc');
+      }
+      if (key === 'theme') {
+        return $r('app.string.settings_default_title_theme_desc');
+      }
+      return $r('app.string.settings_default_title_place_desc');
+    }
+    if (this.isImmersiveStyle()) {
+      if (key === 'ultra_thin') {
+        return $r('app.string.settings_immersive_style_ultra_thin_desc');
+      }
+      if (key === 'thin') {
+        return $r('app.string.settings_immersive_style_thin_desc');
+      }
+      if (key === 'thick') {
+        return $r('app.string.settings_immersive_style_thick_desc');
+      }
+      if (key === 'ultra_thick') {
+        return $r('app.string.settings_immersive_style_ultra_thick_desc');
+      }
+      return $r('app.string.settings_immersive_style_regular_desc');
+    }
+    if (key === 'exquisite') {
+      return $r('app.string.settings_bottom_bar_material_exquisite_desc');
+    }
+    if (key === 'gentle') {
+      return $r('app.string.settings_bottom_bar_material_gentle_desc');
+    }
+    if (key === 'smooth') {
+      return $r('app.string.settings_bottom_bar_material_smooth_desc');
+    }
+    return $r('app.string.settings_bottom_bar_material_system_desc');
+  }
+
   @Builder
   optionRow(option: MaterialLevelOption) {
-    Row() {
-      Text(option.label)
-        .fontSize(16)
-        .fontColor($r('app.color.floating_card_text'))
-      Blank()
-      if (option.key === this.getCurrentValue()) {
-        SymbolGlyph($r('sys.symbol.checkmark'))
-          .fontSize(18)
-          .fontColor([$r('sys.color.icon_emphasize')])
+    Column({ space: 4 }) {
+      Row() {
+        Text(option.label)
+          .fontSize(16)
+          .fontColor($r('app.color.floating_card_text'))
+        Blank()
+        if (option.key === this.getCurrentValue()) {
+          SymbolGlyph($r('sys.symbol.checkmark'))
+            .fontSize(18)
+            .fontColor([$r('sys.color.icon_emphasize')])
+        }
       }
+      .width('100%')
+      .alignItems(VerticalAlign.Center)
+
+      Text(this.getOptionDescription(option.key))
+        .width('100%')
+        .fontSize(12)
+        .fontColor($r('sys.color.font_secondary'))
     }
     .width('100%')
-    .constraintSize({ minHeight: 50 })
-    .padding({ left: 16, right: 16 })
+    .constraintSize({ minHeight: 56 })
+    .padding({ left: 16, right: 16, top: 10, bottom: 10 })
+    .alignItems(HorizontalAlign.Start)
     .accessibilityGroup(true)
     .accessibilitySelected(option.key === this.getCurrentValue())
     .focusable(true)
@@ -102,9 +141,6 @@ struct MaterialSettingsPage {
   private getCurrentValue(): string {
     if (this.isDefaultTitle()) {
       return this.defaultTitleKey;
-    }
-    if (this.isHeroSwitch()) {
-      return this.heroSwitchKey;
     }
     if (this.isPreviewBackdrop()) {
       return this.previewBackdropKey;
@@ -138,9 +174,6 @@ struct MaterialSettingsPage {
     if (this.isDefaultTitle()) {
       return $r('app.string.settings_default_title_detail');
     }
-    if (this.isHeroSwitch()) {
-      return $r('app.string.settings_hero_switch_animation_detail');
-    }
     if (this.isPreviewBackdrop()) {
       return $r('app.string.settings_preview_backdrop_detail');
     }
@@ -151,11 +184,6 @@ struct MaterialSettingsPage {
   private getOptions(): MaterialLevelOption[] {
     if (this.isDefaultTitle()) {
       return DEFAULT_TITLE_OPTIONS.map((opt: DefaultTitleOption): MaterialLevelOption => {
-        return { key: opt.key, label: opt.label };
-      });
-    }
-    if (this.isHeroSwitch()) {
-      return HERO_SWITCH_OPTIONS.map((opt: HeroSwitchOption): MaterialLevelOption => {
         return { key: opt.key, label: opt.label };
       });
     }
@@ -181,9 +209,6 @@ struct MaterialSettingsPage {
   private getTitle(): Resource {
     if (this.isDefaultTitle()) {
       return $r('app.string.settings_default_title');
-    }
-    if (this.isHeroSwitch()) {
-      return $r('app.string.settings_hero_switch_animation');
     }
     if (this.isPreviewBackdrop()) {
       return $r('app.string.settings_preview_backdrop');

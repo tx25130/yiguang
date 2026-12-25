@@ -14,6 +14,7 @@ import letterPhotoStoreTest from './LetterPhotoStore.test'
 import previewBackdropTest from './PreviewBackdrop.test'
 import systemCalendarTest from './SystemCalendar.test'
 import timeLetterTest from './TimeLetter.test'
+import appVersionTest from './AppVersion.test'
 
 export default function testsuite() {
   abilityTest()
@@ -32,4 +33,5 @@ export default function testsuite() {
   previewBackdropTest()
   systemCalendarTest()
   timeLetterTest()
+  appVersionTest()
 }

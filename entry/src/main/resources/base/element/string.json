@@ -398,15 +398,39 @@
     },
     {
       "name": "settings_bottom_bar_material",
-      "value": "底部导航栏材质档"
+      "value": "底部导航栏材质"
     },
     {
       "name": "settings_bottom_bar_material_detail",
       "value": "调节底部悬浮导航栏的材质强度。"
     },
     {
+      "name": "settings_bottom_bar_material_exquisite_desc",
+      "value": "材质层次更明显，装饰感更强"
+    },
+    {
+      "name": "settings_bottom_bar_material_gentle_desc",
+      "value": "兼顾观感与性能"
+    },
+    {
+      "name": "settings_bottom_bar_material_smooth_desc",
+      "value": "更接近普通半透明"
+    },
+    {
+      "name": "settings_bottom_bar_material_system_desc",
+      "value": "跟随系统材质策略"
+    },
+    {
+      "name": "settings_current_value",
+      "value": "当前：%1$s"
+    },
+    {
       "name": "settings_show_discover_tab",
       "value": "底部导航栏显示发现页"
+    },
+    {
+      "name": "settings_show_discover_tab_detail",
+      "value": "开启后在底部导航栏显示发现页签"
     },
     {
       "name": "settings_immersive_style",
@@ -415,6 +439,26 @@
     {
       "name": "settings_immersive_style_detail",
       "value": "调节首页和「我的」页顶部胶囊的材质厚度。写信和读信工具条使用固定材质。"
+    },
+    {
+      "name": "settings_immersive_style_ultra_thin_desc",
+      "value": "极薄，背景透出更明显"
+    },
+    {
+      "name": "settings_immersive_style_thin_desc",
+      "value": "较薄，轻盈通透"
+    },
+    {
+      "name": "settings_immersive_style_regular_desc",
+      "value": "常规厚度，均衡自然"
+    },
+    {
+      "name": "settings_immersive_style_thick_desc",
+      "value": "较厚，胶囊边界更明显"
+    },
+    {
+      "name": "settings_immersive_style_ultra_thick_desc",
+      "value": "最厚，材质感更强"
     },
     {
       "name": "settings_preview_backdrop",
@@ -426,11 +470,23 @@
     },
     {
       "name": "settings_default_title",
-      "value": "默认打开标题栏"
+      "value": "首页默认页签"
     },
     {
       "name": "settings_default_title_detail",
-      "value": "设置首页启动时默认打开的影像库标题页签。"
+      "value": "设置启动首页时默认打开的标题页签。"
+    },
+    {
+      "name": "settings_default_title_time_desc",
+      "value": "启动时默认展示按时间分组的照片"
+    },
+    {
+      "name": "settings_default_title_place_desc",
+      "value": "启动时默认展示按地点分组的照片"
+    },
+    {
+      "name": "settings_default_title_theme_desc",
+      "value": "启动时默认展示按主题分组的照片"
     },
     {
       "name": "discover_riverside_title",
@@ -934,14 +990,6 @@
       "value": "百年茶馆与新式茶饮混居，午后座无虚席。"
     },
     {
-      "name": "settings_hero_switch_animation",
-      "value": "图片切换动画"
-    },
-    {
-      "name": "settings_hero_switch_animation_detail",
-      "value": "选择发现页顶部图片切换时的过渡动画。"
-    },
-    {
       "name": "settings_notes",
       "value": "已知问题"
     },
@@ -1102,6 +1150,110 @@
       "value": "未登录"
     },
     {
+      "name": "settings_about_app",
+      "value": "关于应用"
+    },
+    {
+      "name": "mine_entry_about_app_subtitle",
+      "value": "版本信息、GitHub 仓库与检查更新"
+    },
+    {
+      "name": "mine_user_logged_out_subtitle",
+      "value": "本机模式 · 信件与照片仅保存在本机"
+    },
+    {
+      "name": "mine_user_logged_in_subtitle",
+      "value": "已通过华为账号登录 · 数据仅保存在本机"
+    },
+    {
+      "name": "mine_group_help",
+      "value": "帮助与反馈"
+    },
+    {
+      "name": "mine_entry_features_subtitle",
+      "value": "了解首页、发现与时光的主要能力"
+    },
+    {
+      "name": "mine_entry_issues_subtitle",
+      "value": "查看已知问题与处理说明"
+    },
+    {
+      "name": "mine_entry_feedback_subtitle",
+      "value": "通过邮箱反馈问题与建议"
+    },
+    {
+      "name": "mine_entry_author_subtitle",
+      "value": "关于作者与开发目标"
+    },
+    {
+      "name": "mine_entry_thanks_subtitle",
+      "value": "致谢系统能力与参考示例"
+    },
+    {
+      "name": "about_app_version_value",
+      "value": "v%1$s · build %2$d"
+    },
+    {
+      "name": "about_app_check_update",
+      "value": "检查更新"
+    },
+    {
+      "name": "about_app_check_subtitle",
+      "value": "从 GitHub 检查最新版本"
+    },
+    {
+      "name": "about_app_checking",
+      "value": "正在检查更新…"
+    },
+    {
+      "name": "about_app_latest_title",
+      "value": "已是最新版本"
+    },
+    {
+      "name": "about_app_latest_message",
+      "value": "当前版本 v%1$s 已是最新版本。"
+    },
+    {
+      "name": "about_app_new_title",
+      "value": "发现新版本"
+    },
+    {
+      "name": "about_app_new_message",
+      "value": "发现新版本 %1$s，当前版本为 v%2$s。"
+    },
+    {
+      "name": "about_app_check_failed",
+      "value": "检查更新失败，请检查网络后重试"
+    },
+    {
+      "name": "about_app_open_failed",
+      "value": "无法打开系统浏览器"
+    },
+    {
+      "name": "about_app_view_release",
+      "value": "查看 Release"
+    },
+    {
+      "name": "about_app_known",
+      "value": "知道了"
+    },
+    {
+      "name": "about_app_repo_title",
+      "value": "GitHub 仓库"
+    },
+    {
+      "name": "about_app_repo_subtitle",
+      "value": "github.com/tx25130/yiguang"
+    },
+    {
+      "name": "about_app_release_title",
+      "value": "Release 页面"
+    },
+    {
+      "name": "about_app_release_subtitle",
+      "value": "查看版本说明与下载附件"
+    },
+    {
       "name": "settings_about_features",
       "value": "功能介绍"
     },
@@ -1117,11 +1269,7 @@
       "name": "settings_about_thanks",
       "value": "感谢"
     },
-    {
-      "name": "settings_about_version",
-      "value": "版本号"
-    },
-    {
+{
       "name": "settings_about_version_unknown",
       "value": "未知"
     },

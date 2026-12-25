@@ -1,6 +1,5 @@
 import { common } from '@kit.AbilityKit';
-import { bundleManager } from '@kit.AbilityKit';
-import { HdsListItemCard, PrefixCustomBuilder, SuffixArrow, SuffixText } from '@kit.UIDesignKit';
+import { HdsListItemCard, PrefixCustomBuilder, SuffixArrow } from '@kit.UIDesignKit';
 import { BlurredTitlePage, CONTENT_MAX_WIDTH, PAGE_SIDE_PADDING, TITLE_LIST_START_OFFSET } from '../components/BlurredTitlePage';
 import { GlassCapsule } from '../components/GlassCapsule';
 import { saveThemeMode } from '../common/ThemeMode';
@@ -19,39 +18,29 @@ import {
  */
 @Component
 export struct MineTabPage {
+  @Prop bottomInset: number = 0;
   @StorageLink('themeMode') themeMode: string = 'system';
   @StorageProp(KEY_USER_ACCOUNT_LOGGED_IN) userLoggedIn: boolean = false;
   @StorageProp(KEY_USER_ACCOUNT_NICK_NAME) userNickName: string = '';
   @StorageProp(KEY_USER_ACCOUNT_AVATAR_URI) @Watch('onUserAvatarUriChange') userAvatarUri: string = '';
   @State userAvatarLoadFailed: boolean = false;
-  @State appVersion: string = '';
 
   private pageScroller: Scroller = new Scroller();
-
-  aboutToAppear(): void {
-    try {
-      const bundleInfo = bundleManager.getBundleInfoForSelfSync(
-        bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT
-      );
-      this.appVersion = bundleInfo.versionName;
-    } catch (error) {
-      this.appVersion = '';
-    }
-  }
-
-  private versionText(): ResourceStr {
-    return this.appVersion.length > 0 ? this.appVersion : $r('app.string.settings_about_version_unknown');
-  }
 
   private onUserAvatarUriChange(): void {
     this.userAvatarLoadFailed = false;
   }
 
-  private userSecondaryText(): ResourceStr {
+  private userPrimaryText(): ResourceStr {
     if (!this.userLoggedIn) {
       return $r('app.string.settings_about_user_not_logged');
     }
     return this.userNickName.length > 0 ? this.userNickName : $r('app.string.settings_user_default_nickname');
+  }
+
+  private userSecondaryText(): Resource {
+    return this.userLoggedIn ? $r('app.string.mine_user_logged_in_subtitle') :
+      $r('app.string.mine_user_logged_out_subtitle');
   }
 
   private async setThemeMode(mode: string): Promise<void> {
@@ -139,14 +128,33 @@ export struct MineTabPage {
     .width('100%')
   }
 
-  /** 入口行与 SettingsPage.materialEntry 同款（HdsListItemCard + SuffixArrow，56 高/level8 圆角/floating_card_bg）。 */
+  /** 入口行与 SettingsPage.materialEntry 同源样式（HdsListItemCard + SuffixArrow），增加系统图标与副标题。 */
   @Builder
-  entryRow(title: Resource, url: string) {
+  entryIcon(icon: Resource) {
+    Column() {
+      SymbolGlyph(icon)
+        .fontSize(20)
+        .fontColor([$r('sys.color.icon_emphasize')])
+    }
+    .width(24)
+    .height(24)
+    .justifyContent(FlexAlign.Center)
+    .alignItems(HorizontalAlign.Center)
+  }
+
+  @Builder
+  entryRow(icon: Resource, title: Resource, subtitle: Resource, url: string) {
     ListItem() {
       HdsListItemCard({
-        textItem: { primaryText: { text: title } },
+        prefixItem: new PrefixCustomBuilder(() => {
+          this.entryIcon(icon);
+        }),
+        textItem: {
+          primaryText: { text: title },
+          secondaryText: { text: subtitle }
+        },
         suffixItem: new SuffixArrow({ color: $r('sys.color.icon_fourth') }),
-        cardHeight: 56,
+        cardHeight: 68,
         cardBorderRadius: $r('sys.float.corner_radius_level8'),
         cardBackgroundColor: $r('app.color.floating_card_bg'),
         cardPrefixMargin: 0,
@@ -164,9 +172,9 @@ export struct MineTabPage {
   userEntryAvatar() {
     if (this.userLoggedIn && this.userAvatarUri.length > 0 && !this.userAvatarLoadFailed) {
       Image(this.userAvatarUri)
-        .width(32)
-        .height(32)
-        .borderRadius(16)
+        .width(36)
+        .height(36)
+        .borderRadius(18)
         .objectFit(ImageFit.Cover)
         .draggable(false)
         .onError(() => {
@@ -174,12 +182,12 @@ export struct MineTabPage {
         })
     } else {
       SymbolGlyph($r('sys.symbol.person_crop_circle_fill'))
-        .fontSize(32)
+        .fontSize(36)
         .fontColor([this.userLoggedIn ? $r('sys.color.icon_emphasize') : $r('sys.color.icon_fourth')])
     }
   }
 
-  /** 顶部「用户」入口：显示华为账号昵称/头像，未登录显示「未登录」，点按进入用户页。 */
+  /** 顶部「用户」入口：未登录显示「未登录」，已登录显示华为账号昵称/头像。 */
   @Builder
   userEntries() {
     ListItem() {
@@ -188,7 +196,7 @@ export struct MineTabPage {
           this.userEntryAvatar();
         }),
         textItem: {
-          primaryText: { text: $r('app.string.settings_about_user') },
+          primaryText: { text: this.userPrimaryText() },
           secondaryText: { text: this.userSecondaryText() }
         },
         suffixItem: new SuffixArrow({ color: $r('sys.color.icon_fourth') }),
@@ -206,34 +214,28 @@ export struct MineTabPage {
     .width('100%')
   }
 
-  /** 版本号信息行：只读展示当前应用 versionName。 */
+  /** 帮助与反馈组：功能介绍 / 已知问题 / 反馈建议。 */
   @Builder
-  versionRow() {
-    ListItem() {
-      HdsListItemCard({
-        textItem: { primaryText: { text: $r('app.string.settings_about_version') } },
-        suffixItem: new SuffixText({ text: this.versionText() }),
-        cardHeight: 56,
-        cardBorderRadius: $r('sys.float.corner_radius_level8'),
-        cardBackgroundColor: $r('app.color.floating_card_bg'),
-        cardPrefixMargin: 0,
-        cardSuffixMargin: 0
-      })
-      .width('100%')
-    }
-    .width('100%')
+  helpEntries() {
+    this.groupHeader($r('app.string.mine_group_help'))
+    this.entryRow($r('sys.symbol.lightbulb'), $r('app.string.settings_about_features'),
+      $r('app.string.mine_entry_features_subtitle'), 'pages/FeatureSettingsPage')
+    this.entryRow($r('sys.symbol.exclamationmark_circle'), $r('app.string.settings_notes'),
+      $r('app.string.mine_entry_issues_subtitle'), 'pages/NotesSettingsPage')
+    this.entryRow($r('sys.symbol.envelope'), $r('app.string.settings_about_feedback'),
+      $r('app.string.mine_entry_feedback_subtitle'), 'pages/FeedbackSettingsPage')
   }
 
-  /** 关于组：已知问题 / 功能介绍 / 作者说明 / 反馈建议 / 感谢（均为只读二级页）+ 版本号信息。 */
+  /** 关于组：关于应用 / 作者说明 / 感谢。 */
   @Builder
   aboutEntries() {
     this.groupHeader($r('app.string.settings_group_about'))
-    this.entryRow($r('app.string.settings_notes'), 'pages/NotesSettingsPage')
-    this.entryRow($r('app.string.settings_about_features'), 'pages/FeatureSettingsPage')
-    this.entryRow($r('app.string.settings_about_project'), 'pages/ProjectSettingsPage')
-    this.entryRow($r('app.string.settings_about_feedback'), 'pages/FeedbackSettingsPage')
-    this.entryRow($r('app.string.settings_about_thanks'), 'pages/ThanksSettingsPage')
-    this.versionRow()
+    this.entryRow($r('sys.symbol.info_circle'), $r('app.string.settings_about_app'),
+      $r('app.string.mine_entry_about_app_subtitle'), 'pages/AboutAppPage')
+    this.entryRow($r('sys.symbol.person'), $r('app.string.settings_about_project'),
+      $r('app.string.mine_entry_author_subtitle'), 'pages/ProjectSettingsPage')
+    this.entryRow($r('sys.symbol.heart'), $r('app.string.settings_about_thanks'),
+      $r('app.string.mine_entry_thanks_subtitle'), 'pages/ThanksSettingsPage')
   }
 
   /** 正文：顶部用户占位入口 + 关于组列表。宽度上限/横向留白/滚动绑定渐变模糊与 SettingsPageLayout 同款；
@@ -244,6 +246,7 @@ export struct MineTabPage {
   pageBody() {
     List({ space: 12, scroller: this.pageScroller }) {
       this.userEntries()
+      this.helpEntries()
       this.aboutEntries()
     }
     .width('100%')
@@ -251,7 +254,7 @@ export struct MineTabPage {
     .constraintSize({ maxWidth: CONTENT_MAX_WIDTH })
     .padding({ left: PAGE_SIDE_PADDING, right: PAGE_SIDE_PADDING })
     .contentStartOffset(TITLE_LIST_START_OFFSET)
-    .contentEndOffset(24)
+    .contentEndOffset(this.bottomInset)
     .scrollBar(BarState.Off)
     .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
     .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])

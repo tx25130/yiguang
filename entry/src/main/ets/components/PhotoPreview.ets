@@ -10,7 +10,7 @@
 import { curves } from '@kit.ArkUI';
 import { TravelPhoto } from '../common/TravelLibrary';
 import { KEY_PREVIEW_SESSION } from '../common/PreviewSession';
-import { KEY_HERO_SWITCH_ANIMATION, DEFAULT_HERO_SWITCH_ANIMATION, heroSwitchTransition } from '../common/HeroSwitchAnimation';
+import { previewSlideTransition } from '../common/HeroSwitchAnimation';
 import {
   DEFAULT_PREVIEW_BACKDROP, KEY_PREVIEW_BACKDROP, PREVIEW_BACKDROP_BLUR,
   PREVIEW_BACKDROP_PAGE, normalizePreviewBackdropKey
@@ -41,8 +41,8 @@ export struct PhotoPreview {
   onPreviewDisappear?: () => void;
 
   @State private previewIndex: number = 0;
-  /** 滑动切图动画档位（设置 → 图片切换动画，与发现页顶部图片同源 5 档）。 */
-  @StorageLink(KEY_HERO_SWITCH_ANIMATION) heroSwitchKey: string = DEFAULT_HERO_SWITCH_ANIMATION;
+  /** 切图方向：1 下一张（右侧滑入），-1 上一张（左侧滑入）。 */
+  @State private previewSlideDirection: number = 1;
   /** 图片预览背景方式（设置 → 首页 → 图片预览背景，3 档）。 */
   @StorageLink(KEY_PREVIEW_BACKDROP) previewBackdropKey: string = DEFAULT_PREVIEW_BACKDROP;
   /** 图片缩放倍数（1.0=原始，8.0=最大）。 */
@@ -112,6 +112,7 @@ export struct PhotoPreview {
       const prevSession: number = AppStorage.get<number>(KEY_PREVIEW_SESSION) ?? 0;
       AppStorage.setOrCreate(KEY_PREVIEW_SESSION, prevSession + 1);
       this.previewIndex = this.initialIndex;
+      this.previewSlideDirection = 1;
       this.resetPose();
       this.flyInStarted = false;
       this.previewImgLoaded = false;
@@ -230,6 +231,14 @@ export struct PhotoPreview {
       }
       if (this.previewSwipeLocked) {
         const dx: number = x - this.previewStartX;
+        // 滑动过程中先更新方向，让当前图片的退场转场也在松手切图前同步到正确方向，
+        // 避免首次反向切图时旧图仍按上一次方向退场而出现左右滑入不一致。
+        if (dx !== 0) {
+          const direction: number = dx > 0 ? -1 : 1;
+          if (this.previewSlideDirection !== direction) {
+            this.previewSlideDirection = direction;
+          }
+        }
         this.edgeOffsetX = this.isBoundaryDrag(dx) ? this.boundaryResist(dx) : 0;
       }
       return;
@@ -243,6 +252,7 @@ export struct PhotoPreview {
         } else if (Math.abs(dx) > 30) {
           const next: number = dx > 0 ? this.previewIndex - 1 : this.previewIndex + 1;
           if (next >= 0 && next < this.photos.length) {
+            this.previewSlideDirection = dx > 0 ? -1 : 1;
             this.previewIndex = next;
             this.resetPose();
             if (!this.previewImgLoaded) this.playFlyIn();
@@ -380,7 +390,9 @@ export struct PhotoPreview {
             .offset({ x: this.offsetX + this.flyOffsetX + this.edgeOffsetX, y: this.offsetY + this.flyOffsetY })
             // 图片层不挂手势：切图/关闭/缩放统一由顶层 onTouch 捕获层处理（Swiper 内建横滑与图片层手势
             // 在 bindContentCover 内均收不到/争抢注入手势，实机诊断 onChange 零触发、左滑变关闭）。
-            .transition(heroSwitchTransition(this.heroSwitchKey))
+            // 首页展开图片统一按切换方向左右滑动滑入。
+            .transition(previewSlideTransition(this.previewSlideDirection,
+              this.viewWidth > 0 ? this.viewWidth : 360))
           }
         }, (photo: TravelPhoto | undefined): string => (this.previewIndex).toString() + ':' + (photo?.id ?? 'none'))
       }
@@ -391,6 +403,7 @@ export struct PhotoPreview {
         if (!this.isShow || this.zoomScale > 1) return;
         const i: number = typeof index === 'number' ? index : Number(index);
         if (i < 0 || i >= this.photos.length || i === this.previewIndex) return;
+        this.previewSlideDirection = i > this.previewIndex ? 1 : -1;
         this.previewIndex = i;
         this.resetPose();
         if (!this.previewImgLoaded) this.playFlyIn();

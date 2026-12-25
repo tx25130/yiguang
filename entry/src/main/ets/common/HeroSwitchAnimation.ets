@@ -45,6 +45,31 @@ export const HERO_SWITCH_OPTIONS: HeroSwitchOption[] = [
   }
 ];
 
+const DISCOVER_FLOAT_FADE_DURATION: number = 320;
+
+/** 首页展开图片左右滑动滑入：direction=1 下一张（从右侧滑入），direction=-1 上一张（从左侧滑入）。 */
+export function previewSlideTransition(direction: number, distance: number): TransitionEffect {
+  const range: number = distance > 0 ? distance : 360;
+  const enterX: number = direction < 0 ? -range : range;
+  const exitX: number = direction < 0 ? range : -range;
+  return TransitionEffect.asymmetric(
+    TransitionEffect.translate({ x: enterX })
+      .animation({ duration: HERO_SWITCH_DURATION, curve: Curve.EaseOut }),
+    TransitionEffect.translate({ x: exitX })
+      .animation({ duration: HERO_SWITCH_DURATION, curve: Curve.EaseOut })
+  );
+}
+
+/** 发现页顶部图片上下浮动淡入：新图自下方轻微上浮淡入，旧图向上淡出。 */
+export function discoverFloatFadeTransition(): TransitionEffect {
+  return TransitionEffect.asymmetric(
+    TransitionEffect.translate({ y: 32 }).combine(TransitionEffect.OPACITY)
+      .animation({ duration: DISCOVER_FLOAT_FADE_DURATION, curve: Curve.EaseOut }),
+    TransitionEffect.translate({ y: -32 }).combine(TransitionEffect.OPACITY)
+      .animation({ duration: DISCOVER_FLOAT_FADE_DURATION, curve: Curve.EaseOut })
+  );
+}
+
 /** 非法或未知 key 时回退默认档（淡入淡出）。 */
 export function isValidHeroSwitchKey(key: string): boolean {
   return HERO_SWITCH_OPTIONS.some((option: HeroSwitchOption): boolean => option.key === key);

@@ -343,7 +343,9 @@ struct Index {
         .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
 
         TabContent() {
-          MineTabPage()
+          MineTabPage({
+            bottomInset: TAB_BAR_HEIGHT + this.barBottomMargin + CONTENT_BOTTOM_GAP
+          })
         }
         .tabBar(this.buildTabBar(this.tabList[3], 'mine'))
         .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])

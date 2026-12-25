@@ -15,9 +15,7 @@ import {
 import {
   DiscoverPlaceView, DiscoverViewApplyResult, applyDiscoverViewLoad, discoverSourceLabel
 } from '../common/DiscoverView';
-import {
-  KEY_HERO_SWITCH_ANIMATION, DEFAULT_HERO_SWITCH_ANIMATION, heroSwitchTransition
-} from '../common/HeroSwitchAnimation';
+import { discoverFloatFadeTransition } from '../common/HeroSwitchAnimation';
 
 const LOG_DOMAIN: number = 0x0000;
 const PERF_TAG: string = 'DiscoverPerf';
@@ -39,8 +37,6 @@ export struct DiscoverPage {
   @State private columnPlaces: DiscoverPlaceView[][] = [[], []];
   // 每栏当前选中项（直接存引用，点击赋新引用即触发 hero 与选中态刷新）。
   @State private selectedPlaces: (DiscoverPlaceView | undefined)[] = [undefined, undefined];
-  // 顶部图片切换动画档位（设置 → 图片切换动画）。
-  @StorageLink(KEY_HERO_SWITCH_ANIMATION) heroSwitchKey: string = DEFAULT_HERO_SWITCH_ANIMATION;
   // 详情浮层：选中卡片再次点击打开（bindContentCover）。
   @State private detailVisible: boolean = false;
   @State private detailPlace: DiscoverPlaceView | undefined = undefined;
@@ -382,7 +378,7 @@ export struct DiscoverPage {
             this.placeImage(place)
           }
           .width('100%')
-          .transition(heroSwitchTransition(this.heroSwitchKey))
+          .transition(discoverFloatFadeTransition())
         }
       }, (place: DiscoverPlaceView | undefined): string => place ? place.id + (typeof place.image === 'string' ? place.image : '') : 'no_image')
     }

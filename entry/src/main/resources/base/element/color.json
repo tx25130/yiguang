@@ -83,6 +83,10 @@
     {
       "name": "on_accent",
       "value": "#FFFFFF"
+    },
+    {
+      "name": "widget_glass_card_bg",
+      "value": "#1A1C1C1E"
     }
   ]
 }

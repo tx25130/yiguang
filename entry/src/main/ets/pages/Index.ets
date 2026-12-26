@@ -7,6 +7,7 @@ import {
 } from '../common/ShowDiscoverTab';
 import { TAB_PAGE_ANIMATION_DURATION } from '../components/TitlePageTabs';
 import { KEY_SHARE_IMPORT_TICK } from '../common/ShareImport';
+import { KEY_WIDGET_NAV_TICK, KEY_WIDGET_TIME_HANDLED_TICK } from '../common/WidgetRoute';
 import { HomePage } from './HomePage';
 import { DiscoverPage } from './DiscoverPage';
 import { MinePage } from './MinePage';
@@ -59,6 +60,8 @@ struct Index {
   @StorageLink(KEY_PREVIEW_SESSION) @Watch('onPreviewSessionChange') previewSession: number = 0;
   /** 系统分享图片到达时切回首页，方便看到导入结果。 */
   @StorageLink(KEY_SHARE_IMPORT_TICK) @Watch('onShareImportTickChange') shareImportTick: number = 0;
+  /** 桌面卡片点击信号：切到时光页签，MinePage 再切到日历栏。 */
+  @StorageLink(KEY_WIDGET_NAV_TICK) @Watch('onWidgetNavTickChange') widgetNavTick: number = 0;
 
   onShareImportTickChange(): void {
     if (this.currentIndex !== 0) {
@@ -71,8 +74,36 @@ struct Index {
     }
   }
 
+  private onWidgetNavTickChange(): void {
+    this.handleWidgetOpenFromCard();
+  }
+
+  /** 点击桌面卡片后切到时光页签；同一次请求只处理一次。 */
+  private handleWidgetOpenFromCard(): void {
+    if (this.widgetNavTick <= 0) {
+      return;
+    }
+    const handled: number = AppStorage.get<number>(KEY_WIDGET_TIME_HANDLED_TICK) ?? 0;
+    if (this.widgetNavTick <= handled) {
+      return;
+    }
+    AppStorage.setOrCreate<number>(KEY_WIDGET_TIME_HANDLED_TICK, this.widgetNavTick);
+    const target: number = this.timeTabIndex();
+    this.clearTabDoubleTapTimer();
+    if (this.currentIndex !== target) {
+      this.currentIndex = target;
+    }
+    try {
+      this.hdsController.changeIndex(target);
+    } catch (err) {
+      // 首次构建前 controller 尚未绑定：currentIndex 已置为目标页签，首帧即显示时光页。
+      console.info(`[Index] switch time for widget failed: ${JSON.stringify(err)}`);
+    }
+  }
+
   onPageShow(): void {
     this.routeResumeTick++;
+    this.handleWidgetOpenFromCard();
   }
 
   private onPreviewSessionChange(_propName: string): void {
@@ -130,6 +161,7 @@ struct Index {
   };
 
   aboutToAppear(): void {
+    this.handleWidgetOpenFromCard();
     this.initWindow();
   }
 

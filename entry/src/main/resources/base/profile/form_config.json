@@ -1,0 +1,47 @@
+{
+  "forms": [
+    {
+      "name": "home_card_1x2",
+      "displayName": "$string:widget_display_name_1x2",
+      "description": "$string:widget_desc",
+      "src": "./ets/widget/pages/YiguangHomeCardCompact.ets",
+      "uiSyntax": "arkts",
+      "window": {
+        "designWidth": 720,
+        "autoDesignWidth": true
+      },
+      "colorMode": "auto",
+      "isDynamic": true,
+      "isDefault": true,
+      "updateEnabled": true,
+      "multiScheduledUpdateTime": "00:00,08:00,12:00,14:00,16:00,18:00,22:00",
+      "updateDuration": 1,
+      "defaultDimension": "1*2",
+      "supportDimensions": [
+        "1*2"
+      ]
+    },
+    {
+      "name": "home_card_1x2_glass",
+      "displayName": "$string:widget_display_name_1x2_glass",
+      "description": "$string:widget_desc",
+      "src": "./ets/widget/pages/YiguangHomeCardGlass.ets",
+      "uiSyntax": "arkts",
+      "window": {
+        "designWidth": 720,
+        "autoDesignWidth": true
+      },
+      "colorMode": "auto",
+      "isDynamic": true,
+      "isDefault": false,
+      "enableBlurBackground": true,
+      "updateEnabled": true,
+      "multiScheduledUpdateTime": "00:00,08:00,12:00,14:00,16:00,18:00,22:00",
+      "updateDuration": 1,
+      "defaultDimension": "1*2",
+      "supportDimensions": [
+        "1*2"
+      ]
+    }
+  ]
+}

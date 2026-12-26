@@ -10,6 +10,11 @@ import {
 import {
   DEFAULT_SHOW_DISCOVER_TAB, KEY_SHOW_DISCOVER_TAB, saveShowDiscoverTabSetting
 } from '../common/ShowDiscoverTab';
+import { formatDateTime } from '../common/TimeLetter';
+import {
+  BackupPhase, BackupRestoreSession, applyBackupRestore, backupPhaseLabel,
+  chooseAndPrepareBackupRestore, describeBackupScope, discardBackupRestore, restartApplication
+} from '../common/LocalBackup';
 import { SettingsPageLayout } from '../components/SettingsPageLayout';
 
 export interface MaterialSettingsRouteParams {
@@ -24,6 +29,8 @@ struct SettingsPage {
   @StorageLink(KEY_DEFAULT_TITLE) defaultTitleKey: string = 'place';
   @StorageLink(KEY_PREVIEW_BACKDROP) previewBackdropKey: string = 'none';
   @StorageLink(KEY_SHOW_DISCOVER_TAB) showDiscoverTab: boolean = DEFAULT_SHOW_DISCOVER_TAB;
+  @State private backupRunning: boolean = false;
+  @State private backupPhase: Resource = $r('app.string.backup_phase_preparing');
 
   private setShowDiscoverTab(isOn: boolean): void {
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
@@ -72,6 +79,99 @@ struct SettingsPage {
 
   private currentValueSubtitle(value: string): ResourceStr {
     return $r('app.string.settings_current_value', value.length > 0 ? value : '-');
+  }
+
+  private toast(message: Resource): void {
+    try {
+      this.getUIContext().getPromptAction().showToast({ message: message });
+    } catch (error) {
+      // Toast 不可用时忽略。
+    }
+  }
+
+  private hostContext(): common.UIAbilityContext | undefined {
+    return this.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
+  }
+
+  private async startRestoreBackup(): Promise<void> {
+    if (this.backupRunning) {
+      return;
+    }
+    const context: common.UIAbilityContext | undefined = this.hostContext();
+    if (!context) {
+      this.toast($r('app.string.backup_restore_invalid'));
+      return;
+    }
+    this.backupRunning = true;
+    this.backupPhase = backupPhaseLabel('reading');
+    let session: BackupRestoreSession | undefined = undefined;
+    try {
+      session = await chooseAndPrepareBackupRestore(context, (phase: BackupPhase): void => {
+        this.backupPhase = backupPhaseLabel(phase);
+      });
+    } catch (error) {
+      this.backupRunning = false;
+      this.toast($r('app.string.backup_restore_invalid'));
+      return;
+    }
+    this.backupRunning = false;
+    if (session === undefined) {
+      return;
+    }
+    this.showRestoreConfirm(context, session);
+  }
+
+  private showRestoreConfirm(context: common.UIAbilityContext, session: BackupRestoreSession): void {
+    let message: string = '';
+    try {
+      message = context.resourceManager.getStringSync(
+        $r('app.string.backup_restore_confirm_message').id,
+        formatDateTime(session.manifest.exportedAt),
+        session.manifest.appVersion,
+        describeBackupScope(context, session.manifest));
+    } catch (error) {
+      message = '';
+    }
+    this.getUIContext().showAlertDialog({
+      title: $r('app.string.backup_restore_confirm_title'),
+      message: message,
+      autoCancel: false,
+      primaryButton: {
+        value: $r('app.string.time_cancel'),
+        action: (): void => {
+          discardBackupRestore(session).catch((): void => {});
+        }
+      },
+      secondaryButton: {
+        value: $r('app.string.backup_restore_confirm_action'),
+        action: (): void => {
+          this.confirmRestore(session).catch((): void => {});
+        }
+      }
+    });
+  }
+
+  private async confirmRestore(session: BackupRestoreSession): Promise<void> {
+    const context: common.UIAbilityContext | undefined = this.hostContext();
+    if (!context) {
+      await discardBackupRestore(session);
+      this.toast($r('app.string.backup_restore_failed'));
+      return;
+    }
+    this.backupRunning = true;
+    this.backupPhase = backupPhaseLabel('restoring');
+    try {
+      await applyBackupRestore(context, session, (phase: BackupPhase): void => {
+        this.backupPhase = backupPhaseLabel(phase);
+      });
+      if (!restartApplication(context)) {
+        this.backupRunning = false;
+        this.toast($r('app.string.backup_restore_restart_failed'));
+      }
+    } catch (error) {
+      this.backupRunning = false;
+      this.toast($r('app.string.backup_restore_failed'));
+    }
   }
 
   @Builder
@@ -143,6 +243,71 @@ struct SettingsPage {
   }
 
   @Builder
+  backupEntry(icon: Resource, title: Resource, subtitle: Resource, action: () => void) {
+    ListItem() {
+      HdsListItemCard({
+        prefixItem: new PrefixCustomBuilder(() => {
+          this.entryIcon(icon);
+        }),
+        textItem: {
+          primaryText: { text: title },
+          secondaryText: { text: subtitle }
+        },
+        suffixItem: new SuffixArrow({ color: $r('sys.color.icon_fourth') }),
+        cardHeight: 68,
+        cardBorderRadius: $r('sys.float.corner_radius_level8'),
+        cardBackgroundColor: $r('app.color.floating_card_bg'),
+        cardPrefixMargin: 0,
+        cardSuffixMargin: 0,
+        onClick: (): void => {
+          if (!this.backupRunning) {
+            action();
+          }
+        }
+      })
+      .width('100%')
+    }
+    .width('100%')
+    .opacity(this.backupRunning ? 0.5 : 1)
+  }
+
+  @Builder
+  backupBusyRow() {
+    ListItem() {
+      Row({ space: 10 }) {
+        LoadingProgress()
+          .width(22)
+          .height(22)
+          .color($r('sys.color.icon_emphasize'))
+        Text(this.backupPhase)
+          .fontSize(14)
+          .fontColor($r('app.color.floating_card_text'))
+          .layoutWeight(1)
+      }
+      .width('100%')
+      .padding({ left: 16, right: 16, top: 14, bottom: 14 })
+      .borderRadius($r('sys.float.corner_radius_level8'))
+      .backgroundColor($r('app.color.floating_card_bg'))
+    }
+    .width('100%')
+  }
+
+  @Builder
+  backupNote() {
+    ListItem() {
+      Text($r('app.string.settings_backup_note'))
+        .width('100%')
+        .fontSize(12)
+        .lineHeight(18)
+        .fontColor($r('sys.color.font_secondary'))
+        .padding({ left: 16, right: 16, top: 12, bottom: 12 })
+        .borderRadius($r('sys.float.corner_radius_level8'))
+        .backgroundColor($r('app.color.floating_card_bg'))
+    }
+    .width('100%')
+  }
+
+  @Builder
   groupHeader(title: Resource) {
     ListItem() {
       Text(title)
@@ -171,6 +336,20 @@ struct SettingsPage {
     // 发现：底部导航栏显示发现页（首页预览/发现页图片切换动画已固定为方向滑入与上下浮动淡入）。
     this.groupHeader($r('app.string.settings_group_discover'))
     this.showDiscoverEntry()
+    // 数据：本地备份导出/恢复（备份包经系统文件选择器保存与读取）。
+    this.groupHeader($r('app.string.settings_group_data'))
+    this.backupEntry($r('sys.symbol.arrow_up_to_line'), $r('app.string.settings_backup_export'),
+      $r('app.string.settings_backup_export_detail'), (): void => {
+        this.getUIContext().getRouter().pushUrl({ url: 'pages/BackupExportPage' }).catch((): void => {});
+      })
+    this.backupEntry($r('sys.symbol.arrow_down_to_line'), $r('app.string.settings_backup_restore'),
+      $r('app.string.settings_backup_restore_detail'), (): void => {
+        this.startRestoreBackup().catch((): void => {});
+      })
+    if (this.backupRunning) {
+      this.backupBusyRow()
+    }
+    this.backupNote()
   }
 
   build() {

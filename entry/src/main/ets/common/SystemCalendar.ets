@@ -6,6 +6,9 @@ import { calendarManager } from '@kit.CalendarKit';
 // 本地或未获批 ACL 的构建仅声明 READ_CALENDAR；若后续在 module.json5 声明 READ_WHOLE_CALENDAR，本模块会自动优先申请。
 export const CALENDAR_READ_WHOLE_PERMISSION: Permissions = 'ohos.permission.READ_WHOLE_CALENDAR';
 export const CALENDAR_READ_PERMISSION: Permissions = 'ohos.permission.READ_CALENDAR';
+export const CALENDAR_WRITE_PERMISSION: Permissions = 'ohos.permission.WRITE_CALENDAR';
+/** 驿光创建的本地日历账户名；仅该账户下的日程允许在应用内删除。 */
+export const YIGUANG_CALENDAR_ACCOUNT_NAME: string = 'com.tx.yiguang.schedule';
 
 /** 从系统日历读取到的单次日程实例（周期日程已展开为具体实例）。 */
 export interface SystemCalendarEvent {
@@ -13,6 +16,7 @@ export interface SystemCalendarEvent {
   calendarId: number;
   eventId: number;
   calendarName: string;
+  accountName: string;
   title: string;
   startTime: number;
   endTime: number;
@@ -41,6 +45,31 @@ export function hasWholeCalendarReadPermission(context: common.UIAbilityContext)
 export function isCalendarReadPermissionGranted(context: common.UIAbilityContext): boolean {
   return hasPermission(context, CALENDAR_READ_WHOLE_PERMISSION) ||
     hasPermission(context, CALENDAR_READ_PERMISSION);
+}
+
+export function isCalendarWritePermissionGranted(context: common.UIAbilityContext): boolean {
+  return hasPermission(context, CALENDAR_WRITE_PERMISSION);
+}
+
+/** 创建日程前申请缺失的日历读写权限（普通 user_grant，无需 READ_WHOLE_CALENDAR）。 */
+export async function requestScheduleCalendarPermissions(context: common.UIAbilityContext): Promise<boolean> {
+  const missing: Permissions[] = [];
+  if (!isCalendarReadPermissionGranted(context)) {
+    missing.push(CALENDAR_READ_PERMISSION);
+  }
+  if (!isCalendarWritePermissionGranted(context)) {
+    missing.push(CALENDAR_WRITE_PERMISSION);
+  }
+  if (missing.length === 0) {
+    return true;
+  }
+  try {
+    const manager = abilityAccessCtrl.createAtManager();
+    await manager.requestPermissionsFromUser(context, missing);
+    return isCalendarReadPermissionGranted(context) && isCalendarWritePermissionGranted(context);
+  } catch {
+    return false;
+  }
 }
 
 export async function requestWholeCalendarReadPermission(context: common.UIAbilityContext): Promise<boolean> {
@@ -90,8 +119,9 @@ export async function loadSystemCalendarEvents(context: common.UIAbilityContext,
   for (const calendar of calendars) {
     try {
       const account: calendarManager.CalendarAccount = calendar.getAccount();
+      const accountName: string = typeof account.name === 'string' ? account.name : '';
       const calendarName: string = account.displayName !== undefined && account.displayName.length > 0 ?
-        account.displayName : account.name;
+        account.displayName : accountName;
       const events: calendarManager.Event[] = await calendar.queryEventInstances(startTime, endTime);
       for (const event of events) {
         if (event.id === undefined || !Number.isFinite(event.startTime) || !Number.isFinite(event.endTime)) {
@@ -118,6 +148,7 @@ export async function loadSystemCalendarEvents(context: common.UIAbilityContext,
           calendarId: calendar.id,
           eventId: event.id,
           calendarName: calendarName,
+          accountName: accountName,
           title: title,
           startTime: eventStart,
           endTime: eventEnd > eventStart ? eventEnd : eventStart + 1,
@@ -191,6 +222,41 @@ export function formatSystemEventTimeRange(event: SystemCalendarEvent): string {
   const startDate: string = pad(start.getMonth() + 1) + '-' + pad(start.getDate());
   const endDate: string = pad(end.getMonth() + 1) + '-' + pad(end.getDate());
   return startDate + ' ' + startClock + ' - ' + endDate + ' ' + endClock;
+}
+
+/** 是否为驿光本地日历账户创建的日程（可用于应用内删除/编辑）。 */
+export function isYiguangCalendarEvent(event: SystemCalendarEvent): boolean {
+  return event.accountName === YIGUANG_CALENDAR_ACCOUNT_NAME;
+}
+
+/**
+ * 删除系统日历中由驿光账户创建的日程。
+ * 仅当目标日历属于驿光账户且已授予 WRITE_CALENDAR 时执行，其它来源日程一律返回 false。
+ */
+export async function deleteYiguangSystemCalendarEvent(context: common.UIAbilityContext,
+  calendarId: number, eventId: number): Promise<boolean> {
+  if (!Number.isFinite(calendarId) || !Number.isFinite(eventId) || eventId <= 0 ||
+    !isCalendarWritePermissionGranted(context)) {
+    return false;
+  }
+  try {
+    const manager: calendarManager.CalendarManager = calendarManager.getCalendarManager(context);
+    const calendars: calendarManager.Calendar[] = await manager.getAllCalendars();
+    const target: calendarManager.Calendar | undefined = calendars.find(
+      (calendar: calendarManager.Calendar): boolean => calendar.id === calendarId);
+    if (target === undefined) {
+      return false;
+    }
+    const account: calendarManager.CalendarAccount = target.getAccount();
+    if (account.name !== YIGUANG_CALENDAR_ACCOUNT_NAME) {
+      return false;
+    }
+    await target.deleteEvent(eventId);
+    return true;
+  } catch (err) {
+    console.info(`[SystemCalendar] delete event failed: ${JSON.stringify(err)}`);
+    return false;
+  }
 }
 
 /** 打开系统日程详情/编辑页；找不到对应账户或系统拒绝时返回 false。 */

@@ -132,6 +132,19 @@ export async function requestMediaLocationPermission(context: common.UIAbilityCo
   }
 }
 
+/** 解析并校验影像库索引 JSON（兼容可选 hash/sourceUri 字段）。 */
+export function parsePhotoIndex(stored: string): TravelPhoto[] {
+  const list: TravelPhoto[] = JSON.parse(stored) as TravelPhoto[];
+  if (!Array.isArray(list) || !list.every((photo: TravelPhoto): boolean =>
+    photo !== null && typeof photo.id === 'string' && typeof photo.path === 'string' &&
+    typeof photo.takenDate === 'string' && typeof photo.place === 'string' && typeof photo.theme === 'string' &&
+    (photo.hash === undefined || typeof photo.hash === 'string') &&
+    (photo.sourceUri === undefined || typeof photo.sourceUri === 'string'))) {
+    throw new Error('Invalid photo index');
+  }
+  return list;
+}
+
 export async function loadPhotos(context: common.UIAbilityContext, strict: boolean = false): Promise<TravelPhoto[]> {
   try {
     const pref: preferences.Preferences = await preferences.getPreferences(context, PREF_NAME);
@@ -139,15 +152,7 @@ export async function loadPhotos(context: common.UIAbilityContext, strict: boole
     if (typeof stored !== 'string') {
       throw new Error('Invalid photo index');
     }
-    const list: TravelPhoto[] = JSON.parse(stored) as TravelPhoto[];
-    if (!Array.isArray(list) || !list.every((photo: TravelPhoto): boolean =>
-      photo !== null && typeof photo.id === 'string' && typeof photo.path === 'string' &&
-      typeof photo.takenDate === 'string' && typeof photo.place === 'string' && typeof photo.theme === 'string' &&
-      (photo.hash === undefined || typeof photo.hash === 'string') &&
-      (photo.sourceUri === undefined || typeof photo.sourceUri === 'string'))) {
-      throw new Error('Invalid photo index');
-    }
-    return list;
+    return parsePhotoIndex(stored);
   } catch {
     if (strict) throw new Error('Photo index unavailable');
     return [];

@@ -18,17 +18,21 @@ HarmonyOS Stage 应用（ArkTS / ArkUI）：包名 `com.tx.yiguang`，SDK 与 mo
 | :---: | :---: |
 | <img src="preview_image/discover.jpg" width="240" alt="发现" /> | <img src="preview_image/time_mailbox.jpg" width="240" alt="时光 · 信箱" /> |
 
-| 时光 · 日历 | 时光 · 收藏 · 收藏信 |
-| :---: | :---: |
-| <img src="preview_image/time_calendar.jpg" width="240" alt="时光 · 日历" /> | <img src="preview_image/time_collection_letters.jpg" width="240" alt="时光 · 收藏 · 收藏信" /> |
+| 时光 · 日历 | 新建日程 | 时光 · 收藏 · 收藏信 |
+| :---: | :---: | :---: |
+| <img src="preview_image/time_calendar.jpg" width="200" alt="时光 · 日历" /> | <img src="preview_image/schedule_edit.jpg" width="200" alt="新建日程" /> | <img src="preview_image/time_collection_letters.jpg" width="200" alt="时光 · 收藏 · 收藏信" /> |
 
 | 时光 · 收藏 · 足迹 | 我的 | 关于应用 |
 | :---: | :---: | :---: |
 | <img src="preview_image/time_collection_footprints.jpg" width="200" alt="时光 · 收藏 · 足迹" /> | <img src="preview_image/mine.jpg" width="200" alt="我的" /> | <img src="preview_image/about_app.jpg" width="200" alt="关于应用" /> |
 
-| 设置 | 设置 · 图片预览背景 |
-| :---: | :---: |
-| <img src="preview_image/settings.jpg" width="240" alt="设置" /> | <img src="preview_image/settings_preview_backdrop.jpg" width="240" alt="设置 · 图片预览背景" /> |
+| 设置 | 设置 · 本地备份 | 设置 · 图片预览背景 |
+| :---: | :---: | :---: |
+| <img src="preview_image/settings.jpg" width="200" alt="设置" /> | <img src="preview_image/settings_backup.jpg" width="200" alt="设置 · 本地备份" /> | <img src="preview_image/settings_preview_backdrop.jpg" width="200" alt="设置 · 图片预览背景" /> |
+
+| 导出本地备份 · 选择备份内容 |  |  |
+| :---: | :---: | :---: |
+| <img src="preview_image/backup_options.jpg" width="240" alt="导出本地备份 · 选择备份内容" /> | | |
 
 ## 功能概览
 
@@ -37,7 +41,8 @@ HarmonyOS Stage 应用（ArkTS / ArkUI）：包名 `com.tx.yiguang`，SDK 与 mo
 - **发现**：附近与本城热门两栏推荐，可选接入百度 Place API 2.0（配置见下），无配置/失败时回退本地数据；顶部图片切换采用上下浮动淡入；可在设置中控制底部导航栏是否显示发现页签。
 - **时光**：信箱、信纸、日历、收藏。支持本机写信/封存/到期阅读、8 套信纸模板、12 种心情、投递时间；写信页影像库支持按时间/地点/主题选择多图、导入与移除附图；回信/收信页支持影像库预览与收藏；收藏页分为「收藏信 / 足迹」，收藏信展示集邮与星标卡片，足迹以时间轴懒加载展示已读信件。
 - **我的**：用户入口支持**华为账号登录/退出**（UnionID/OpenID、昵称、头像仅保存在本机，不存授权码/idToken、未接云同步）；提供帮助与反馈（功能介绍、已知问题、反馈建议）、关于（关于应用、作者说明、感谢）；「关于应用」展示版本信息、GitHub 仓库/Release 入口并支持检查更新；右上角玻璃胶囊为主题三态循环 + 设置入口。
-- **设置**：外观（底部导航栏材质、沉浸样式）、首页（首页默认页签、图片预览背景）、发现（底部导航栏显示发现页）；列表直接显示当前选中值。
+- **设置**：外观（底部导航栏材质、沉浸样式）、首页（首页默认页签、图片预览背景）、发现（底部导航栏显示发现页）、数据（本地备份：导出时可勾选设置、信件、信件附图、旅行影像库，未勾选的数据不写入备份包；恢复只覆盖备份中包含的内容，不包含华为账号登录态和发现页缓存）；列表直接显示当前选中值。
+- **日程与桌面卡片**：在「时光 → 日历」右上角玻璃胶囊内点击新建日程图标并写入系统日历（选择开始时间后结束时间默认 +1 小时且可手动修改；首次保存申请日历权限），长按驿光创建的日程可删除并同步系统日历；桌面提供 1×2 原卡片与 1×2 玻璃卡片（后者配置系统模糊背板 + 半透明底色），展示当日未结束日程（未开始/进行中/全天：开始时间或全天 + 标题；当天已结束不显示），无当日日程时展示未来 7 天内最近日程（非当日显示 `时间(N天后)`，标题换行），都没有则显示「暂无日程」；右侧展示今日抵达信件数量（有则显示「信件 / N 封」），点击卡片打开应用并进入时光 · 日历。
 - **应用图标**：软件包使用分层图标 `AppScope/app.json5` 的 `$media:layered_image`；`upload/icon.png` 为与软件包图标一致的 216×216 单层 PNG，供上架 AppGallery Connect 上传使用。
 
 ## 本地准备

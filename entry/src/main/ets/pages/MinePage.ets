@@ -43,10 +43,14 @@ import { FootprintTimelineDataSource } from '../common/FootprintTimelineDataSour
 import { FootprintTimelineCard } from '../components/FootprintTimelineCard';
 import {
   SystemCalendarEvent, formatSystemEventTimeRange, hasWholeCalendarReadPermission,
-  isCalendarReadPermissionGranted, loadSystemCalendarEvents, openSystemCalendarEvent,
+  isCalendarReadPermissionGranted, isCalendarWritePermissionGranted, isYiguangCalendarEvent,
+  loadSystemCalendarEvents, openSystemCalendarEvent,
   requestCalendarReadPermission, requestCalendarReadPermissionOnSetting,
-  requestWholeCalendarReadPermission, systemEventsOnDay
+  requestScheduleCalendarPermissions, requestWholeCalendarReadPermission, systemEventsOnDay
 } from '../common/SystemCalendar';
+import { deleteYiguangSchedule, syncSchedulesFromCalendar } from '../common/ScheduleStore';
+import { refreshHomeCardForms } from '../common/HomeCard';
+import { KEY_WIDGET_NAV_TICK, KEY_WIDGET_CALENDAR_HANDLED_TICK } from '../common/WidgetRoute';
 
 const INACTIVE_TITLE_OPACITY: number = 0.58;
 const MAILBOX_COVER_ASPECT_RATIO: number = 16 / 9;
@@ -94,6 +98,8 @@ export struct MinePage {
   private bodyController: TextAreaController = new TextAreaController();
 
   @StorageLink(KEY_HERO_SWITCH_ANIMATION) motion: string = DEFAULT_HERO_SWITCH_ANIMATION;
+  /** 桌面卡片点击信号：切到日历栏，同一次请求只处理一次。 */
+  @StorageLink(KEY_WIDGET_NAV_TICK) @Watch('onWidgetNavTickChange') widgetNavTick: number = 0;
   @State private panelKind: string = 'paper';
   @State private statusBarHeight: number = 0;
   @State private now: number = Date.now();
@@ -167,10 +173,50 @@ export struct MinePage {
     this.detached = false;
     this.revealSeenIds = loadMailboxRevealSeen(this.contextForLetters());
     this.reload();
+    this.handleWidgetOpenFromCard();
     this.loadStatusBarHeight();
     this.loadWriteFabState();
     this.subscribeHoldingHand();
     this.clock = setInterval(() => this.tick(), 1000);
+  }
+
+  private onWidgetNavTickChange(): void {
+    this.handleWidgetOpenFromCard();
+  }
+
+  /** 桌面卡片点击后切到日历栏；若首次构建前触发则同步 currentColumnIndex 供 initialIndex 首帧生效。 */
+  private handleWidgetOpenFromCard(): void {
+    if (this.widgetNavTick <= 0) {
+      return;
+    }
+    const handled: number = AppStorage.get<number>(KEY_WIDGET_CALENDAR_HANDLED_TICK) ?? 0;
+    if (this.widgetNavTick <= handled) {
+      return;
+    }
+    AppStorage.setOrCreate<number>(KEY_WIDGET_CALENDAR_HANDLED_TICK, this.widgetNavTick);
+    this.selectCalendarColumn();
+  }
+
+  private selectCalendarColumn(): void {
+    const target: number = 1;
+    const changed: boolean = this.currentColumnIndex !== target;
+    this.currentColumnIndex = target;
+    try {
+      this.titles.scrollTo({ xOffset: Math.max(0, target - 1) * 54, yOffset: 0, animation: true });
+    } catch {
+      // 标题滚动容器尚未就绪时忽略，栏切换仍由 currentColumnIndex/initialIndex 生效。
+    }
+    if (changed) {
+      try {
+        this.pageTabsController.changeIndex(target);
+      } catch {
+        // 首次构建前 controller 尚未绑定：currentColumnIndex 已置为日历栏，initialIndex 使首帧即显示日历。
+      }
+    }
+    this.cancelRevealAnimation();
+    if (this.pageActive && this.ready) {
+      this.syncSystemCalendarEvents(true).catch(() => {});
+    }
   }
 
   private async loadStatusBarHeight(): Promise<void> {
@@ -1020,21 +1066,40 @@ export struct MinePage {
     this.day = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 9).getTime();
   }
 
+  /** 日历栏右上角胶囊内容：与「我的」页右上胶囊同规格（88×40 单胶囊内两个 40×40 按钮）。 */
   @Builder
-  todayCircleAction() {
-    Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.TEXTUAL }) {
-      // 系统 symbol 库无字符字形（sysResource 核对），以文字「今」作按钮内容。
-      Text($r('app.string.time_back_today_short'))
-        .fontSize(16)
-        .fontColor($r('sys.color.icon_emphasize'))
+  calendarCapsuleActions() {
+    Row() {
+      Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.TEXTUAL }) {
+        // 系统 symbol 库无字符字形（sysResource 核对），以文字「今」作按钮内容。
+        Text($r('app.string.time_back_today_short'))
+          .fontSize(16)
+          .fontColor($r('sys.color.icon_emphasize'))
+      }
+      .width(40)
+      .height(40)
+      .padding(0)
+      .accessibilityText($r('app.string.time_back_today'))
+      .onClick(() => {
+        this.goToday();
+      })
+
+      Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.TEXTUAL }) {
+        SymbolGlyph($r('sys.symbol.calendar_badge_plus'))
+          .fontSize(20)
+          .fontColor([$r('sys.color.icon_emphasize')])
+      }
+      .width(40)
+      .height(40)
+      .padding(0)
+      .accessibilityText($r('app.string.schedule_create'))
+      .onClick(() => {
+        this.getUIContext().getRouter().pushUrl({ url: 'pages/ScheduleEditPage' }).catch((): void => {});
+      })
     }
-    .width(40)
-    .height(40)
-    .padding(0)
-    .accessibilityText($r('app.string.time_back_today'))
-    .onClick(() => {
-      this.goToday();
-    })
+    .height('100%')
+    .alignItems(VerticalAlign.Center)
+    .padding({ left: 4, right: 4 })
   }
 
   /** 信箱列表项 */
@@ -1691,6 +1756,12 @@ export struct MinePage {
     return systemEventsOnDay(this.systemEvents, this.day);
   }
 
+  /** 行渲染 key：包含可变字段，系统日历编辑标题/地点/时间后即使 event.key 不变也会重建该行。 */
+  private systemEventRowKey(event: SystemCalendarEvent): string {
+    return event.key + '|' + event.endTime.toString() + '|' + (event.isAllDay ? '1' : '0') + '|' +
+      event.title + '|' + event.location;
+  }
+
   /** 读取当前月系统日历日程：首次进入日历栏请求权限，拒绝后由卡片按钮重新授权。 */
   private async syncSystemCalendarEvents(force: boolean = false): Promise<void> {
     if (this.detached || !this.pageActive || this.currentColumnIndex !== 1) {
@@ -1746,6 +1817,11 @@ export struct MinePage {
       }
       this.systemEvents = events;
       this.calendarLoadedMonth = monthKey;
+      syncSchedulesFromCalendar(ctx).then((synced: boolean): void => {
+        if (synced) {
+          refreshHomeCardForms(ctx).catch((): void => {});
+        }
+      }).catch((): void => {});
     } catch (err) {
       console.info(`[MinePage] load system calendar failed: ${JSON.stringify(err)}`);
     }
@@ -1774,8 +1850,85 @@ export struct MinePage {
 
   private async openSystemEventItem(event: SystemCalendarEvent): Promise<void> {
     const ok: boolean = await openSystemCalendarEvent(this.contextForLetters(), event.calendarId, event.eventId);
-    if (!ok && !this.detached) {
+    if (this.detached) {
+      return;
+    }
+    if (!ok) {
       this.toast($r('app.string.time_calendar_event_open_failed'));
+      return;
+    }
+    // openEventEditPage 的 Promise 在系统编辑页关闭后 resolve：立即重读当前月日程并刷新卡片缓存。
+    await this.syncSystemCalendarEvents(true);
+  }
+
+  private deletingSystemEventKey: string = '';
+
+  /** 日程行长按：驿光创建的日程可确认删除；其它日历来源引导到系统日历处理。 */
+  private handleSystemEventLongPress(event: SystemCalendarEvent): void {
+    if (isYiguangCalendarEvent(event)) {
+      this.getUIContext().showAlertDialog({
+        message: $r('app.string.time_calendar_delete_confirm'),
+        primaryButton: { value: $r('app.string.time_cancel'), action: () => {} },
+        secondaryButton: {
+          value: $r('app.string.time_remove'),
+          action: () => {
+            this.deleteSystemEventItem(event).catch(() => {});
+          }
+        }
+      });
+      return;
+    }
+    this.getUIContext().showAlertDialog({
+      message: $r('app.string.time_calendar_delete_other_source'),
+      primaryButton: { value: $r('app.string.time_cancel'), action: () => {} },
+      secondaryButton: {
+        value: $r('app.string.time_calendar_open_system'),
+        action: () => {
+          this.openSystemEventItem(event).catch(() => {});
+        }
+      }
+    });
+  }
+
+  /** 删除驿光创建的日程：写系统日历、同步本地缓存并刷新界面与桌面卡片。 */
+  private async deleteSystemEventItem(event: SystemCalendarEvent): Promise<void> {
+    if (this.deletingSystemEventKey.length > 0) {
+      return;
+    }
+    this.deletingSystemEventKey = event.key;
+    const ctx: common.UIAbilityContext = this.contextForLetters();
+    try {
+      let granted: boolean = isCalendarWritePermissionGranted(ctx);
+      if (!granted) {
+        granted = await requestScheduleCalendarPermissions(ctx);
+      }
+      if (!granted) {
+        if (!this.detached) {
+          this.toast($r('app.string.time_calendar_delete_permission_denied'));
+        }
+        return;
+      }
+      const deleted: boolean = await deleteYiguangSchedule(ctx, event.calendarId, event.eventId);
+      if (this.detached) {
+        return;
+      }
+      if (!deleted) {
+        this.toast($r('app.string.time_calendar_delete_failed'));
+        return;
+      }
+      this.systemEvents = this.systemEvents.filter(
+        (item: SystemCalendarEvent): boolean => item.key !== event.key);
+      this.toast($r('app.string.time_calendar_delete_success'));
+      await refreshHomeCardForms(ctx);
+      if (!this.detached) {
+        await this.syncSystemCalendarEvents(true);
+      }
+    } catch (err) {
+      if (!this.detached) {
+        this.toast($r('app.string.time_calendar_delete_failed'));
+      }
+    } finally {
+      this.deletingSystemEventKey = '';
     }
   }
 
@@ -1859,6 +2012,9 @@ export struct MinePage {
     .onClick(() => {
       this.openSystemEventItem(event).catch(() => {});
     })
+    .gesture(LongPressGesture().onAction(() => {
+      this.handleSystemEventLongPress(event);
+    }))
   }
 
   @Builder
@@ -1885,7 +2041,7 @@ export struct MinePage {
           ListItem() {
             this.systemCalendarEventRow(event)
           }
-        }, (event: SystemCalendarEvent) => event.key)
+        }, (event: SystemCalendarEvent) => this.systemEventRowKey(event))
       }
     }
   }
@@ -3502,6 +3658,11 @@ export struct MinePage {
     this.mailboxRevision++;
     this.footprintDataSource.notifyDataReload(getFootprintLetters(this.letters));
     this.syncPinnedHeight();
+    try {
+      refreshHomeCardForms(this.contextForLetters()).catch((): void => {});
+    } catch {
+      // 卡片刷新失败不影响信箱页面。
+    }
   }
 
   // Builder 实参按值传递，数据变化时同步更新统计与列表，保留外层滚动容器。
@@ -3569,12 +3730,12 @@ export struct MinePage {
       }.scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off)
       .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true }).layoutWeight(1)
       .align(Alignment.Start).height('100%')
-      // 「今」圆按钮仅日历栏显示：从胶囊分离，同沉浸材质、圆形；不与胶囊重叠（重叠会被胶囊命中区拦截）。
+      // 日历栏右上角操作：与「我的」页右上胶囊统一为 88×40 单胶囊（「今」+ 新建日程双按钮）。
       if (this.currentColumnIndex === 1) {
         GlassCapsule({
-          capsuleWidth: 40,
+          capsuleWidth: 88,
           capsuleHeight: 40,
-          content: (): void => { this.todayCircleAction(); }
+          content: (): void => { this.calendarCapsuleActions(); }
         })
       }
     }
@@ -3602,9 +3763,14 @@ export struct MinePage {
   columnPager() {
     TitlePageTabs({
       controller: this.pageTabsController,
+      initialIndex: this.currentColumnIndex,
       pages: (): void => this.titlePages(),
       onPageChange: (index: number): void => {
+        const alreadySelected: boolean = this.currentColumnIndex === index;
         this.currentColumnIndex = index;
+        if (alreadySelected) {
+          return;
+        }
         this.titles.scrollTo({ xOffset: Math.max(0, index - 1) * 54, yOffset: 0, animation: true });
         if (index === 0) {
           this.checkMailboxReveal();

@@ -14,11 +14,15 @@ import { loadUserAccount, verifyHuaweiIdState } from '../common/UserAccount';
 import { isFirstLaunchGuideShown } from '../common/FirstLaunchGuide';
 import { enqueueSharedImportUris } from '../common/ShareImport';
 import { loadLettersWithPhotoMigration } from '../common/LetterPhotoStore';
+import { refreshHomeCardForms } from '../common/HomeCard';
+import { syncSchedulesFromCalendar } from '../common/ScheduleStore';
+import { isTimeCalendarWidgetWant, notifyOpenTimeCalendar } from '../common/WidgetRoute';
 
 const DOMAIN = 0x0000;
 
 export default class EntryAbility extends UIAbility {
   private mainContentLoaded: boolean = false;
+  private mainWindowStage?: window.WindowStage;
 
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
     try {
@@ -28,11 +32,37 @@ export default class EntryAbility extends UIAbility {
     }
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onCreate');
     this.captureSharedImages(want);
+    this.handleWidgetWant(want);
   }
 
-  /** 已运行时再次从图库/其他应用分享图片到驿光：解析 URI 入队，交给首页导入。 */
+  /** 已运行时再次从图库/其他应用分享图片到驿光：解析 URI 入队，交给首页导入；同时处理卡片点击跳转。 */
   onNewWant(want: Want, launchParam: AbilityConstant.LaunchParam): void {
     this.captureSharedImages(want);
+    this.handleWidgetWant(want);
+  }
+
+  /** 点击桌面卡片：通知 UI 切到时光页日历栏；若当前覆盖着二级页则返回首页根页面。 */
+  private handleWidgetWant(want: Want): void {
+    if (!isTimeCalendarWidgetWant(want)) {
+      return;
+    }
+    notifyOpenTimeCalendar();
+    this.returnToIndexRoot();
+  }
+
+  /** 从设置/日程编辑等二级页返回 pages/Index（根页面时不做任何事）。 */
+  private returnToIndexRoot(): void {
+    if (!this.mainContentLoaded || this.mainWindowStage === undefined) {
+      return;
+    }
+    try {
+      const router = this.mainWindowStage.getMainWindowSync().getUIContext().getRouter();
+      if (router.getState().index > 1) {
+        router.back({ url: 'pages/Index' });
+      }
+    } catch (err) {
+      hilog.warn(DOMAIN, 'testTag', 'Failed to return to Index from widget. Cause: %{public}s', JSON.stringify(err));
+    }
   }
 
   /** 从系统分享 Want 解析图片记录 URI；普通启动/非分享 Want 解析失败时静默忽略。 */
@@ -61,6 +91,7 @@ export default class EntryAbility extends UIAbility {
 
   async onWindowStageCreate(windowStage: window.WindowStage): Promise<void> {
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onWindowStageCreate');
+    this.mainWindowStage = windowStage;
     await loadBottomBarSettings(this.context);
     // 同步「默认打开标题栏」设置到 AppStorage，供首页初始维度读取
     loadDefaultTitleSetting(this.context);
@@ -90,6 +121,14 @@ export default class EntryAbility extends UIAbility {
       hilog.error(DOMAIN, 'testTag', 'Failed to migrate letter photos. Cause: %{public}s', JSON.stringify(err));
     }
 
+    // 刷新桌面卡片（信件/日程缓存）并同步本应用在系统日历中创建的日程。
+    refreshHomeCardForms(this.context).catch((): void => {});
+    syncSchedulesFromCalendar(this.context).then((synced: boolean): void => {
+      if (synced) {
+        refreshHomeCardForms(this.context).catch((): void => {});
+      }
+    }).catch((): void => {});
+
     // 首次启动先进入引导页，点击「开始使用」写入标记后再进入主页。
     const startPage: string = isFirstLaunchGuideShown(this.context) ? 'pages/Index' : 'pages/GuidePage';
     windowStage.loadContent(startPage, (err) => {
@@ -110,6 +149,7 @@ export default class EntryAbility extends UIAbility {
 
   onWindowStageDestroy(): void {
     this.mainContentLoaded = false;
+    this.mainWindowStage = undefined;
     // Main window is destroyed, release UI related resources
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onWindowStageDestroy');
   }

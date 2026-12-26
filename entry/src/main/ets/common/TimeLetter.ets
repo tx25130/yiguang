@@ -155,7 +155,7 @@ async function writeLetters(context: common.UIAbilityContext, change: TimeLetter
   }
 }
 
-function parseLetters(lettersJson: preferences.ValueType): TimeLetter[] {
+export function parseLetters(lettersJson: preferences.ValueType): TimeLetter[] {
   if (typeof lettersJson !== 'string') throw new Error('Invalid mailbox');
   const letters: TimeLetter[] = JSON.parse(lettersJson);
   if (!Array.isArray(letters)) throw new Error('Invalid mailbox');

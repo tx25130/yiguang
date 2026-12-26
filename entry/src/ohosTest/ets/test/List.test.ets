@@ -15,6 +15,9 @@ import previewBackdropTest from './PreviewBackdrop.test'
 import systemCalendarTest from './SystemCalendar.test'
 import timeLetterTest from './TimeLetter.test'
 import appVersionTest from './AppVersion.test'
+import localBackupTest from './LocalBackup.test'
+import homeCardTest from './HomeCard.test'
+import scheduleTimeTest from './ScheduleTime.test'
 
 export default function testsuite() {
   abilityTest()
@@ -34,4 +37,7 @@ export default function testsuite() {
   systemCalendarTest()
   timeLetterTest()
   appVersionTest()
+  localBackupTest()
+  homeCardTest()
+  scheduleTimeTest()
 }

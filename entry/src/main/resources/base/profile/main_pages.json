@@ -10,6 +10,8 @@
     "pages/FeedbackSettingsPage",
     "pages/ThanksSettingsPage",
     "pages/UserSettingsPage",
-    "pages/AboutAppPage"
+    "pages/AboutAppPage",
+    "pages/BackupExportPage",
+    "pages/ScheduleEditPage"
   ]
 }

@@ -106,7 +106,7 @@
     },
     {
       "name": "home_import_share_hint_message",
-      "value": "大批量导入图片建议从图库选择图片分享导入(驿光已支持)"
+      "value": "一次导入较多照片时，建议先在系统图库选中照片，再分享到「驿光」，导入更快捷稳定。"
     },
     {
       "name": "home_import_share_hint_continue",
@@ -1434,6 +1434,154 @@
       "value": "关于"
     },
     {
+      "name": "settings_group_data",
+      "value": "数据"
+    },
+    {
+      "name": "settings_backup_export",
+      "value": "导出本地备份"
+    },
+    {
+      "name": "settings_backup_export_detail",
+      "value": "保存设置、信件、影像库与附图到本地文件"
+    },
+    {
+      "name": "settings_backup_restore",
+      "value": "从本地备份恢复"
+    },
+    {
+      "name": "settings_backup_restore_detail",
+      "value": "校验备份文件并覆盖当前数据"
+    },
+    {
+      "name": "settings_backup_note",
+      "value": "备份包含设置、信件、旅行影像库照片与信件附图；不包含华为账号登录态与发现页缓存。备份文件请妥善保管。"
+    },
+    {
+      "name": "backup_file_type",
+      "value": "驿光备份"
+    },
+    {
+      "name": "backup_export_scope_title",
+      "value": "备份内容"
+    },
+    {
+      "name": "backup_export_scope_intro",
+      "value": "选择要写入备份文件的内容，未勾选的数据不会写入备份包；恢复时只会覆盖备份中包含的内容。"
+    },
+    {
+      "name": "backup_item_settings",
+      "value": "设置"
+    },
+    {
+      "name": "backup_item_settings_desc",
+      "value": "主题、底栏材质、默认页签等"
+    },
+    {
+      "name": "backup_item_letters",
+      "value": "信件"
+    },
+    {
+      "name": "backup_item_letters_desc",
+      "value": "信件、草稿、收藏与足迹"
+    },
+    {
+      "name": "backup_item_letter_photos",
+      "value": "信件附图"
+    },
+    {
+      "name": "backup_item_letter_photos_desc",
+      "value": "信件中的附图副本（需备份信件）"
+    },
+    {
+      "name": "backup_item_travel_library",
+      "value": "旅行影像库"
+    },
+    {
+      "name": "backup_item_travel_library_desc",
+      "value": "首页照片与旅行影像库索引"
+    },
+    {
+      "name": "backup_export_action",
+      "value": "导出本地备份"
+    },
+    {
+      "name": "backup_export_none_selected",
+      "value": "请至少选择一项要备份的内容"
+    },
+    {
+      "name": "backup_scope_letters_count",
+      "value": "信件（%1$d 封）"
+    },
+    {
+      "name": "backup_scope_letter_photos_count",
+      "value": "信件附图（%1$d 张）"
+    },
+    {
+      "name": "backup_scope_travel_library_count",
+      "value": "旅行影像库（%1$d 张）"
+    },
+    {
+      "name": "backup_scope_separator",
+      "value": "、"
+    },
+    {
+      "name": "backup_phase_preparing",
+      "value": "正在整理备份内容…"
+    },
+    {
+      "name": "backup_phase_compressing",
+      "value": "正在压缩备份文件…"
+    },
+    {
+      "name": "backup_phase_saving",
+      "value": "请选择备份保存位置"
+    },
+    {
+      "name": "backup_phase_reading",
+      "value": "正在读取备份文件…"
+    },
+    {
+      "name": "backup_phase_verifying",
+      "value": "正在校验备份内容…"
+    },
+    {
+      "name": "backup_phase_restoring",
+      "value": "正在恢复数据…"
+    },
+    {
+      "name": "backup_export_success",
+      "value": "已导出备份：%1$s"
+    },
+    {
+      "name": "backup_export_failed",
+      "value": "导出备份失败，请检查存储空间后重试"
+    },
+    {
+      "name": "backup_restore_invalid",
+      "value": "无法读取备份文件，请确认选择了有效的驿光备份"
+    },
+    {
+      "name": "backup_restore_confirm_title",
+      "value": "恢复本地备份"
+    },
+    {
+      "name": "backup_restore_confirm_message",
+      "value": "备份时间：%1$s\n备份版本：%2$s\n备份内容：%3$s\n\n恢复后将覆盖当前备份中包含的数据，其余内容保持不变，是否继续？"
+    },
+    {
+      "name": "backup_restore_confirm_action",
+      "value": "覆盖并恢复"
+    },
+    {
+      "name": "backup_restore_failed",
+      "value": "恢复备份失败，已还原恢复前的数据"
+    },
+    {
+      "name": "backup_restore_restart_failed",
+      "value": "备份已恢复，请手动重新启动应用"
+    },
+    {
       "name": "hero_switch_fade",
       "value": "淡入淡出"
     },
@@ -1703,6 +1851,30 @@
       "value": "暂时无法打开系统日程"
     },
     {
+      "name": "time_calendar_delete_confirm",
+      "value": "确定删除这条日程吗？会同时从系统日历中移除。"
+    },
+    {
+      "name": "time_calendar_delete_other_source",
+      "value": "该日程由其他日历创建，无法在驿光内删除，请在系统日历中处理。"
+    },
+    {
+      "name": "time_calendar_open_system",
+      "value": "打开系统日历"
+    },
+    {
+      "name": "time_calendar_delete_permission_denied",
+      "value": "需要日历权限才能删除日程"
+    },
+    {
+      "name": "time_calendar_delete_failed",
+      "value": "删除日程失败，请稍后重试"
+    },
+    {
+      "name": "time_calendar_delete_success",
+      "value": "日程已删除"
+    },
+    {
       "name": "time_back_today",
       "value": "回到今天"
     },
@@ -1837,6 +2009,126 @@
     {
       "name": "letter_reminder_close",
       "value": "知道了"
+    },
+    {
+      "name": "reason_write_calendar",
+      "value": "用于在驿光中创建日程并写入系统日历"
+    },
+    {
+      "name": "widget_label",
+      "value": "驿光日程卡片"
+    },
+    {
+      "name": "widget_desc",
+      "value": "展示今日日程、下一个日程与今日信件"
+    },
+    {
+      "name": "widget_display_name_1x2",
+      "value": "驿光日程与信件（1×2）"
+    },
+    {
+      "name": "widget_display_name_1x2_glass",
+      "value": "驿光日程与信件（1×2 玻璃）"
+    },
+    {
+      "name": "card_schedule_empty",
+      "value": "暂无日程"
+    },
+    {
+      "name": "card_all_day",
+      "value": "全天"
+    },
+    {
+      "name": "card_date_year_month_day",
+      "value": "%1$d年%2$d月%3$d日"
+    },
+    {
+      "name": "card_event_line",
+      "value": "%1$s %2$s"
+    },
+    {
+      "name": "card_time_days_later",
+      "value": "%1$s(%2$d天后)"
+    },
+    {
+      "name": "card_letters_label",
+      "value": "信件"
+    },
+    {
+      "name": "card_letters_count",
+      "value": "%1$d 封"
+    },
+    {
+      "name": "card_event_untitled",
+      "value": "未命名日程"
+    },
+    {
+      "name": "schedule_create",
+      "value": "新建日程"
+    },
+    {
+      "name": "schedule_page_title",
+      "value": "新建日程"
+    },
+    {
+      "name": "schedule_page_intro",
+      "value": "日程将保存到系统日历，并展示在桌面卡片中。"
+    },
+    {
+      "name": "schedule_title_label",
+      "value": "标题"
+    },
+    {
+      "name": "schedule_title_placeholder",
+      "value": "输入日程标题"
+    },
+    {
+      "name": "schedule_date_label",
+      "value": "日期"
+    },
+    {
+      "name": "schedule_all_day_label",
+      "value": "全天"
+    },
+    {
+      "name": "schedule_all_day_desc",
+      "value": "全天日程不设置开始与结束时间"
+    },
+    {
+      "name": "schedule_start_label",
+      "value": "开始时间"
+    },
+    {
+      "name": "schedule_end_label",
+      "value": "结束时间"
+    },
+    {
+      "name": "schedule_save",
+      "value": "保存日程"
+    },
+    {
+      "name": "schedule_saving",
+      "value": "正在保存…"
+    },
+    {
+      "name": "schedule_title_required",
+      "value": "请输入日程标题"
+    },
+    {
+      "name": "schedule_time_invalid",
+      "value": "结束时间需晚于开始时间"
+    },
+    {
+      "name": "schedule_permission_denied",
+      "value": "需要日历权限才能创建日程"
+    },
+    {
+      "name": "schedule_create_failed",
+      "value": "创建日程失败，请稍后重试"
+    },
+    {
+      "name": "schedule_create_success",
+      "value": "日程已创建"
     }
   ]
 }

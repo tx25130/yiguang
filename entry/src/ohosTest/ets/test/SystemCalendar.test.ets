@@ -1,18 +1,21 @@
 import { describe, it, expect } from '@ohos/hypium';
 import {
   SystemCalendarEvent,
+  YIGUANG_CALENDAR_ACCOUNT_NAME,
   formatSystemEventTimeRange,
+  isYiguangCalendarEvent,
   systemEventOverlapsDay,
   systemEventsOnDay
 } from '../../../main/ets/common/SystemCalendar';
 
 function makeEvent(key: string, startTime: number, endTime: number, isAllDay: boolean = false,
-  title: string = ''): SystemCalendarEvent {
+  title: string = '', accountName: string = YIGUANG_CALENDAR_ACCOUNT_NAME): SystemCalendarEvent {
   return {
     key: key,
     calendarId: 1,
     eventId: 1,
     calendarName: '本地日历',
+    accountName: accountName,
     title: title,
     startTime: startTime,
     endTime: endTime,
@@ -68,6 +71,19 @@ export default function systemCalendarTest() {
       expect(formatSystemEventTimeRange(sameDay) === '09:05 - 10:30').assertTrue();
       expect(formatSystemEventTimeRange(crossDay) === '12-25 23:00 - 12-26 01:30').assertTrue();
       expect(formatSystemEventTimeRange(allDay) === '').assertTrue();
+    })
+
+    it('recognizesYiguangCalendarEvents', 0, () => {
+      const own: SystemCalendarEvent = makeEvent('own',
+        new Date(2026, 11, 25, 9).getTime(), new Date(2026, 11, 25, 10).getTime());
+      const other: SystemCalendarEvent = makeEvent('other',
+        new Date(2026, 11, 25, 9).getTime(), new Date(2026, 11, 25, 10).getTime(), false, '', 'system.default');
+      const unnamed: SystemCalendarEvent = makeEvent('unnamed',
+        new Date(2026, 11, 25, 9).getTime(), new Date(2026, 11, 25, 10).getTime(), false, '', '');
+      expect(isYiguangCalendarEvent(own)).assertTrue();
+      expect(isYiguangCalendarEvent(other)).assertFalse();
+      expect(isYiguangCalendarEvent(unnamed)).assertFalse();
+      expect(YIGUANG_CALENDAR_ACCOUNT_NAME === 'com.tx.yiguang.schedule').assertTrue();
     })
   })
 }

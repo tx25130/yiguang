@@ -79,7 +79,7 @@ function samplePhoto(): TravelPhoto {
 
 function samplePreferences(): BackupPreferences {
   return {
-    settings: { themeMode: 'light', showDiscoverTab: false, mailboxWriteFabLeft: 12 },
+    settings: { themeMode: 'light', showDiscoverTab: false, mailboxWriteFabLeft: 12, mailboxName: '我de时光邮箱' },
     letters: [sampleLetter()],
     travelPhotos: [samplePhoto()]
   };
@@ -96,6 +96,7 @@ export default function localBackupTest() {
       expect(prefs.letters.length === 1).assertTrue();
       expect(prefs.travelPhotos.length === 1).assertTrue();
       expect(prefs.settings.themeMode === 'light').assertTrue();
+      expect(prefs.settings.mailboxName === '我de时光邮箱').assertTrue();
     })
 
     it('rejectsInvalidManifestPreferencesAndReferences', 0, () => {
@@ -114,6 +115,10 @@ export default function localBackupTest() {
       const badPrefsRaw: string =
         '{"settings":{"showDiscoverTab":"yes"},"letters":[],"travelPhotos":[]}';
       expect(rejected(() => parseBackupPreferences(badPrefsRaw))).assertTrue();
+
+      const badMailboxNameRaw: string =
+        '{"settings":{"mailboxName":123},"letters":[],"travelPhotos":[]}';
+      expect(rejected(() => parseBackupPreferences(badMailboxNameRaw))).assertTrue();
 
       const escapeLetterPrefs: BackupPreferences = samplePreferences();
       escapeLetterPrefs.letters[0].photoPaths = ['letter_photos/../x.jpg'];

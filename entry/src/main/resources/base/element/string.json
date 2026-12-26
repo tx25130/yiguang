@@ -234,7 +234,7 @@
     },
     {
       "name": "time_mailbox_title",
-      "value": "用户de时光信箱"
+      "value": "我de时光邮箱"
     },
     {
       "name": "time_mailbox_status_pending",
@@ -1434,6 +1434,34 @@
       "value": "关于"
     },
     {
+      "name": "settings_group_time",
+      "value": "时光"
+    },
+    {
+      "name": "settings_mailbox_name",
+      "value": "邮箱名称"
+    },
+    {
+      "name": "settings_mailbox_name_edit_title",
+      "value": "修改邮箱名称"
+    },
+    {
+      "name": "settings_mailbox_name_edit_detail",
+      "value": "设置信箱页左上角显示的邮箱名称。"
+    },
+    {
+      "name": "settings_mailbox_name_hint",
+      "value": "最多 20 个字符，留空将使用默认名称「%1$s」。"
+    },
+    {
+      "name": "settings_mailbox_name_save",
+      "value": "保存"
+    },
+    {
+      "name": "settings_mailbox_name_saved",
+      "value": "邮箱名称已保存"
+    },
+    {
       "name": "settings_group_data",
       "value": "数据"
     },
@@ -1744,7 +1772,7 @@
     },
     {
       "name": "time_body",
-      "value": "写给过去的自己…"
+      "value": "写给未来的自己…"
     },
     {
       "name": "time_empty",
@@ -1905,6 +1933,10 @@
     {
       "name": "time_sent",
       "value": "已封存"
+    },
+    {
+      "name": "time_waiting_arrive_at",
+      "value": "将于 %1$s 抵达"
     },
     {
       "name": "time_album",

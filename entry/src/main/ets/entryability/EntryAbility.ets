@@ -10,6 +10,7 @@ import { loadDefaultTitleSetting } from '../common/DefaultTitle';
 import { loadHeroSwitchSetting } from '../common/HeroSwitchAnimation';
 import { loadPreviewBackdropSetting } from '../common/PreviewBackdrop';
 import { loadShowDiscoverTabSetting } from '../common/ShowDiscoverTab';
+import { loadMailboxNameSetting } from '../common/MailboxName';
 import { loadUserAccount, verifyHuaweiIdState } from '../common/UserAccount';
 import { isFirstLaunchGuideShown } from '../common/FirstLaunchGuide';
 import { enqueueSharedImportUris } from '../common/ShareImport';
@@ -101,6 +102,8 @@ export default class EntryAbility extends UIAbility {
     loadPreviewBackdropSetting(this.context);
     // 同步「底部导航栏显示发现页」设置到 AppStorage，供 Index 决定是否渲染发现页签
     loadShowDiscoverTabSetting(this.context);
+    // 同步信箱邮箱名称到 AppStorage，供时光页信箱封面读取
+    loadMailboxNameSetting(this.context);
     // 加载华为账号登录态并静默校验，供「我的」页与用户页显示
     loadUserAccount(this.context);
     verifyHuaweiIdState(this.context).catch(() => {

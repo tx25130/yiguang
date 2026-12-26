@@ -8,6 +8,7 @@ import {
 } from './TimeLetter';
 import { TravelPhoto, loadPhotos, parsePhotoIndex } from './TravelLibrary';
 import { loadLettersWithPhotoMigration, sanitizeLetterDirName } from './LetterPhotoStore';
+import { KEY_MAILBOX_NAME } from './MailboxName';
 
 const PREF_NAME: string = 'my_app_settings';
 const KEY_TIME_LETTERS: string = 'time_letters';
@@ -137,6 +138,7 @@ export interface BackupSettings {
   mailboxRevealSeen?: string;
   mailboxWriteFabLeft?: number;
   mailboxWriteFabBottom?: number;
+  mailboxName?: string;
 }
 
 export interface BackupPreferences {
@@ -226,6 +228,7 @@ function normalizeSettings(raw: BackupSettings): BackupSettings {
   if (raw.mailboxRevealSeen !== undefined) settings.mailboxRevealSeen = raw.mailboxRevealSeen;
   if (raw.mailboxWriteFabLeft !== undefined) settings.mailboxWriteFabLeft = raw.mailboxWriteFabLeft;
   if (raw.mailboxWriteFabBottom !== undefined) settings.mailboxWriteFabBottom = raw.mailboxWriteFabBottom;
+  if (raw.mailboxName !== undefined) settings.mailboxName = raw.mailboxName;
   return settings;
 }
 
@@ -272,6 +275,9 @@ function validateSettings(settings: BackupSettings): BackupSettings {
   if (settings.mailboxWriteFabBottom !== undefined &&
     (typeof settings.mailboxWriteFabBottom !== 'number' || !Number.isFinite(settings.mailboxWriteFabBottom) ||
       settings.mailboxWriteFabBottom < 0)) {
+    throw new Error('Invalid backup settings');
+  }
+  if (settings.mailboxName !== undefined && typeof settings.mailboxName !== 'string') {
     throw new Error('Invalid backup settings');
   }
   return normalizeSettings(settings);
@@ -542,6 +548,8 @@ function readBackupSettings(pref: preferences.Preferences): BackupSettings {
   if (writeFabLeft !== undefined && writeFabLeft >= 0) settings.mailboxWriteFabLeft = writeFabLeft;
   const writeFabBottom: number | undefined = readNumberValue(pref, KEY_WRITE_FAB_BOTTOM);
   if (writeFabBottom !== undefined && writeFabBottom >= 0) settings.mailboxWriteFabBottom = writeFabBottom;
+  const mailboxName: string | undefined = readStringValue(pref, KEY_MAILBOX_NAME);
+  if (mailboxName !== undefined) settings.mailboxName = mailboxName;
   return settings;
 }
 
@@ -582,6 +590,7 @@ function writeBackupSettings(pref: preferences.Preferences, settings: BackupSett
   writeOptionalString(pref, KEY_MAILBOX_REVEAL_SEEN, settings.mailboxRevealSeen);
   writeOptionalNumber(pref, KEY_WRITE_FAB_LEFT, settings.mailboxWriteFabLeft);
   writeOptionalNumber(pref, KEY_WRITE_FAB_BOTTOM, settings.mailboxWriteFabBottom);
+  writeOptionalString(pref, KEY_MAILBOX_NAME, settings.mailboxName);
 }
 
 function capturePrefSnapshot(pref: preferences.Preferences): RestorePrefSnapshot {

@@ -11,6 +11,7 @@ import {
 } from '../common/PhotoGrouping';
 import { KEY_HERO_SWITCH_ANIMATION, DEFAULT_HERO_SWITCH_ANIMATION, heroSwitchTransition } from '../common/HeroSwitchAnimation';
 import { loadMailboxRevealSeen, saveMailboxRevealSeen } from '../common/MailboxReveal';
+import { KEY_MAILBOX_NAME } from '../common/MailboxName';
 import { abilityAccessCtrl, common, Permissions } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { display, window, uiMaterial } from '@kit.ArkUI';
@@ -98,6 +99,7 @@ export struct MinePage {
   private bodyController: TextAreaController = new TextAreaController();
 
   @StorageLink(KEY_HERO_SWITCH_ANIMATION) motion: string = DEFAULT_HERO_SWITCH_ANIMATION;
+  @StorageLink(KEY_MAILBOX_NAME) mailboxName: string = '';
   /** 桌面卡片点击信号：切到日历栏，同一次请求只处理一次。 */
   @StorageLink(KEY_WIDGET_NAV_TICK) @Watch('onWidgetNavTickChange') widgetNavTick: number = 0;
   @State private panelKind: string = 'paper';
@@ -160,6 +162,12 @@ export struct MinePage {
   private revealQueue: TimeLetter[] = [];
   private revealCurrent?: TimeLetter;
   private revealTimers: number[] = [];
+  private keyboardHeightPx: number = 0;
+  @State private editorKeyboardInset: number = 0;
+  private bodyFocused: boolean = false;
+  private caretRevealTimer: number = -1;
+  private keyboardWindow?: window.Window;
+  private keyboardHeightListener?: (height: number) => void;
 
   private contextForLetters(): common.UIAbilityContext {
     return this.getUIContext().getHostContext() as common.UIAbilityContext;
@@ -175,6 +183,7 @@ export struct MinePage {
     this.reload();
     this.handleWidgetOpenFromCard();
     this.loadStatusBarHeight();
+    this.bindKeyboardHeight();
     this.loadWriteFabState();
     this.subscribeHoldingHand();
     this.clock = setInterval(() => this.tick(), 1000);
@@ -235,27 +244,103 @@ export struct MinePage {
     return TITLE_LIST_START_OFFSET + this.statusBarHeight;
   }
 
-  /** 把光标所在行带进写信页可视区：List 接管滚动后系统不再自动补偿键盘遮挡。 */
-  private revealCaret(): void {
-    setTimeout(() => {
+  /** 监听主窗口输入法高度：键盘弹出/收起时更新可视区下边界并重新定位光标。 */
+  private async bindKeyboardHeight(): Promise<void> {
+    try {
+      const context = this.contextForLetters();
+      const win = await window.getLastWindow(context);
+      if (this.detached) return;
+      this.keyboardWindow = win;
+      const listener = (height: number): void => {
+        const next: number = Number.isFinite(height) && height > 0 ? Math.round(height) : 0;
+        if (this.keyboardHeightPx === next) return;
+        this.keyboardHeightPx = next;
+        if (next > 0) {
+          this.revealCaret(80);
+        } else {
+          this.editorKeyboardInset = 0;
+        }
+      };
+      this.keyboardHeightListener = listener;
+      win.on('keyboardHeightChange', listener);
+      try {
+        const area = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_KEYBOARD);
+        const h: number = area && area.bottomRect ? area.bottomRect.height : 0;
+        this.keyboardHeightPx = Number.isFinite(h) && h > 0 ? h : 0;
+      } catch {
+        this.keyboardHeightPx = 0;
+      }
+    } catch {
+      this.keyboardHeightPx = 0;
+    }
+  }
+
+  private unbindKeyboardHeight(): void {
+    const win = this.keyboardWindow;
+    const listener = this.keyboardHeightListener;
+    this.keyboardWindow = undefined;
+    this.keyboardHeightListener = undefined;
+    this.keyboardHeightPx = 0;
+    if (win && listener) {
+      try {
+        win.off('keyboardHeightChange', listener);
+      } catch {
+        // 窗口已销毁时忽略解绑异常。
+      }
+    }
+  }
+
+  /** 把光标所在行带进写信页可视区：List 接管滚动后需显式避开输入法键盘/底部工具条。 */
+  private revealCaret(delay: number = 48): void {
+    if (!this.bodyFocused || this.caretRevealTimer !== -1) return;
+    this.caretRevealTimer = setTimeout(() => {
+      this.caretRevealTimer = -1;
+      if (this.detached || !this.visible || !this.bodyFocused) return;
       try {
         const caret = this.bodyController.getCaretOffset();
         if (!caret) return;
-        const utils = this.getUIContext().getComponentUtils();
+        const ui = this.getUIContext();
+        const utils = ui.getComponentUtils();
         const body = utils.getRectangleById('letterBody');
         const list = utils.getRectangleById('letterList');
-        const linePx = this.getUIContext().vp2px(28);
-        const limitBottom = list.windowOffset.y + list.size.height - linePx;
-        const caretTop = body.windowOffset.y + caret.y;
-        if (caretTop > limitBottom) {
-          this.letterScroller.scrollBy(0, this.getUIContext().px2vp(caretTop - limitBottom));
-        } else if (caretTop < list.windowOffset.y + linePx) {
-          this.letterScroller.scrollBy(0, -this.getUIContext().px2vp(list.windowOffset.y + linePx - caretTop));
+        const linePx: number = ui.vp2px(28);
+        const topBound: number = list.windowOffset.y + ui.vp2px(this.listStartOffset()) + ui.vp2px(8);
+        const listBottom: number = list.windowOffset.y + list.size.height;
+        let bottomBound: number = listBottom - ui.vp2px(16);
+        if (this.keyboardHeightPx > 0) {
+          let screenHeightPx: number = listBottom;
+          try {
+            screenHeightPx = display.getDefaultDisplaySync().height;
+          } catch {
+            // 获取屏幕高度失败时沿用 List 底边作为窗口底边。
+          }
+          const keyboardTop: number = screenHeightPx - this.keyboardHeightPx;
+          const inset: number = Math.ceil(ui.px2vp(Math.max(0, listBottom - keyboardTop)));
+          if (inset !== this.editorKeyboardInset) {
+            // 展开到安全区的 List 可能保有键盘背后的布局高度，先放开末端滚动范围。
+            this.editorKeyboardInset = inset;
+            this.revealCaret();
+            return;
+          }
+          bottomBound = Math.min(listBottom, keyboardTop) - ui.vp2px(16);
+        } else {
+          const dockTop: number = listBottom - ui.vp2px(70 + this.navigationIndicatorHeight);
+          if (dockTop < bottomBound) {
+            bottomBound = dockTop;
+          }
+        }
+        if (bottomBound <= topBound) return;
+        const caretTop: number = body.windowOffset.y + caret.y;
+        const caretBottom: number = caretTop + linePx;
+        if (caretBottom > bottomBound) {
+          this.letterScroller.scrollBy(0, ui.px2vp(caretBottom - bottomBound));
+        } else if (caretTop < topBound) {
+          this.letterScroller.scrollBy(0, -ui.px2vp(topBound - caretTop));
         }
       } catch {
         // 布局未就绪时拿不到组件矩形：本次不补偿，输入照常。
       }
-    }, 32);
+    }, delay);
   }
 
   private tick(): void {
@@ -279,7 +364,10 @@ export struct MinePage {
   aboutToDisappear(): void {
     clearInterval(this.clock);
     clearTimeout(this.autosave);
+    clearTimeout(this.caretRevealTimer);
+    this.caretRevealTimer = -1;
     this.clearRevealTimers();
+    this.unbindKeyboardHeight();
     this.unsubscribeHoldingHand();
     this.detached = true;
     if (this.visible && !this.closing && this.active.status === 'draft' && this.hasDraft(this.active)) {
@@ -1321,7 +1409,9 @@ export struct MinePage {
         Image(this.letterImage(letter))
           .width(52).height(52).objectFit(ImageFit.Cover).borderRadius(10)
         Column({ space: 4 }) {
-          Text(letter.title || $r('app.string.time_untitled'))
+          Text(letter.status === 'waiting' ?
+            $r('app.string.time_waiting_arrive_at', formatDateTime(letter.arriveAt)) :
+            (letter.title || $r('app.string.time_untitled')))
             .fontSize(15)
             .fontWeight(FontWeight.Medium)
             .fontColor($r('app.color.floating_card_text'))
@@ -1448,7 +1538,7 @@ export struct MinePage {
   mailboxCover() {
     Column() {
       Row({ space: 8 }) {
-        Text($r('app.string.time_mailbox_title'))
+        Text(this.mailboxName.length > 0 ? this.mailboxName : $r('app.string.time_mailbox_title'))
           .fontSize(17)
           .fontWeight(FontWeight.Medium)
           .fontColor($r('app.color.floating_card_text'))
@@ -3388,10 +3478,22 @@ export struct MinePage {
               // 去掉输入框默认圆角，避免透明背景时左上/左下圆角裁切文字。
               .borderRadius(0)
               .padding({ left: 0, right: 0, top: 0, bottom: 0 })
-              // 滚动交给 List 后系统不再自动把光标带入视野：输入后自行把光标行带回可视区。
+              .onFocus((): void => {
+                this.bodyFocused = true;
+                this.revealCaret();
+              })
+              .onBlur((): void => {
+                this.bodyFocused = false;
+                clearTimeout(this.caretRevealTimer);
+                this.caretRevealTimer = -1;
+              })
+              // 滚动交给 List 后系统不再自动把光标带入视野：输入/点选移动光标后自行带回可视区。
               .onChange((v: string) => {
                 this.active.content = v;
                 this.changed();
+                this.revealCaret();
+              })
+              .onTextSelectionChange((_selectionStart: number, _selectionEnd: number): void => {
                 this.revealCaret();
               })
           }
@@ -3406,8 +3508,8 @@ export struct MinePage {
       .constraintSize({ maxWidth: CONTENT_MAX_WIDTH })
       .clip(true)
       .contentStartOffset(this.listStartOffset())
-      // 末尾留白让开全出血工具条与手势区。
-      .contentEndOffset(100 + this.navigationIndicatorHeight)
+      // 末尾留白让开工具条、手势区，以及 List 仍布局在键盘背后的部分。
+      .contentEndOffset(100 + this.navigationIndicatorHeight + this.editorKeyboardInset)
       .scrollBar(BarState.Off)
       .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
       .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])

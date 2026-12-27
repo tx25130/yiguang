@@ -5,7 +5,8 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import {
   YIGUANG_CALENDAR_ACCOUNT_NAME,
   deleteYiguangSystemCalendarEvent,
-  isCalendarReadPermissionGranted
+  isCalendarReadPermissionGranted,
+  normalizeAllDayEventRange
 } from './SystemCalendar';
 
 const DOMAIN: number = 0x0000;
@@ -24,11 +25,76 @@ export interface YiguangSchedule {
   isAllDay: boolean;
 }
 
+/** 日程提醒选项 key，对应系统日历「添加提醒」预设（好记且便于持久化/测试）。 */
+export type ScheduleReminderKey = 'none' | 'at_start' | '5m' | '10m' | '15m' | '30m' | '1h' | '2h' | '1d' | '2d' | '1w';
+
+/** 日程重复选项 key，对应系统日历「重复」预设。 */
+export type ScheduleRepeatKey = 'none' | 'daily' | 'weekly' | 'monthly' | 'yearly';
+
+/** 新建日程默认提醒与系统日历一致：提前 10 分钟；默认不重复。 */
+export const DEFAULT_SCHEDULE_REMINDER_KEY: ScheduleReminderKey = '10m';
+export const DEFAULT_SCHEDULE_REPEAT_KEY: ScheduleRepeatKey = 'none';
+
+/** 新建日程页路由参数：日历页当前选中的日期（毫秒时间戳）。 */
+export interface ScheduleEditRouteParams {
+  day?: number;
+}
+
+/** 新建日程成功后写入的待消费信号：应用内日历应跳转/刷新到的日期。 */
+export const KEY_SCHEDULE_CREATED_DAY: string = 'scheduleCreatedDay';
+
 export interface NewScheduleInput {
   title: string;
   startTime: number;
   endTime: number;
   isAllDay: boolean;
+  reminderKey?: ScheduleReminderKey;
+  repeatKey?: ScheduleRepeatKey;
+}
+
+/** 提醒选项 key → 系统日历 Event.reminderTime（提前分钟数）；none 返回 undefined 表示不写提醒。 */
+export function reminderMinutesBefore(key: ScheduleReminderKey): number | undefined {
+  switch (key) {
+    case 'at_start':
+      return 0;
+    case '5m':
+      return 5;
+    case '10m':
+      return 10;
+    case '15m':
+      return 15;
+    case '30m':
+      return 30;
+    case '1h':
+      return 60;
+    case '2h':
+      return 120;
+    case '1d':
+      return 1440;
+    case '2d':
+      return 2880;
+    case '1w':
+      return 10080;
+    default:
+      return undefined;
+  }
+}
+
+/** 重复选项 key → 系统日历 Event.recurrenceRule；none 返回 undefined 表示不重复。 */
+export function recurrenceRuleFor(key: ScheduleRepeatKey): calendarManager.RecurrenceRule | undefined {
+  if (key === 'daily') {
+    return { recurrenceFrequency: calendarManager.RecurrenceFrequency.DAILY };
+  }
+  if (key === 'weekly') {
+    return { recurrenceFrequency: calendarManager.RecurrenceFrequency.WEEKLY };
+  }
+  if (key === 'monthly') {
+    return { recurrenceFrequency: calendarManager.RecurrenceFrequency.MONTHLY };
+  }
+  if (key === 'yearly') {
+    return { recurrenceFrequency: calendarManager.RecurrenceFrequency.YEARLY };
+  }
+  return undefined;
 }
 
 export interface ScheduleClockTime {
@@ -182,17 +248,25 @@ export async function syncSchedulesFromCalendar(context: common.UIAbilityContext
       if (event.id === undefined || !Number.isFinite(event.startTime) || !Number.isFinite(event.endTime)) {
         continue;
       }
-      const startTime: number = typeof event.instanceStartTime === 'number' ? event.instanceStartTime : event.startTime;
-      const endTime: number = typeof event.instanceEndTime === 'number' ? event.instanceEndTime : event.endTime;
+      const isAllDay: boolean = event.isAllDay === true;
+      let startTime: number = typeof event.instanceStartTime === 'number' ? event.instanceStartTime : event.startTime;
+      let endTime: number = typeof event.instanceEndTime === 'number' ? event.instanceEndTime : event.endTime;
       if (!Number.isFinite(startTime) || !Number.isFinite(endTime)) {
         continue;
+      }
+      if (isAllDay) {
+        const normalized: number[] = normalizeAllDayEventRange(startTime, endTime);
+        startTime = normalized[0];
+        endTime = normalized[1];
+      } else if (endTime <= startTime) {
+        endTime = startTime + 1;
       }
       list.push({
         id: event.id,
         title: typeof event.title === 'string' ? event.title.trim() : '',
         startTime: startTime,
-        endTime: endTime > startTime ? endTime : startTime + 1,
-        isAllDay: event.isAllDay === true
+        endTime: endTime,
+        isAllDay: isAllDay
       });
     }
     saveCachedSchedules(context, list);
@@ -221,6 +295,15 @@ export async function createScheduleEvent(context: common.UIAbilityContext,
     endTime: input.endTime,
     isAllDay: input.isAllDay
   };
+  const reminderMinutes: number | undefined = reminderMinutesBefore(input.reminderKey ?? 'none');
+  if (reminderMinutes !== undefined) {
+    event.reminderTime = [reminderMinutes];
+  }
+  const recurrenceRule: calendarManager.RecurrenceRule | undefined =
+    recurrenceRuleFor(input.repeatKey ?? 'none');
+  if (recurrenceRule !== undefined) {
+    event.recurrenceRule = recurrenceRule;
+  }
   const eventId: number = await calendar.addEvent(event);
   if (!(eventId > 0)) {
     throw new Error('Create schedule failed');

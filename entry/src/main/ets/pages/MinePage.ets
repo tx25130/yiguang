@@ -49,7 +49,12 @@ import {
   requestCalendarReadPermission, requestCalendarReadPermissionOnSetting,
   requestScheduleCalendarPermissions, requestWholeCalendarReadPermission, systemEventsOnDay
 } from '../common/SystemCalendar';
-import { deleteYiguangSchedule, syncSchedulesFromCalendar } from '../common/ScheduleStore';
+import {
+  deleteYiguangSchedule,
+  KEY_SCHEDULE_CREATED_DAY,
+  ScheduleEditRouteParams,
+  syncSchedulesFromCalendar
+} from '../common/ScheduleStore';
 import { refreshHomeCardForms } from '../common/HomeCard';
 import { KEY_WIDGET_NAV_TICK, KEY_WIDGET_CALENDAR_HANDLED_TICK } from '../common/WidgetRoute';
 
@@ -687,8 +692,25 @@ export struct MinePage {
 
   private onRouteResume(): void {
     this.checkMailboxReveal();
+    this.applyCreatedScheduleDay();
     if (this.pageActive && this.currentColumnIndex === 1) {
       this.syncSystemCalendarEvents(true).catch(() => {});
+    }
+  }
+
+  /** 新建日程返回后：跳到刚创建的日期并回到日历列表顶部，保证新日程立即可见。 */
+  private applyCreatedScheduleDay(): void {
+    const createdDay: number = AppStorage.get<number>(KEY_SCHEDULE_CREATED_DAY) ?? 0;
+    if (!Number.isFinite(createdDay) || createdDay <= 0) {
+      return;
+    }
+    AppStorage.setOrCreate<number>(KEY_SCHEDULE_CREATED_DAY, 0);
+    const d: Date = new Date(createdDay);
+    this.day = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 9).getTime();
+    try {
+      this.columnScrollers[1].scrollTo({ xOffset: 0, yOffset: -TITLE_LIST_START_OFFSET, animation: false });
+    } catch {
+      // 列表未就绪时忽略。
     }
   }
 
@@ -1182,7 +1204,9 @@ export struct MinePage {
       .padding(0)
       .accessibilityText($r('app.string.schedule_create'))
       .onClick(() => {
-        this.getUIContext().getRouter().pushUrl({ url: 'pages/ScheduleEditPage' }).catch((): void => {});
+        const params: ScheduleEditRouteParams = { day: this.day };
+        this.getUIContext().getRouter().pushUrl({ url: 'pages/ScheduleEditPage', params: params })
+          .catch((): void => {});
       })
     }
     .height('100%')
@@ -1830,6 +1854,11 @@ export struct MinePage {
     return this.onDay(this.day);
   }
 
+  /** 日历日期下划线：当日有已抵达信件或日程（含驿光日程/系统日历日程）即标注。 */
+  private dayHasScheduleOrLetter(day: number): boolean {
+    return this.onDay(day).length > 0 || systemEventsOnDay(this.systemEvents, day).length > 0;
+  }
+
   private calendarMonthKey(): string {
     const d: Date = new Date(this.day);
     return d.getFullYear().toString() + '-' + (d.getMonth() + 1).toString();
@@ -2180,7 +2209,8 @@ export struct MinePage {
                     .fontSize(15).textAlign(TextAlign.Center)
                     .height(this.sameDay(d, this.day) ? 32 : 44)
                     .width(this.sameDay(d, this.day) ? 32 : '100%')
-                    .decoration({ type: this.onDay(d).length ? TextDecorationType.Underline : TextDecorationType.None })
+                    .decoration({ type: this.dayHasScheduleOrLetter(d) ?
+                      TextDecorationType.Underline : TextDecorationType.None })
                     .borderRadius(this.sameDay(d, this.day) ? 16 : 12)
                     .backgroundColor(this.sameDay(d, this.day) ?
                       $r('sys.color.icon_emphasize') : Color.Transparent)

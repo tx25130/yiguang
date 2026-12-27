@@ -75,15 +75,15 @@ struct NotesSettingsPage {
       fixed: false
     });
     time.push({
-      key: 'system_calendar_sync',
-      title: $r('app.string.settings_notes_issue_system_calendar_sync'),
-      detail: $r('app.string.settings_notes_issue_system_calendar_sync_detail'),
-      fixed: false
-    });
-    time.push({
       key: 'agent_notification',
       title: $r('app.string.settings_notes_issue_agent_notification'),
       detail: $r('app.string.settings_notes_issue_agent_notification_detail'),
+      fixed: false
+    });
+    time.push({
+      key: 'live_view_notification',
+      title: $r('app.string.settings_notes_issue_live_view_notification'),
+      detail: $r('app.string.settings_notes_issue_live_view_notification_detail'),
       fixed: false
     });
     const ungrouped: NotesIssue[] = [];
@@ -97,12 +97,6 @@ struct NotesSettingsPage {
       key: 'scan',
       title: $r('app.string.settings_notes_issue_scan'),
       detail: $r('app.string.settings_notes_issue_scan_detail'),
-      fixed: false
-    });
-    ungrouped.push({
-      key: 'huawei_account_login',
-      title: $r('app.string.settings_notes_issue_huawei_account_login'),
-      detail: $r('app.string.settings_notes_issue_huawei_account_login_detail'),
       fixed: false
     });
     const groups: NotesIssueGroup[] = [];

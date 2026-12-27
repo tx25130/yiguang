@@ -19,6 +19,7 @@ import localBackupTest from './LocalBackup.test'
 import homeCardTest from './HomeCard.test'
 import scheduleTimeTest from './ScheduleTime.test'
 import mailboxNameTest from './MailboxName.test'
+import scheduleOptionsTest from './ScheduleOptions.test'
 
 export default function testsuite() {
   abilityTest()
@@ -42,4 +43,5 @@ export default function testsuite() {
   homeCardTest()
   scheduleTimeTest()
   mailboxNameTest()
+  scheduleOptionsTest()
 }

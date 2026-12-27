@@ -1,8 +1,28 @@
 import { common } from '@kit.AbilityKit';
 import { SettingsPageLayout } from '../components/SettingsPageLayout';
 import { requestScheduleCalendarPermissions } from '../common/SystemCalendar';
-import { createScheduleEvent, defaultEndClock, ScheduleClockTime } from '../common/ScheduleStore';
+import {
+  createScheduleEvent,
+  defaultEndClock,
+  DEFAULT_SCHEDULE_REMINDER_KEY,
+  DEFAULT_SCHEDULE_REPEAT_KEY,
+  KEY_SCHEDULE_CREATED_DAY,
+  ScheduleClockTime,
+  ScheduleEditRouteParams,
+  ScheduleReminderKey,
+  ScheduleRepeatKey
+} from '../common/ScheduleStore';
 import { refreshHomeCardForms } from '../common/HomeCard';
+
+interface ScheduleReminderOption {
+  key: ScheduleReminderKey;
+  label: Resource;
+}
+
+interface ScheduleRepeatOption {
+  key: ScheduleRepeatKey;
+  label: Resource;
+}
 
 @Entry
 @Component
@@ -14,7 +34,18 @@ struct ScheduleEditPage {
   @State private startMinute: number = 0;
   @State private endHour: number = 10;
   @State private endMinute: number = 0;
+  @State private reminderKey: ScheduleReminderKey = DEFAULT_SCHEDULE_REMINDER_KEY;
+  @State private repeatKey: ScheduleRepeatKey = DEFAULT_SCHEDULE_REPEAT_KEY;
   @State private saving: boolean = false;
+
+  aboutToAppear(): void {
+    const params = this.getUIContext().getRouter().getParams() as ScheduleEditRouteParams | undefined;
+    const selectedDay: number | undefined = params?.day;
+    if (typeof selectedDay === 'number' && Number.isFinite(selectedDay)) {
+      const d: Date = new Date(selectedDay);
+      this.day = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12).getTime();
+    }
+  }
 
   private toast(message: Resource): void {
     try {
@@ -48,6 +79,87 @@ struct ScheduleEditPage {
       end: new Date(2100, 11, 31),
       onDateAccept: (value: Date): void => {
         this.day = new Date(value.getFullYear(), value.getMonth(), value.getDate(), 12).getTime();
+      }
+    });
+  }
+
+  private reminderOptions(): ScheduleReminderOption[] {
+    return [
+      { key: 'none', label: $r('app.string.schedule_reminder_none') },
+      { key: 'at_start', label: $r('app.string.schedule_reminder_at_start') },
+      { key: '5m', label: $r('app.string.schedule_reminder_5m') },
+      { key: '10m', label: $r('app.string.schedule_reminder_10m') },
+      { key: '15m', label: $r('app.string.schedule_reminder_15m') },
+      { key: '30m', label: $r('app.string.schedule_reminder_30m') },
+      { key: '1h', label: $r('app.string.schedule_reminder_1h') },
+      { key: '2h', label: $r('app.string.schedule_reminder_2h') },
+      { key: '1d', label: $r('app.string.schedule_reminder_1d') },
+      { key: '2d', label: $r('app.string.schedule_reminder_2d') },
+      { key: '1w', label: $r('app.string.schedule_reminder_1w') }
+    ];
+  }
+
+  private repeatOptions(): ScheduleRepeatOption[] {
+    return [
+      { key: 'none', label: $r('app.string.schedule_repeat_none') },
+      { key: 'daily', label: $r('app.string.schedule_repeat_daily') },
+      { key: 'weekly', label: $r('app.string.schedule_repeat_weekly') },
+      { key: 'monthly', label: $r('app.string.schedule_repeat_monthly') },
+      { key: 'yearly', label: $r('app.string.schedule_repeat_yearly') }
+    ];
+  }
+
+  private resourceText(label: Resource): string {
+    try {
+      const context = this.getUIContext().getHostContext();
+      return context ? context.resourceManager.getStringSync(label.id) : '';
+    } catch (error) {
+      return '';
+    }
+  }
+
+  private reminderLabel(): Resource {
+    const option: ScheduleReminderOption | undefined = this.reminderOptions().find(
+      (item: ScheduleReminderOption): boolean => item.key === this.reminderKey);
+    return option ? option.label : $r('app.string.schedule_reminder_none');
+  }
+
+  private repeatLabel(): Resource {
+    const option: ScheduleRepeatOption | undefined = this.repeatOptions().find(
+      (item: ScheduleRepeatOption): boolean => item.key === this.repeatKey);
+    return option ? option.label : $r('app.string.schedule_repeat_none');
+  }
+
+  private openReminderPicker(): void {
+    const options: ScheduleReminderOption[] = this.reminderOptions();
+    const selected: number = options.findIndex(
+      (item: ScheduleReminderOption): boolean => item.key === this.reminderKey);
+    this.getUIContext().showTextPickerDialog({
+      range: options.map((item: ScheduleReminderOption): string => this.resourceText(item.label)),
+      selected: selected >= 0 ? selected : 0,
+      canLoop: false,
+      onAccept: (value: TextPickerResult): void => {
+        const index: number = typeof value.index === 'number' ? value.index : -1;
+        if (index >= 0 && index < options.length) {
+          this.reminderKey = options[index].key;
+        }
+      }
+    });
+  }
+
+  private openRepeatPicker(): void {
+    const options: ScheduleRepeatOption[] = this.repeatOptions();
+    const selected: number = options.findIndex(
+      (item: ScheduleRepeatOption): boolean => item.key === this.repeatKey);
+    this.getUIContext().showTextPickerDialog({
+      range: options.map((item: ScheduleRepeatOption): string => this.resourceText(item.label)),
+      selected: selected >= 0 ? selected : 0,
+      canLoop: false,
+      onAccept: (value: TextPickerResult): void => {
+        const index: number = typeof value.index === 'number' ? value.index : -1;
+        if (index >= 0 && index < options.length) {
+          this.repeatKey = options[index].key;
+        }
       }
     });
   }
@@ -118,9 +230,13 @@ struct ScheduleEditPage {
         title: title,
         startTime: startTime,
         endTime: endTime,
-        isAllDay: this.allDay
+        isAllDay: this.allDay,
+        reminderKey: this.reminderKey,
+        repeatKey: this.repeatKey
       });
       await refreshHomeCardForms(context);
+      AppStorage.setOrCreate<number>(KEY_SCHEDULE_CREATED_DAY,
+        new Date(year, month, date, 12).getTime());
       this.toast($r('app.string.schedule_create_success'));
       this.getUIContext().getRouter().back();
     } catch (error) {
@@ -294,6 +410,64 @@ struct ScheduleEditPage {
   }
 
   @Builder
+  reminderRow() {
+    ListItem() {
+      Row({ space: 12 }) {
+        Text($r('app.string.schedule_reminder_label'))
+          .fontSize(16)
+          .fontColor($r('app.color.floating_card_text'))
+        Blank()
+        Text(this.reminderLabel())
+          .fontSize(14)
+          .fontColor($r('sys.color.font_secondary'))
+        SymbolGlyph($r('sys.symbol.chevron_right'))
+          .fontSize(16)
+          .fontColor([$r('sys.color.font_secondary')])
+      }
+      .width('100%')
+      .padding(16)
+      .borderRadius($r('sys.float.corner_radius_level8'))
+      .backgroundColor($r('app.color.floating_card_bg'))
+      .alignItems(VerticalAlign.Center)
+      .onClick((): void => {
+        if (!this.saving) {
+          this.openReminderPicker();
+        }
+      })
+    }
+    .width('100%')
+  }
+
+  @Builder
+  repeatRow() {
+    ListItem() {
+      Row({ space: 12 }) {
+        Text($r('app.string.schedule_repeat_label'))
+          .fontSize(16)
+          .fontColor($r('app.color.floating_card_text'))
+        Blank()
+        Text(this.repeatLabel())
+          .fontSize(14)
+          .fontColor($r('sys.color.font_secondary'))
+        SymbolGlyph($r('sys.symbol.chevron_right'))
+          .fontSize(16)
+          .fontColor([$r('sys.color.font_secondary')])
+      }
+      .width('100%')
+      .padding(16)
+      .borderRadius($r('sys.float.corner_radius_level8'))
+      .backgroundColor($r('app.color.floating_card_bg'))
+      .alignItems(VerticalAlign.Center)
+      .onClick((): void => {
+        if (!this.saving) {
+          this.openRepeatPicker();
+        }
+      })
+    }
+    .width('100%')
+  }
+
+  @Builder
   savingRow() {
     ListItem() {
       Row({ space: 10 }) {
@@ -342,6 +516,8 @@ struct ScheduleEditPage {
       this.startTimeRow()
       this.endTimeRow()
     }
+    this.reminderRow()
+    this.repeatRow()
     if (this.saving) {
       this.savingRow()
     }

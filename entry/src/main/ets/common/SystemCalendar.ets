@@ -10,6 +10,27 @@ export const CALENDAR_WRITE_PERMISSION: Permissions = 'ohos.permission.WRITE_CAL
 /** 驿光创建的本地日历账户名；仅该账户下的日程允许在应用内删除。 */
 export const YIGUANG_CALENDAR_ACCOUNT_NAME: string = 'com.tx.yiguang.schedule';
 
+const DAY_MS: number = 24 * 60 * 60 * 1000;
+
+/** 全天日程日期归一化：系统日历可能以 UTC 零点或本地零点存储全天日期，统一还原为本地自然日零点。 */
+function allDayDateStart(timestamp: number): number {
+  const d: Date = new Date(timestamp);
+  if (timestamp % DAY_MS === 0) {
+    return new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()).getTime();
+  }
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+}
+
+/** 全天日程时间范围归一化为 [起始日 00:00, 结束日 00:00)，至少覆盖一天。 */
+export function normalizeAllDayEventRange(startTime: number, endTime: number): number[] {
+  const start: number = allDayDateStart(startTime);
+  let end: number = allDayDateStart(endTime);
+  if (end <= start) {
+    end = start + DAY_MS;
+  }
+  return [start, end];
+}
+
 /** 从系统日历读取到的单次日程实例（周期日程已展开为具体实例）。 */
 export interface SystemCalendarEvent {
   key: string;
@@ -127,12 +148,20 @@ export async function loadSystemCalendarEvents(context: common.UIAbilityContext,
         if (event.id === undefined || !Number.isFinite(event.startTime) || !Number.isFinite(event.endTime)) {
           continue;
         }
-        const eventStart: number = typeof event.instanceStartTime === 'number' ?
+        const isAllDay: boolean = event.isAllDay === true;
+        let eventStart: number = typeof event.instanceStartTime === 'number' ?
           event.instanceStartTime : event.startTime;
-        const eventEnd: number = typeof event.instanceEndTime === 'number' ?
+        let eventEnd: number = typeof event.instanceEndTime === 'number' ?
           event.instanceEndTime : event.endTime;
         if (!Number.isFinite(eventStart) || !Number.isFinite(eventEnd)) {
           continue;
+        }
+        if (isAllDay) {
+          const normalized: number[] = normalizeAllDayEventRange(eventStart, eventEnd);
+          eventStart = normalized[0];
+          eventEnd = normalized[1];
+        } else if (eventEnd <= eventStart) {
+          eventEnd = eventStart + 1;
         }
         let title: string = '';
         if (typeof event.title === 'string') {
@@ -151,8 +180,8 @@ export async function loadSystemCalendarEvents(context: common.UIAbilityContext,
           accountName: accountName,
           title: title,
           startTime: eventStart,
-          endTime: eventEnd > eventStart ? eventEnd : eventStart + 1,
-          isAllDay: event.isAllDay === true,
+          endTime: eventEnd,
+          isAllDay: isAllDay,
           location: location
         });
       }

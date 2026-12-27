@@ -1118,28 +1118,20 @@
       "value": "暂未想好信件分享功能该如何实现。"
     },
     {
-      "name": "settings_notes_issue_system_calendar_sync",
-      "value": "联动系统日历"
-    },
-    {
-      "name": "settings_notes_issue_system_calendar_sync_detail",
-      "value": "暂未实现联动系统日历。"
-    },
-    {
-      "name": "settings_notes_issue_huawei_account_login",
-      "value": "华为账号登录"
-    },
-    {
-      "name": "settings_notes_issue_huawei_account_login_detail",
-      "value": "暂未实现华为账号登录。"
-    },
-    {
       "name": "settings_notes_issue_agent_notification",
       "value": "代理通知功能"
     },
     {
       "name": "settings_notes_issue_agent_notification_detail",
       "value": "暂未实现代理通知功能。"
+    },
+    {
+      "name": "settings_notes_issue_live_view_notification",
+      "value": "实况窗通知功能"
+    },
+    {
+      "name": "settings_notes_issue_live_view_notification_detail",
+      "value": "暂未接入实况窗通知功能（给时光页的日历日程用）。"
     },
     {
       "name": "settings_about_user",
@@ -2104,7 +2096,7 @@
     },
     {
       "name": "schedule_page_intro",
-      "value": "日程将保存到系统日历，并展示在桌面卡片中。"
+      "value": "日程将保存到系统日历，提醒与重复会同步生效，并展示在桌面卡片中。"
     },
     {
       "name": "schedule_title_label",
@@ -2133,6 +2125,78 @@
     {
       "name": "schedule_end_label",
       "value": "结束时间"
+    },
+    {
+      "name": "schedule_reminder_label",
+      "value": "提醒"
+    },
+    {
+      "name": "schedule_repeat_label",
+      "value": "重复"
+    },
+    {
+      "name": "schedule_reminder_none",
+      "value": "无"
+    },
+    {
+      "name": "schedule_reminder_at_start",
+      "value": "准时"
+    },
+    {
+      "name": "schedule_reminder_5m",
+      "value": "5 分钟前"
+    },
+    {
+      "name": "schedule_reminder_10m",
+      "value": "10 分钟前"
+    },
+    {
+      "name": "schedule_reminder_15m",
+      "value": "15 分钟前"
+    },
+    {
+      "name": "schedule_reminder_30m",
+      "value": "30 分钟前"
+    },
+    {
+      "name": "schedule_reminder_1h",
+      "value": "1 小时前"
+    },
+    {
+      "name": "schedule_reminder_2h",
+      "value": "2 小时前"
+    },
+    {
+      "name": "schedule_reminder_1d",
+      "value": "1 天前"
+    },
+    {
+      "name": "schedule_reminder_2d",
+      "value": "2 天前"
+    },
+    {
+      "name": "schedule_reminder_1w",
+      "value": "1 周前"
+    },
+    {
+      "name": "schedule_repeat_none",
+      "value": "不重复"
+    },
+    {
+      "name": "schedule_repeat_daily",
+      "value": "每天"
+    },
+    {
+      "name": "schedule_repeat_weekly",
+      "value": "每周"
+    },
+    {
+      "name": "schedule_repeat_monthly",
+      "value": "每月"
+    },
+    {
+      "name": "schedule_repeat_yearly",
+      "value": "每年"
     },
     {
       "name": "schedule_save",

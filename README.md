@@ -6,33 +6,85 @@ HarmonyOS Stage 应用（ArkTS / ArkUI）：包名 `com.tx.yiguang`，SDK 与 mo
 
 ## 界面预览
 
+v1.3.3（`1003003`）在手机、平板与 PC 真机安装后的预览图，按设备分别存放在 `preview_image/phone/`、`preview_image/tablet/`、`preview_image/pc/` 下（手机 1080×1920，平板 1920×1262，PC 1920×1280）。
+
+### 手机（Mate 80 Pro）
+
 | 首次启动引导页 | 启动页 |
 | :---: | :---: |
-| <img src="preview_image/guide.jpg" width="240" alt="首次启动引导页" /> | <img src="preview_image/startup.jpg" width="240" alt="启动页" /> |
+| <img src="preview_image/phone/guide.jpg" width="220" alt="首次启动引导页" /> | <img src="preview_image/phone/startup.jpg" width="220" alt="启动页" /> |
 
 | 首页 · 时间 | 首页 · 地点 | 首页 · 主题 |
 | :---: | :---: | :---: |
-| <img src="preview_image/home_time.jpg" width="220" alt="首页 · 时间" /> | <img src="preview_image/home_place.jpg" width="220" alt="首页 · 地点" /> | <img src="preview_image/home_theme.jpg" width="220" alt="首页 · 主题" /> |
+| <img src="preview_image/phone/home_time.jpg" width="200" alt="首页 · 时间" /> | <img src="preview_image/phone/home_place.jpg" width="200" alt="首页 · 地点" /> | <img src="preview_image/phone/home_theme.jpg" width="200" alt="首页 · 主题" /> |
 
 | 发现 | 时光 · 信箱 |
 | :---: | :---: |
-| <img src="preview_image/discover.jpg" width="240" alt="发现" /> | <img src="preview_image/time_mailbox.jpg" width="240" alt="时光 · 信箱" /> |
+| <img src="preview_image/phone/discover.jpg" width="220" alt="发现" /> | <img src="preview_image/phone/time_mailbox.jpg" width="220" alt="时光 · 信箱" /> |
 
 | 时光 · 日历 | 新建日程 | 时光 · 收藏 · 收藏信 |
 | :---: | :---: | :---: |
-| <img src="preview_image/time_calendar.jpg" width="200" alt="时光 · 日历" /> | <img src="preview_image/schedule_edit.jpg" width="200" alt="新建日程" /> | <img src="preview_image/time_collection_letters.jpg" width="200" alt="时光 · 收藏 · 收藏信" /> |
+| <img src="preview_image/phone/time_calendar.jpg" width="200" alt="时光 · 日历" /> | <img src="preview_image/phone/schedule_edit.jpg" width="200" alt="新建日程" /> | <img src="preview_image/phone/time_collection_letters.jpg" width="200" alt="时光 · 收藏 · 收藏信" /> |
 
 | 时光 · 收藏 · 足迹 | 我的 | 关于应用 |
 | :---: | :---: | :---: |
-| <img src="preview_image/time_collection_footprints.jpg" width="200" alt="时光 · 收藏 · 足迹" /> | <img src="preview_image/mine.jpg" width="200" alt="我的" /> | <img src="preview_image/about_app.jpg" width="200" alt="关于应用" /> |
+| <img src="preview_image/phone/time_collection_footprints.jpg" width="200" alt="时光 · 收藏 · 足迹" /> | <img src="preview_image/phone/mine.jpg" width="200" alt="我的" /> | <img src="preview_image/phone/about_app.jpg" width="200" alt="关于应用" /> |
 
 | 设置 | 设置 · 本地备份 | 设置 · 图片预览背景 |
 | :---: | :---: | :---: |
-| <img src="preview_image/settings.jpg" width="200" alt="设置" /> | <img src="preview_image/settings_backup.jpg" width="200" alt="设置 · 本地备份" /> | <img src="preview_image/settings_preview_backdrop.jpg" width="200" alt="设置 · 图片预览背景" /> |
+| <img src="preview_image/phone/settings.jpg" width="200" alt="设置" /> | <img src="preview_image/phone/settings_backup.jpg" width="200" alt="设置 · 本地备份" /> | <img src="preview_image/phone/settings_preview_backdrop.jpg" width="200" alt="设置 · 图片预览背景" /> |
 
 | 导出本地备份 · 选择备份内容 |  |  |
 | :---: | :---: | :---: |
-| <img src="preview_image/backup_options.jpg" width="240" alt="导出本地备份 · 选择备份内容" /> | | |
+| <img src="preview_image/phone/backup_options.jpg" width="240" alt="导出本地备份 · 选择备份内容" /> | | |
+
+### 平板（MatePad 11.5 S）
+
+| 首次启动引导页 | 首页 · 时间 | 首页 · 地点 |
+| :---: | :---: | :---: |
+| <img src="preview_image/tablet/guide.jpg" width="360" alt="平板 · 首次启动引导页" /> | <img src="preview_image/tablet/home_time.jpg" width="360" alt="平板 · 首页时间" /> | <img src="preview_image/tablet/home_place.jpg" width="360" alt="平板 · 首页地点" /> |
+
+| 首页 · 主题 | 发现 | 时光 · 信箱 |
+| :---: | :---: | :---: |
+| <img src="preview_image/tablet/home_theme.jpg" width="360" alt="平板 · 首页主题" /> | <img src="preview_image/tablet/discover.jpg" width="360" alt="平板 · 发现" /> | <img src="preview_image/tablet/time_mailbox.jpg" width="360" alt="平板 · 时光信箱" /> |
+
+| 时光 · 日历 | 新建日程 | 时光 · 收藏 · 收藏信 |
+| :---: | :---: | :---: |
+| <img src="preview_image/tablet/time_calendar.jpg" width="360" alt="平板 · 时光日历" /> | <img src="preview_image/tablet/schedule_edit.jpg" width="360" alt="平板 · 新建日程" /> | <img src="preview_image/tablet/time_collection_letters.jpg" width="360" alt="平板 · 收藏信" /> |
+
+| 时光 · 收藏 · 足迹 | 我的 | 关于应用 |
+| :---: | :---: | :---: |
+| <img src="preview_image/tablet/time_collection_footprints.jpg" width="360" alt="平板 · 足迹" /> | <img src="preview_image/tablet/mine.jpg" width="360" alt="平板 · 我的" /> | <img src="preview_image/tablet/about_app.jpg" width="360" alt="平板 · 关于应用" /> |
+
+| 设置 | 设置 · 本地备份 | 设置 · 图片预览背景 |
+| :---: | :---: | :---: |
+| <img src="preview_image/tablet/settings.jpg" width="360" alt="平板 · 设置" /> | <img src="preview_image/tablet/settings_backup.jpg" width="360" alt="平板 · 设置本地备份" /> | <img src="preview_image/tablet/settings_preview_backdrop.jpg" width="360" alt="平板 · 图片预览背景" /> |
+
+| 导出本地备份 · 选择备份内容 |  |  |
+| :---: | :---: | :---: |
+| <img src="preview_image/tablet/backup_options.jpg" width="360" alt="平板 · 导出本地备份" /> | | |
+
+### PC（MateBook 14 / 2in1）
+
+| 首页 · 时间 | 首页 · 地点 | 首页 · 主题 |
+| :---: | :---: | :---: |
+| <img src="preview_image/pc/home_time.jpg" width="360" alt="PC · 首页时间" /> | <img src="preview_image/pc/home_place.jpg" width="360" alt="PC · 首页地点" /> | <img src="preview_image/pc/home_theme.jpg" width="360" alt="PC · 首页主题" /> |
+
+| 发现 | 时光 · 信箱 | 时光 · 日历 |
+| :---: | :---: | :---: |
+| <img src="preview_image/pc/discover.jpg" width="360" alt="PC · 发现" /> | <img src="preview_image/pc/time_mailbox.jpg" width="360" alt="PC · 时光信箱" /> | <img src="preview_image/pc/time_calendar.jpg" width="360" alt="PC · 时光日历" /> |
+
+| 新建日程 | 时光 · 收藏 · 收藏信 | 时光 · 收藏 · 足迹 |
+| :---: | :---: | :---: |
+| <img src="preview_image/pc/schedule_edit.jpg" width="360" alt="PC · 新建日程" /> | <img src="preview_image/pc/time_collection_letters.jpg" width="360" alt="PC · 收藏信" /> | <img src="preview_image/pc/time_collection_footprints.jpg" width="360" alt="PC · 足迹" /> |
+
+| 我的 | 关于应用 | 设置 |
+| :---: | :---: | :---: |
+| <img src="preview_image/pc/mine.jpg" width="360" alt="PC · 我的" /> | <img src="preview_image/pc/about_app.jpg" width="360" alt="PC · 关于应用" /> | <img src="preview_image/pc/settings.jpg" width="360" alt="PC · 设置" /> |
+
+| 设置 · 本地备份 | 设置 · 图片预览背景 | 导出本地备份 · 选择备份内容 |
+| :---: | :---: | :---: |
+| <img src="preview_image/pc/settings_backup.jpg" width="360" alt="PC · 设置本地备份" /> | <img src="preview_image/pc/settings_preview_backdrop.jpg" width="360" alt="PC · 图片预览背景" /> | <img src="preview_image/pc/backup_options.jpg" width="360" alt="PC · 导出本地备份" /> |
 
 ## 功能概览
 

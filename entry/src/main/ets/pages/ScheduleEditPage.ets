@@ -13,6 +13,7 @@ import {
   ScheduleRepeatKey
 } from '../common/ScheduleStore';
 import { refreshHomeCardForms } from '../common/HomeCard';
+import { currentPopupMaterial } from '../common/SheetMaterial';
 
 interface ScheduleReminderOption {
   key: ScheduleReminderKey;
@@ -77,6 +78,7 @@ struct ScheduleEditPage {
       selected: new Date(this.day),
       start: new Date(2020, 0, 1),
       end: new Date(2100, 11, 31),
+      systemMaterial: currentPopupMaterial(),
       onDateAccept: (value: Date): void => {
         this.day = new Date(value.getFullYear(), value.getMonth(), value.getDate(), 12).getTime();
       }
@@ -138,6 +140,7 @@ struct ScheduleEditPage {
       range: options.map((item: ScheduleReminderOption): string => this.resourceText(item.label)),
       selected: selected >= 0 ? selected : 0,
       canLoop: false,
+      systemMaterial: currentPopupMaterial(),
       onAccept: (value: TextPickerResult): void => {
         const index: number = typeof value.index === 'number' ? value.index : -1;
         if (index >= 0 && index < options.length) {
@@ -155,6 +158,7 @@ struct ScheduleEditPage {
       range: options.map((item: ScheduleRepeatOption): string => this.resourceText(item.label)),
       selected: selected >= 0 ? selected : 0,
       canLoop: false,
+      systemMaterial: currentPopupMaterial(),
       onAccept: (value: TextPickerResult): void => {
         const index: number = typeof value.index === 'number' ? value.index : -1;
         if (index >= 0 && index < options.length) {
@@ -171,6 +175,7 @@ struct ScheduleEditPage {
     this.getUIContext().showTimePickerDialog({
       useMilitaryTime: true,
       selected: new Date(d.getFullYear(), d.getMonth(), d.getDate(), hour, minute),
+      systemMaterial: currentPopupMaterial(),
       onAccept: (value: TimePickerResult): void => {
         if (isStart) {
           this.startHour = value.hour;

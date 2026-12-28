@@ -15,6 +15,8 @@ import { PhotoGroupDataSource } from '../common/PhotoGroupDataSource';
 import { PhotoCard } from '../components/PhotoCard';
 import { PhotoPreview, PhotoPreviewOrigin } from '../components/PhotoPreview';
 import { KEY_DEFAULT_TITLE, DEFAULT_TITLE_INDEX, titleIndexFromKey } from '../common/DefaultTitle';
+import { KEY_PREVIEW_BACKDROP } from '../common/PreviewBackdrop';
+import { DEFAULT_SHEET_STYLE, KEY_SHEET_STYLE, popupMaterial } from '../common/SheetMaterial';
 import { PhotoPreloader } from '../common/PhotoPreloader';
 import { fullScreenFadeTransition } from '../common/TransitionTiming';
 import { KEY_SHARE_IMPORT_TICK, takePendingSharedImportUris, requeueSharedImportUris } from '../common/ShareImport';
@@ -46,6 +48,7 @@ export struct HomePage {
   @Prop @Watch('scrollToTop') scrollTopRequest: number = 0;
   @Link @Watch('onMultiSelectingChange') multiSelecting: boolean;
   @StorageLink(KEY_DEFAULT_TITLE) defaultTitleKey: string = 'place';
+  @StorageLink(KEY_SHEET_STYLE) popupStyleKey: string = DEFAULT_SHEET_STYLE;
   /** 系统分享图片信号 tick（EntryAbility 解析 want 后递增）：首页消费待导入 URI。 */
   @StorageLink(KEY_SHARE_IMPORT_TICK) @Watch('onShareImportTickChange') shareImportTick: number = 0;
   private sharedImportRetryTimer: number = -1;
@@ -202,6 +205,7 @@ export struct HomePage {
       this.getUIContext().showAlertDialog({
         title: $r('app.string.home_import_share_hint_title'),
         message: $r('app.string.home_import_share_hint_message'),
+        systemMaterial: popupMaterial(this.popupStyleKey),
         primaryButton: { value: $r('app.string.time_cancel'), action: (): void => {} },
         secondaryButton: {
           value: $r('app.string.home_import_share_hint_continue'),
@@ -396,6 +400,7 @@ export struct HomePage {
         this.getUIContext().showAlertDialog({
           title: $r('app.string.home_delete_photos_title'),
           message: $r('app.string.home_delete_photos_message', count),
+          systemMaterial: popupMaterial(this.popupStyleKey),
           primaryButton: { value: $r('app.string.time_cancel'), action: (): void => {} },
           secondaryButton: { value: $r('app.string.home_delete_photos_confirm'), action: (): void => {
             this.checkPhotoDeletion(ids, removingIds);
@@ -894,20 +899,46 @@ export struct HomePage {
     }
   }
 
-  /** 系统菜单分享项图标：按现有工具栏图标规格 20vp 统一大小。 */
-  private shareMenuIcon(): SymbolGlyphModifier {
-    const icon: SymbolGlyphModifier = new SymbolGlyphModifier($r('sys.symbol.share'));
+  /** 系统菜单项图标：按现有工具栏图标规格 20vp 统一大小。 */
+  private menuIcon(symbol: Resource): SymbolGlyphModifier {
+    const icon: SymbolGlyphModifier = new SymbolGlyphModifier(symbol);
     icon.fontSize(20);
     return icon;
   }
 
-  /** 首页右上角多功能按钮的系统菜单内容（仅分享项，文字 14fp 与现有菜单文字统一）。 */
+  /** 打开首页相关二级设置页（与「设置」页原入口共用 MaterialSettingsPage）。 */
+  private openHomeSetting(settingKey: string): void {
+    this.getUIContext().getRouter().pushUrl({
+      url: 'pages/MaterialSettingsPage',
+      params: { settingKey: settingKey }
+    }).catch((err: BusinessError) => {
+      console.info(`[HomePage] openHomeSetting failed: code=${err.code}, message=${err.message}`);
+    });
+  }
+
+  /** 首页右上角多功能按钮的系统菜单内容：首页设置（默认页签/图片预览背景）+ 分享。 */
   @Builder
   moreMenuContent() {
     Menu() {
       MenuItem({
+        content: $r('app.string.settings_default_title'),
+        symbolStartIcon: this.menuIcon($r('sys.symbol.rectangle_grid_1x2'))
+      })
+        .contentFont({ size: 14 })
+        .onClick((): void => {
+          this.openHomeSetting(KEY_DEFAULT_TITLE);
+        })
+      MenuItem({
+        content: $r('app.string.settings_preview_backdrop'),
+        symbolStartIcon: this.menuIcon($r('sys.symbol.picture_fill'))
+      })
+        .contentFont({ size: 14 })
+        .onClick((): void => {
+          this.openHomeSetting(KEY_PREVIEW_BACKDROP);
+        })
+      MenuItem({
         content: $r('app.string.home_share'),
-        symbolStartIcon: this.shareMenuIcon()
+        symbolStartIcon: this.menuIcon($r('sys.symbol.share'))
       })
         .contentFont({ size: 14 })
         .onClick((): void => {
@@ -926,13 +957,14 @@ export struct HomePage {
         .fillColor($r('sys.color.icon_emphasize'))
     }
     .width(40)
-    .height(36)
+    .height(40)
     .padding(0)
     .enabled(!this.importingPhotos && !this.deletingPhotos)
     .opacity(!this.importingPhotos && !this.deletingPhotos ? 1 : 0.4)
     .accessibilityText($r('app.string.home_more_actions'))
     .bindMenu(this.moreMenuContent(), {
-      placement: Placement.BottomRight
+      placement: Placement.BottomRight,
+      systemMaterial: popupMaterial(this.popupStyleKey)
     })
   }
 
@@ -951,7 +983,7 @@ export struct HomePage {
       }
     }
     .width(40)
-    .height(36)
+    .height(40)
     .padding(0)
     // 直接在 Builder 内读状态：@Builder 实参按值传递，外部传 enabled 会在导入结束状态回落时不刷新。
     .enabled(!this.importingPhotos && !this.deletingPhotos)
@@ -1032,8 +1064,8 @@ export struct HomePage {
       })
 
       GlassCapsule({
-        capsuleWidth: 128,
-        capsuleHeight: 36,
+        capsuleWidth: 120,
+        capsuleHeight: 40,
         content: (): void => {
           this.capsuleActions();
         }
@@ -1072,7 +1104,7 @@ export struct HomePage {
       this.moreButton()
     }
     .height('100%')
-    .padding({ left: 4, right: 4 })
+    .padding({ left: 0, right: 0 })
     .justifyContent(FlexAlign.Center)
   }
 

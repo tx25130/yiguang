@@ -61,12 +61,12 @@ install_file() {
 
 echo "== 1/5 规则层、事实层与构建配置模板"
 for f in AGENTS.md build-profile.example.json5; do install_file "$f"; done
-for f in PROJECT_MAP.md RUNBOOK.md SCOPE.md COMPONENT_INDEX.md DOC_INDEX.md DEMO_PLAYBOOK.md DEMO_REGISTRY.md; do
+for f in PROJECT_MAP.md RUNBOOK.md SCOPE.md COMPONENT_INDEX.md DOC_INDEX.md DEMO_PLAYBOOK.md DEMO_REGISTRY.md DEVICE_TESTING.md; do
   install_file "docs/ai/$f"
 done
 
 echo "== 2/5 脚本层"
-for f in check-isolation.sh new-demo.sh; do install_file "scripts/$f"; done
+for f in check-isolation.sh new-demo.sh device-test.sh; do install_file "scripts/$f"; done
 
 echo "== 3/5 demo 隔离区"
 install_file "submodules/README.md"
@@ -110,6 +110,7 @@ echo "      替换清单见 MIGRATION_CHECKLIST.md §B3.1（77 个占位符逐�
 echo "   2. 补构建配置: 无 build-profile.json5 时先 cp build-profile.example.json5 build-profile.json5 并配置签名；"
 echo "      已有工程按 MIGRATION_CHECKLIST §A4 补 sample product"
 echo "   3. 实测构建/安装/测试，回填 RUNBOOK §1.1 / §2.5 / §3.1（C 阶段，不可跳过）"
+echo "      真机回归见 docs/ai/DEVICE_TESTING.md，填写 scripts/device-test.sh 中的包名和 Ability"
 echo "   4. 跑冷启动理解测试: checklists/COLD_START_TEST.md"
 echo "   5. 发布/上架前对照 checklists/RELEASE_CHECKLIST.md"
 echo

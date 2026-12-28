@@ -113,7 +113,7 @@ export struct MineTabPage {
     }
     .height('100%')
     .alignItems(VerticalAlign.Center)
-    .padding({ left: 4, right: 4 })
+    .padding({ left: 0, right: 0 })
   }
 
   @Builder
@@ -265,7 +265,7 @@ export struct MineTabPage {
     Row() {
       Blank()
       GlassCapsule({
-        capsuleWidth: 88,
+        capsuleWidth: 80,
         capsuleHeight: 40,
         content: (): void => { this.capsuleActions(); }
       })

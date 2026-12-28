@@ -434,11 +434,11 @@
     },
     {
       "name": "settings_immersive_style",
-      "value": "沉浸样式"
+      "value": "胶囊沉浸材质"
     },
     {
       "name": "settings_immersive_style_detail",
-      "value": "调节首页和「我的」页顶部胶囊的材质厚度。写信和读信工具条使用固定材质。"
+      "value": "调节首页、时光页和「我的」页顶部胶囊的材质厚度。"
     },
     {
       "name": "settings_immersive_style_ultra_thin_desc",
@@ -459,6 +459,22 @@
     {
       "name": "settings_immersive_style_ultra_thick_desc",
       "value": "最厚，材质感更强"
+    },
+    {
+      "name": "settings_sheet_material",
+      "value": "弹窗材质"
+    },
+    {
+      "name": "settings_sheet_material_detail",
+      "value": "调节更多菜单、确认弹窗、选择器与半模态面板等弹窗的材质厚度。"
+    },
+    {
+      "name": "settings_reset_defaults",
+      "value": "恢复默认设置"
+    },
+    {
+      "name": "settings_reset_defaults_done",
+      "value": "已恢复默认设置"
     },
     {
       "name": "settings_preview_backdrop",
@@ -1732,6 +1748,10 @@
     {
       "name": "time_write",
       "value": "写信"
+    },
+    {
+      "name": "time_more_actions",
+      "value": "更多"
     },
     {
       "name": "time_seal",

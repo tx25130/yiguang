@@ -16,18 +16,18 @@ bash verify-package.sh                    # 先确认包本身完整
 bash install.sh <新工程根目录>             # 安装（只新增，不覆盖已有文件）
 ```
 
-`install.sh` 会：建目录 → 拷 27 个文件 → 给 `.sh` 加可执行权限 → 建 `submodules/_archive/`
+`install.sh` 会：建目录 → 拷 29 个文件 → 给 `.sh` 加可执行权限 → 建 `submodules/_archive/`
 → 自动跑一次 `check-isolation.sh` 健康检查 → 打印后续步骤。
 
 - [ ] 包自校验 PASS（`verify-package.sh`）
-- [ ] 安装输出 `新增: 27   失败: 0`
-- [ ] 若目标是已有同名文件的工程，用 `--force` 覆盖（⚠️ 会丢弃你的修改）
+- [ ] 全新安装显示 `新增: 29   跳过: 0   失败: 0`。升级时核对新增与跳过合计 29，另查隔离结果
+- [ ] 从 v1.1.0 升级时保留目标工程的真实记录。默认安装会补充 `DEVICE_TESTING.md` 和 `device-test.sh`，对照模板合并已跳过的文件，尤其是发布规则、入口分支与多设备验收。`--force` 会覆盖同名文件
 
 > **不覆盖是默认行为**，避免冲掉你已改过的文档。重复安装会全部 `[SKIP]`。
 
-### A1.5 安装的 27 个文件逐项核对表
+### A1.5 安装的 29 个文件逐项核对表
 
-> `install.sh` 一次装 27 个文件，这条清单供你**核对装了什么、每个是什么性质**。
+> `install.sh` 一次装 29 个文件，这条清单供你**核对装了什么、每个是什么性质**。
 > 三档迁移方式说明：
 >
 > | 记号 | 含义 | 你要做什么 |
@@ -40,25 +40,27 @@ bash install.sh <新工程根目录>             # 安装（只新增，不覆�
 
 | 文件 | 方式 | 说明 |
 |---|---|---|
-| `AGENTS.md` | 🔵 需填占位 | 8 条强制约束的方法论与业务无关；需替换 SDK 版本、Ability/页面名、UI 组件路径 |
+| `AGENTS.md` | 🔵 需填占位 | 按目标工程替换 SDK 版本、Ability/页面名、UI 组件路径 |
 
-**事实层（7 个，均在 `docs/ai/`）**
+**事实层（8 个，均在 `docs/ai/`）**
 
 | 文件 | 方式 | 说明 |
 |---|---|---|
 | `PROJECT_MAP.md` | 🔵 需填占位 | §1/§3/§4A/§5/§6 保留结构；**§2 入口链必须全节重写** |
 | `RUNBOOK.md` | 🔵 需填占位 | 保留骨架；**所有绝对路径必须重测**（C 阶段） |
+| `DEVICE_TESTING.md` | 🔵 需填占位 | 真机测试阶段、取证和数据恢复，按实际设备和套件重测 |
 | `SCOPE.md` | 🔵 需填占位 | 框架保留，业务内容全换 |
 | `COMPONENT_INDEX.md` | 🔵 需填占位 | 结构保留，条目清空重填 |
 | `DOC_INDEX.md` | 🔵 需填占位 | 版本铁律保留，索引表重填 |
 | `DEMO_PLAYBOOK.md` | 🔵 需填占位 | 流程可原样用，改 bundle 名与设备序列号 |
 | `DEMO_REGISTRY.md` | 🟢 直拷 | 台账初始为空，状态机定义通用 |
 
-**脚本层（2 个，均在 `scripts/`）**
+**脚本层（3 个，均在 `scripts/`）**
 
 | 文件 | 方式 | 说明 |
 |---|---|---|
 | `check-isolation.sh` | 🟡 已改造 | 源版本硬编码本机 node 路径且无 demo 时误报 FAIL；模板已改为：自动探测 node、`MAIN_MODULE`/`DEMO_ROOT` 可配、无 demo 视为初始态 PASS |
+| `device-test.sh` | 🟡 已改造 | 复用包名和 Ability 占位符，工具链、目标设备由环境传入，套件显式列出 |
 | `new-demo.sh` | 🟡 已改造 | 同样去掉硬编码 node 路径；`DEMO_ROOT` 可配；新增禁止 `_` 开头 slug |
 
 **构建配置模板（1 个）**
@@ -84,22 +86,22 @@ bash install.sh <新工程根目录>             # 安装（只新增，不覆�
 
 ```bash
 cd <新工程根目录>
-find AGENTS.md build-profile.example.json5 docs/ai scripts submodules -type f | wc -l   # 27（+ 你原有的文件）
+find AGENTS.md build-profile.example.json5 docs/ai scripts submodules -type f | wc -l   # 29（+ 你原有的文件）
 find submodules/_demos/_template -type f | wc -l            # 15
 ```
 
-- [ ] 逐项核对上表，确认 27 个文件全部到位
-- [ ] 确认两个脚本是**改造版**而非源工程原版：
+- [ ] 逐项核对上表，确认 29 个文件全部到位
+- [ ] 核对三个脚本的移植配置：
 
 ```bash
 # 改造版含 DEMO_ROOT（check-isolation 3 处、new-demo 8 处）；源版为 0
 grep -c 'DEMO_ROOT' scripts/check-isolation.sh scripts/new-demo.sh
 # 改造版不含硬编码本机路径；源版 check-isolation.sh 含 1 处 /storage/Users
-grep -c '/storage/Users' scripts/check-isolation.sh scripts/new-demo.sh
+grep -c '/storage/Users' scripts/check-isolation.sh scripts/new-demo.sh scripts/device-test.sh
 ```
 
 > **关于「直拷」的两个例外，值得单独知道**：
-> 1. **`kickoff-check.md` 不在 27 个文件里** —— 它的提示词是通用方法论，但已整合进
+> 1. **`kickoff-check.md` 不在 29 个文件里** —— 它的提示词是通用方法论，但已整合进
 >    `checklists/COLD_START_TEST.md`（在迁移包内，不需要装进新工程）。
 > 2. **`submodules/_archive/` 的旧备份不迁** —— 旧工程 20+ 个备份目录与业务强绑定，
 >    新工程只需这个**空目录**存在即可。
@@ -115,6 +117,7 @@ cp "$SRC/AGENTS.md"                      "$DST/AGENTS.md"
 cp "$SRC/build-profile.example.json5"     "$DST/"
 cp "$SRC/docs/ai/"*.md                   "$DST/docs/ai/"
 cp "$SRC/scripts/check-isolation.sh"     "$DST/scripts/"
+cp "$SRC/scripts/device-test.sh"         "$DST/scripts/"
 cp "$SRC/scripts/new-demo.sh"            "$DST/scripts/"
 cp "$SRC/submodules/README.md"           "$DST/submodules/"
 cp -R "$SRC/submodules/_demos/_template" "$DST/submodules/_demos/"
@@ -123,8 +126,9 @@ chmod +x "$DST/scripts/"*.sh
 
 - [ ] `AGENTS.md`
 - [ ] `build-profile.example.json5`（根目录，不含签名）
-- [ ] `docs/ai/` 七个文件（PROJECT_MAP / RUNBOOK / SCOPE / COMPONENT_INDEX / DOC_INDEX / DEMO_PLAYBOOK / DEMO_REGISTRY）
+- [ ] `docs/ai/` 八个文件（PROJECT_MAP / RUNBOOK / DEVICE_TESTING / SCOPE / COMPONENT_INDEX / DOC_INDEX / DEMO_PLAYBOOK / DEMO_REGISTRY）
 - [ ] `scripts/check-isolation.sh`（**已 chmod +x**）
+- [ ] `scripts/device-test.sh`（**已 chmod +x**）
 - [ ] `scripts/new-demo.sh`（**已 chmod +x**）
 - [ ] `submodules/README.md`
 - [ ] `submodules/_demos/_template/`（含 15 个文件，见下）
@@ -134,7 +138,7 @@ chmod +x "$DST/scripts/"*.sh
 
 ```bash
 cd <新工程根目录>
-find AGENTS.md build-profile.example.json5 docs/ai scripts submodules -type f | wc -l   # 应为 27 + 你原有的文件
+find AGENTS.md build-profile.example.json5 docs/ai scripts submodules -type f | wc -l   # 应为 29 + 你原有的文件
 bash scripts/check-isolation.sh
 ```
 
@@ -205,7 +209,7 @@ bash scripts/check-isolation.sh
 > 非 entry 模块的 `applyToProducts` 写了 `default`。
 
 **阶段 A 完成标志**：`check-isolation.sh` 输出 `== 结果: PASS ==`，且新工程已具备
-`AGENTS.md` + `docs/ai/`（7 文件）+ `scripts/`（2 脚本）+ `submodules/`（README + 模板 + _archive）。
+`AGENTS.md` + `docs/ai/`（8 文件）+ `scripts/`（3 脚本）+ `submodules/`（README + 模板 + _archive）。
 
 ---
 
@@ -214,7 +218,7 @@ bash scripts/check-isolation.sh
 ### B1. 找出所有未替换的占位符
 
 ```bash
-grep -rno '<<[A-Z0-9_]*>>' AGENTS.md docs/ai scripts submodules/README.md submodules/_demos/_template/README.md | sort -u
+grep -rno '<<[A-Z0-9_]*>>' AGENTS.md docs/ai scripts submodules/README.md submodules/_demos/_template/README.md | grep -v '<<UPPER_SNAKE>>' | sort -u
 ```
 
 - [ ] 已运行，并保存了待替换清单
@@ -230,8 +234,8 @@ grep -rno '<<[A-Z0-9_]*>>' AGENTS.md docs/ai scripts submodules/README.md submod
 | `<<BLOCKED_REASON>>` | 不可构建的原因 | 同上 |
 | `<<APP_BUNDLE_NAME>>` | 应用包名 | `grep -n 'bundleName' AppScope/app.json5` |
 | `<<ABILITY_NAME>>` | 主 Ability 名 | `grep -n '"name"' entry/src/main/module.json5` |
-| `<<ABILITY_FILE>>` | Ability 源文件名 | `grep -n 'srcEntry' entry/src/main/module.json5` |
-| `<<ENTRY_PAGE>>` | 首屏页面名 | 读 Ability 的 `loadContent('pages/xxx')` |
+| `<<ABILITY_FILE>>` | Ability 源文件名（含扩展名） | `grep -n 'srcEntry' entry/src/main/module.json5` |
+| `<<ENTRY_PAGE>>` | 首屏页面名 | 跟踪 Ability 的 `loadContent` 参数及其分支 |
 | `<<ENTRY_STRUCT>>` | 首屏 struct 名 | 读该页面 `.ets` |
 | `<<DATE>>` | 今天日期 | `date +%F` |
 | `<<TEST_SUITE>>` | 测试套件名 | `grep -rn "describe(" entry/src/ohosTest/ets/test/` |
@@ -280,7 +284,7 @@ grep -rno '<<[A-Z0-9_]*>>' AGENTS.md docs/ai scripts submodules/README.md submod
 | `<<STATUS_BAR_SAMPLE>>` | 示范取状态栏高度的页面路径 |
 | `<<IMMERSIVE_PAGE_SAMPLE>>` | 沉浸页示例路径 |
 | `<<CAROUSEL_SAMPLE>>` | 横向轮播行示例路径 |
-| `<<PAGE_SIDE_PADDING>>` | 页面左右留白常量值，如 `20` |
+| `<<PAGE_SIDE_PADDING>>` | 页面左右留白常量值，如 `16` |
 
 **`PROJECT_MAP.md`**
 
@@ -288,7 +292,7 @@ grep -rno '<<[A-Z0-9_]*>>' AGENTS.md docs/ai scripts submodules/README.md submod
 |---|---|
 | `<<DATE>>` | 今天日期 `date +%F` |
 | `<<APP_BUNDLE_NAME>>` | 包名 |
-| `<<ABILITY_NAME>>` / `<<ABILITY_FILE>>` | 主 Ability 名 / 源文件名 |
+| `<<ABILITY_NAME>>` / `<<ABILITY_FILE>>` | 主 Ability 名 / 源文件名（含扩展名） |
 | `<<ENTRY_PAGE>>` / `<<ENTRY_STRUCT>>` | 首屏页面名 / struct 名 |
 | `<<SDK_VERSION>>` | SDK 版本 |
 | `<<DEVICE_MODEL>>` | 调试设备型号 |
@@ -368,15 +372,21 @@ grep -rno '<<[A-Z0-9_]*>>' AGENTS.md docs/ai scripts submodules/README.md submod
 | `<<DATE>>` `<<BASELINE_DEMO>>` | 日期 / 命名校验的基准 demo 名 |
 | `<<APP_BUNDLE_NAME>>` | demo 模板 README 中 `aa start` 命令的包名（模板已安装，阶段 B 一并替换） |
 
+**真机回归与 demo 模板**
+
+- `scripts/device-test.sh` 复用 `<<APP_BUNDLE_NAME>>` 和 `<<ABILITY_NAME>>`，按目标配置填写。同步核对模块名、测试模块和产物路径。
+- `docs/ai/DEVICE_TESTING.md` 复用 `<<DATE>>`、`<<DEVICE_SERIAL>>`、`<<TEST_SUITE>>`。每次连接重新选设备。
+- `submodules/_demos/_template/README.md` 需替换 `<<APP_BUNDLE_NAME>>`。保留单尖括号的 `<slug>` 与 `<Slug>` 供生成脚本使用。
+
 **说明性占位符（不用填，属文档自述）**
 
-`<<UPPER_SNAKE>>`（占位符格式说明）——出现在 `AGENTS.md` 与 `README.md` 的说明句里，保留即可。
+`<<UPPER_SNAKE>>`（占位符格式说明）——出现在 `AGENTS.md` 的说明句里，保留即可。
 
 ### B4. 替换后自检
 
 ```bash
 # 1) 不应再有未替换的占位符（C 阶段占位符除外）
-grep -rno '<<[A-Z0-9_]*>>' AGENTS.md docs/ai scripts submodules/README.md submodules/_demos/_template/README.md | sort -u
+grep -rno '<<[A-Z0-9_]*>>' AGENTS.md docs/ai scripts submodules/README.md submodules/_demos/_template/README.md | grep -v '<<UPPER_SNAKE>>' | sort -u
 
 # 2) COMPONENT_INDEX 登记的路径必须真实存在（已排除占位符示例，避免误报）
 grep -oE '`entry/src/[^`]+`' docs/ai/COMPONENT_INDEX.md \
@@ -427,7 +437,7 @@ $HVIGORW --mode module -p product=default -p module=entry@default \
 
 ```bash
 hdc list targets
-SERIAL=<port>
+export SERIAL='<<DEVICE_SERIAL>>'
 devecocli run --skip-build --module entry --ability <<ABILITY_NAME>> --device "$SERIAL"
 hdc -t "$SERIAL" shell aa dump -l | grep -A6 '<<APP_BUNDLE_NAME>>:entry'
 ```
@@ -448,7 +458,7 @@ hdc -t "$SERIAL" shell aa test -b <<APP_BUNDLE_NAME>> -m entry_test \
 
 - [ ] `Tests run: N, Failure: 0, Error: 0, Pass: N`
 - [ ] `TestFinished-ResultCode: 0`
-- [ ] 回填 RUNBOOK §3.1
+- [ ] 回填 RUNBOOK §3.1，并按 `docs/ai/DEVICE_TESTING.md` 记录目标设备、实际套件、界面证据和数据恢复情况。可用 `bash scripts/device-test.sh all '<<TEST_SUITE>>'` 执行指定套件的完整流程。
 
 ### C5. 把真实踩坑写进报错对照表
 
@@ -485,58 +495,20 @@ hdc -t "$SERIAL" shell aa test -b <<APP_BUNDLE_NAME>> -m entry_test \
 # 1) 隔离自检
 bash scripts/check-isolation.sh              # 期望 == 结果: PASS ==
 
-# 2) demo 脚手架可用性（生成 → 自检 → 清理）
-bash scripts/new-demo.sh test_demo
-bash scripts/check-isolation.sh              # 应仍 PASS，且含命名规范检查
-rm -rf submodules/_demos/test_demo
-#   并从 build-profile.json5 移除 demo_test_demo 那条模块登记
+# 2) 核对测试脚本入口
+bash scripts/device-test.sh --help
 
-# 3) 占位符清零（MANIFEST.json / README 里的说明性示例除外）
-grep -rn '<<[A-Z0-9_]*>>' AGENTS.md docs/ai scripts submodules/README.md
+# 3) 仅排除模板中保留的格式说明
+grep -rno '<<[A-Z0-9_]*>>' AGENTS.md docs/ai scripts submodules/README.md submodules/_demos/_template/README.md | grep -v '<<UPPER_SNAKE>>'
 ```
 
-- [ ] 隔离自检 PASS
-- [ ] demo 脚手架能生成并通过自检
-- [ ] 测试 demo 已清理（目录 + `build-profile.json5` 登记）
-- [ ] 占位符已清零
-- [ ] 发布 / 上架前已对照 `checklists/RELEASE_CHECKLIST.md`
-
-**D 阶段完成 = 迁移完成**：四阶段全勾 + 冷启动测试 ≥6/7 + 上述四项全过。
+- [ ] 隔离自检 PASS，测试脚本帮助可读，实际测试结果已回填
+- [ ] 所有待填项已处理，冷启动测试 ≥6/7 且第 4 项通过，缺口已复测
+- [ ] 仅当用户明确要求并指定位置时验证 demo 生成，按 `DEMO_PLAYBOOK.md` 独立构建并复查隔离
+- [ ] 发布 / 上架时对照 [发布清单](checklists/RELEASE_CHECKLIST.md) 检查版本归档、更新说明与多设备预览
 
 ---
 
 ## 附：回滚方法
 
-### 情况 1：只回滚新工程（保留迁移包）
-
-```bash
-cd <新工程根目录>
-# 迁移包安装的全是新增文件，删除即可
-rm -rf docs/ai scripts submodules AGENTS.md
-```
-
-> ⚠️ 若新工程原本就有 `scripts/` 或 `submodules/` 目录，**不要整体删除**，
-> 只删除迁移包带来的文件（对照 `install.sh` 的输出清单逐项删）。
-
-### 情况 2：同时也回滚 `build-profile.json5`
-
-`install.sh` **不会**改 `build-profile.json5`，但 A4 手工加的 `sample` product 和
-`new-demo.sh` 自动加的 demo 模块登记需要手工回退：
-
-```bash
-# 迁移前先备份（强烈建议）
-cp build-profile.json5 build-profile.json5.bak
-
-# 回滚
-cp build-profile.json5.bak build-profile.json5
-```
-
-### 情况 3：回滚迁移包自身
-
-迁移包是纯新增目录，删除即可：
-
-```bash
-rm -rf docs/ai-migration
-```
-
-> 该目录与源工程的 `docs/ai/` **完全独立**，删除不影响源工程工作流。
+按安装输出逐项复核本次新增文件，保留 `[SKIP]` 文件和所有原有目录。对覆盖或手动合并的文件，从迁移前备份逐项恢复并保留同期业务改动。手工调整过双 product 或 demo 登记时，单独核对 `build-profile.json5` 差异。恢复后重跑项目原有验证。

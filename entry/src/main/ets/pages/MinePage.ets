@@ -11,17 +11,19 @@ import {
 } from '../common/PhotoGrouping';
 import { KEY_HERO_SWITCH_ANIMATION, DEFAULT_HERO_SWITCH_ANIMATION, heroSwitchTransition } from '../common/HeroSwitchAnimation';
 import { loadMailboxRevealSeen, saveMailboxRevealSeen } from '../common/MailboxReveal';
-import { KEY_MAILBOX_NAME } from '../common/MailboxName';
+import { KEY_MAILBOX_NAME, MAILBOX_NAME_MAX_LENGTH, normalizeMailboxName, saveMailboxNameSetting } from '../common/MailboxName';
+import { DEFAULT_SHEET_STYLE, KEY_SHEET_STYLE, normalizeSheetStyle } from '../common/SheetMaterial';
 import { abilityAccessCtrl, common, Permissions } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
-import { display, window, uiMaterial } from '@kit.ArkUI';
+import { display, window, uiMaterial, SymbolGlyphModifier } from '@kit.ArkUI';
 import { motion as holdingMotion } from '@kit.MultimodalAwarenessKit';
 import {
   loadMailboxWriteFabPosition, saveMailboxWriteFabPosition,
   WRITE_FAB_SIDE_INSET, WRITE_FAB_SIZE, WRITE_FAB_TOP_RESERVE
 } from '../common/MailboxWriteFab';
 import { BlurredTitlePage, CONTENT_MAX_WIDTH, PAGE_SIDE_PADDING, TITLE_LIST_START_OFFSET } from '../components/BlurredTitlePage';
-import { GlassCapsule, immersiveCapsuleMaterial } from '../components/GlassCapsule';
+import { GlassCapsule } from '../components/GlassCapsule';
+import { immersiveCapsuleMaterial } from '../common/ImmersiveMaterial';
 import { PhotoPreview, PhotoPreviewOrigin } from '../components/PhotoPreview';
 import { RefreshableList } from '../components/RefreshableList';
 import { TitlePageTabs } from '../components/TitlePageTabs';
@@ -105,6 +107,9 @@ export struct MinePage {
 
   @StorageLink(KEY_HERO_SWITCH_ANIMATION) motion: string = DEFAULT_HERO_SWITCH_ANIMATION;
   @StorageLink(KEY_MAILBOX_NAME) mailboxName: string = '';
+  @StorageLink(KEY_SHEET_STYLE) sheetStyleKey: string = DEFAULT_SHEET_STYLE;
+  @State private mailboxNameSheetVisible: boolean = false;
+  @State private mailboxNameDraft: string = '';
   /** 桌面卡片点击信号：切到日历栏，同一次请求只处理一次。 */
   @StorageLink(KEY_WIDGET_NAV_TICK) @Watch('onWidgetNavTickChange') widgetNavTick: number = 0;
   @State private panelKind: string = 'paper';
@@ -1099,6 +1104,7 @@ export struct MinePage {
       if (!seal) {
         this.getUIContext().showAlertDialog({
           message: $r('app.string.time_exit_save_failed'),
+          systemMaterial: this.sheetMaterial(),
           primaryButton: { value: $r('app.string.time_keep_editing'), action: () => {} },
           secondaryButton: { value: $r('app.string.time_discard_exit'), action: () => {
             clearTimeout(this.autosave);
@@ -1176,7 +1182,139 @@ export struct MinePage {
     this.day = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 9).getTime();
   }
 
-  /** 日历栏右上角胶囊内容：与「我的」页右上胶囊同规格（88×40 单胶囊内两个 40×40 按钮）。 */
+  private mailboxDefaultName(): string {
+    try {
+      return this.contextForLetters().resourceManager.getStringSync($r('app.string.time_mailbox_title').id);
+    } catch {
+      return '';
+    }
+  }
+
+  private mailboxDisplayName(): string {
+    return this.mailboxName.length > 0 ? this.mailboxName : this.mailboxDefaultName();
+  }
+
+  private openMailboxNameEditor(): void {
+    this.mailboxNameDraft = this.mailboxDisplayName();
+    this.mailboxNameSheetVisible = true;
+  }
+
+  private saveMailboxName(): void {
+    saveMailboxNameSetting(this.contextForLetters(), this.mailboxNameDraft);
+    this.mailboxNameSheetVisible = false;
+    this.toast($r('app.string.settings_mailbox_name_saved'));
+  }
+
+  /** 系统菜单项图标：与首页更多菜单统一为 20vp。 */
+  private menuIcon(symbol: Resource): SymbolGlyphModifier {
+    const icon: SymbolGlyphModifier = new SymbolGlyphModifier(symbol);
+    icon.fontSize(20);
+    return icon;
+  }
+
+  /** 时光页右上角更多菜单：承载原设置页的「时光」设置（邮箱名称）。 */
+  @Builder
+  moreMenuContent() {
+    Menu() {
+      MenuItem({
+        content: $r('app.string.settings_mailbox_name'),
+        symbolStartIcon: this.menuIcon($r('sys.symbol.envelope_fill'))
+      })
+        .contentFont({ size: 14 })
+        .onClick((): void => {
+          this.openMailboxNameEditor();
+        })
+    }
+  }
+
+  /** 时光页更多按钮：系统 ohos_ic_public_more 图标 + 下拉菜单。 */
+  @Builder
+  moreAction() {
+    Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.TEXTUAL }) {
+      Image($r('sys.media.ohos_ic_public_more'))
+        .width(20)
+        .height(20)
+        .fillColor($r('sys.color.icon_emphasize'))
+    }
+    .width(40)
+    .height(40)
+    .padding(0)
+    .accessibilityText($r('app.string.time_more_actions'))
+    .bindMenu(this.moreMenuContent(), {
+      placement: Placement.BottomRight,
+      systemMaterial: this.sheetMaterial()
+    })
+  }
+
+  /** 邮箱名称编辑半模态面板（自设置页迁入，保持原面板布局与保存逻辑）。 */
+  @Builder
+  mailboxNameEditorSheet() {
+    Column({ space: 14 }) {
+      Column({ space: 6 }) {
+        Text($r('app.string.settings_mailbox_name_edit_title'))
+          .fontSize(18)
+          .fontWeight(FontWeight.Medium)
+          .fontColor($r('app.color.floating_card_text'))
+          .width('100%')
+        Text($r('app.string.settings_mailbox_name_edit_detail'))
+          .fontSize(12)
+          .fontColor($r('sys.color.font_secondary'))
+          .width('100%')
+      }
+      .width('100%')
+      .alignItems(HorizontalAlign.Start)
+
+      Column({ space: 6 }) {
+        TextInput({ text: this.mailboxNameDraft, placeholder: $r('app.string.time_mailbox_title') })
+          .maxLength(MAILBOX_NAME_MAX_LENGTH)
+          .height(48)
+          .fontSize(16)
+          .fontColor($r('app.color.floating_card_text'))
+          .placeholderColor($r('sys.color.font_secondary'))
+          .backgroundColor(Color.Transparent)
+          .borderRadius(0)
+          .padding(0)
+          .width('100%')
+          .onChange((value: string): void => {
+            this.mailboxNameDraft = value;
+          })
+        Text($r('app.string.settings_mailbox_name_hint', this.mailboxDefaultName()))
+          .fontSize(12)
+          .fontColor($r('sys.color.font_secondary'))
+          .width('100%')
+      }
+      .width('100%')
+      .padding(16)
+      .borderRadius($r('sys.float.corner_radius_level8'))
+      .backgroundColor($r('app.color.floating_card_bg'))
+      .alignItems(HorizontalAlign.Start)
+
+      Row({ space: 10 }) {
+        Button($r('app.string.time_cancel'))
+          .type(ButtonType.Capsule)
+          .buttonStyle(ButtonStyleMode.TEXTUAL)
+          .layoutWeight(1)
+          .height(44)
+          .onClick((): void => {
+            this.mailboxNameSheetVisible = false;
+          })
+        Button($r('app.string.settings_mailbox_name_save'))
+          .type(ButtonType.Capsule)
+          .buttonStyle(ButtonStyleMode.EMPHASIZED)
+          .layoutWeight(1)
+          .height(44)
+          .onClick((): void => {
+            this.saveMailboxName();
+          })
+      }
+      .width('100%')
+    }
+    .width('100%')
+    .padding({ left: 16, right: 16, top: 8, bottom: 24 })
+    .alignItems(HorizontalAlign.Start)
+  }
+
+  /** 日历栏右上角胶囊内容：120×40 单胶囊内三个 40×40 按钮（今/新建日程/更多），无水平内边距，更多按钮中心距右边缘 20vp。 */
   @Builder
   calendarCapsuleActions() {
     Row() {
@@ -1208,10 +1346,12 @@ export struct MinePage {
         this.getUIContext().getRouter().pushUrl({ url: 'pages/ScheduleEditPage', params: params })
           .catch((): void => {});
       })
+
+      this.moreAction()
     }
     .height('100%')
     .alignItems(VerticalAlign.Center)
-    .padding({ left: 4, right: 4 })
+    .padding({ left: 0, right: 0 })
   }
 
   /** 信箱列表项 */
@@ -1276,6 +1416,7 @@ export struct MinePage {
   private confirmDeleteLetter(letter: TimeLetter): void {
     this.getUIContext().showAlertDialog({
       message: $r('app.string.time_delete'),
+      systemMaterial: this.sheetMaterial(),
       primaryButton: { value: $r('app.string.time_cancel'), action: () => {} },
       secondaryButton: { value: $r('app.string.time_remove'), action: () => { this.persist(letter, true); } }
     });
@@ -1987,6 +2128,7 @@ export struct MinePage {
     if (isYiguangCalendarEvent(event)) {
       this.getUIContext().showAlertDialog({
         message: $r('app.string.time_calendar_delete_confirm'),
+        systemMaterial: this.sheetMaterial(),
         primaryButton: { value: $r('app.string.time_cancel'), action: () => {} },
         secondaryButton: {
           value: $r('app.string.time_remove'),
@@ -1999,6 +2141,7 @@ export struct MinePage {
     }
     this.getUIContext().showAlertDialog({
       message: $r('app.string.time_calendar_delete_other_source'),
+      systemMaterial: this.sheetMaterial(),
       primaryButton: { value: $r('app.string.time_cancel'), action: () => {} },
       secondaryButton: {
         value: $r('app.string.time_calendar_open_system'),
@@ -2181,6 +2324,7 @@ export struct MinePage {
           this.calPicked = false;
           CalendarPickerDialog.show({
             selected: new Date(this.day),
+            systemMaterial: this.sheetMaterial(),
             onChange: (value: Date) => {
               this.calPicked = true;
             },
@@ -2298,6 +2442,7 @@ export struct MinePage {
         title: letter.title || $r('app.string.time_untitled'),
         message: $r('app.string.time_collection_actions_message'),
         autoCancel: true,
+        systemMaterial: this.sheetMaterial(),
         sheets: [
           {
             title: $r('app.string.time_undo'),
@@ -2535,6 +2680,7 @@ export struct MinePage {
     this.getUIContext().showAlertDialog({
       message: this.active.quickMinute === true ? $r('app.string.time_confirm_quick') :
         $r('app.string.time_confirm', formatDateTime(this.active.arriveAt)),
+      systemMaterial: this.sheetMaterial(),
       primaryButton: { value: $r('app.string.time_cancel'), action: () => {} },
       secondaryButton: { value: $r('app.string.time_seal'), action: () => { this.closeLetter(true); } }
     });
@@ -2582,6 +2728,7 @@ export struct MinePage {
       end: new Date(2100, 11, 31),
       showTime: true,
       useMilitaryTime: true,
+      systemMaterial: this.sheetMaterial(),
       onDateAccept: (value: Date): void => {
         this.schedule(value.getTime());
       }
@@ -3350,14 +3497,18 @@ export struct MinePage {
   // 半模态材质只建一次并复用：bindSheet 的 options 每次渲染都会重算，若这里 new 材质，
   // 面板内每次点选（状态变化）都会重新下发材质、材质层重算一次 → 实机表现为面板轻微抖动。
   private sheetMaterialCache: uiMaterial.Material | undefined = undefined;
+  private sheetMaterialCacheKey: string = '';
 
   /**
-   * 半模态面板材质：与胶囊同源（共享工厂），固定 THICK 档——官方推荐弹窗类用较厚材质以清晰分离内容与背景。
+   * 半模态面板/菜单材质：与胶囊同源（共享工厂），按「弹窗材质」设置选择档位（默认常规 REGULAR）。
    * interactive 传 false：大面板若开启交互形变/光感反馈，点选面板内容时整块面板会跟着形变（同样是抖动来源）。
    */
   private sheetMaterial(): uiMaterial.Material {
-    if (this.sheetMaterialCache === undefined) {
-      this.sheetMaterialCache = immersiveCapsuleMaterial(undefined, uiMaterial.ImmersiveStyle.THICK, false);
+    const style: string = normalizeSheetStyle(this.sheetStyleKey);
+    const key: string = `sheet-${style}`;
+    if (this.sheetMaterialCache === undefined || this.sheetMaterialCacheKey !== key) {
+      this.sheetMaterialCache = immersiveCapsuleMaterial(style, undefined, false);
+      this.sheetMaterialCacheKey = key;
     }
     return this.sheetMaterialCache;
   }
@@ -3862,12 +4013,19 @@ export struct MinePage {
       }.scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off)
       .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true }).layoutWeight(1)
       .align(Alignment.Start).height('100%')
-      // 日历栏右上角操作：与「我的」页右上胶囊统一为 88×40 单胶囊（「今」+ 新建日程双按钮）。
+      // 日历栏右上角操作：120×40 单胶囊（「今」+ 新建日程 + 更多三按钮），无水平内边距，与首页同尺寸；
+      // 信箱/收藏栏为圆形 40×40 更多按钮胶囊。
       if (this.currentColumnIndex === 1) {
         GlassCapsule({
-          capsuleWidth: 88,
+          capsuleWidth: 120,
           capsuleHeight: 40,
           content: (): void => { this.calendarCapsuleActions(); }
+        })
+      } else {
+        GlassCapsule({
+          capsuleWidth: 40,
+          capsuleHeight: 40,
+          content: (): void => { this.moreAction(); }
         })
       }
     }
@@ -3984,6 +4142,12 @@ export struct MinePage {
     .bindContentCover($$this.visible, this.letterScreen(), {
       modalTransition: ModalTransition.DEFAULT,
       onWillDismiss: () => { this.closeLetter(false); }
+    })
+    .bindSheet($$this.mailboxNameSheetVisible, this.mailboxNameEditorSheet(), {
+      height: SheetSize.FIT_CONTENT,
+      dragBar: true,
+      showClose: false,
+      systemMaterial: this.sheetMaterial()
     })
   }
 }

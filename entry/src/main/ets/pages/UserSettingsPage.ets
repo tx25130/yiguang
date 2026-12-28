@@ -1,5 +1,6 @@
 import { common } from '@kit.AbilityKit';
 import { SettingsPageLayout } from '../components/SettingsPageLayout';
+import { currentPopupMaterial } from '../common/SheetMaterial';
 import {
   clearUserAccount,
   KEY_USER_ACCOUNT_AVATAR_URI,
@@ -67,6 +68,7 @@ struct UserSettingsPage {
     this.getUIContext().showAlertDialog({
       title: $r('app.string.settings_user_logout_confirm_title'),
       message: $r('app.string.settings_user_logout_confirm_message'),
+      systemMaterial: currentPopupMaterial(),
       primaryButton: {
         value: $r('app.string.settings_user_logout_cancel'),
         action: (): void => {}

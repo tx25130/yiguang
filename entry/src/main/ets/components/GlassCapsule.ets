@@ -1,38 +1,8 @@
 import { uiMaterial } from '@kit.ArkUI';
-import { DEFAULT_STYLE, immersiveStyleFromKey } from '../common/BottomBarMaterial';
+import { DEFAULT_STYLE } from '../common/BottomBarMaterial';
+import { immersiveCapsuleMaterial, immersiveMaterialSupported } from '../common/ImmersiveMaterial';
 
 const TITLE_INSET: number = 16;
-
-/**
- * 沉浸材质单一真源：供 GlassCapsule、写信页胶囊行与半模态面板共用。
- * 省略 style 时跟随「沉浸样式」5 档设置；显式传入时固定档位（如半模态面板用 THICK 档）。
- * interactive 控制交互形变 + 光感反馈：按需点击的小胶囊保持 true；整块半模态大面板必须传 false，
- * 否则点选面板内容时整块面板会跟着形变/流光，看起来像抖动。
- */
-export function immersiveCapsuleMaterial(styleKey?: string, style?: uiMaterial.ImmersiveStyle,
-  interactive: boolean = true): uiMaterial.Material {
-  const options: uiMaterial.ImmersiveOptions = {
-    style: style ?? immersiveStyleFromKey(styleKey ?? DEFAULT_STYLE),
-    materialColor: Color.Transparent,
-    colorInvert: true,
-    applyShadow: false,
-    interactive: interactive
-  };
-  if (interactive) {
-    // 沉浸材质进光高光固定为白色（材质 API 需 Color，不走主题色资源；属设计固定值例外）。
-    options.lightEffect = { color: Color.White };
-  }
-  return new uiMaterial.ImmersiveMaterial(options);
-}
-
-/** 原生沉浸材质是否受支持（不支持时各处回退背景模糊）。 */
-export function immersiveMaterialSupported(): boolean {
-  try {
-    return uiMaterial.isImmersiveMaterialSupported();
-  } catch (err) {
-    return false;
-  }
-}
 
 /**
  * 原生玻璃胶囊（参考 PuraPily 思路重写，不摘抄其代码）：

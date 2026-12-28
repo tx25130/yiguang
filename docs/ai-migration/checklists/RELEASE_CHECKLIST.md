@@ -1,7 +1,7 @@
 # 发布 / 上架前检查清单（Release Checklist）
 
 > **用途**：新工程在打包上架 AppGallery Connect（或公开 GitHub Release）前逐项核对。
-> 本清单来自源工程 `MyApplication20261215` 2026-12-23/24 的实测与上架准备经验。
+> 本清单来自源工程 `MyApplication20261215` 截至 2026-12-28 的工程约定与上架准备经验。素材尺寸为源工程示例，按目标设备和发布渠道复核。
 > **本清单是迁移包文档，不会由 `install.sh` 安装进新工程**；可按需把适用条目摘进新工程的 `SCOPE.md` / `RUNBOOK.md`。
 
 ---
@@ -80,7 +80,10 @@ $HVIGORW --mode project -p product=default -p buildMode=release assembleApp --no
   - `buildMode=release` 不会自动改用发布签名；仍用调试签名时只能本地验证，不可上传 AGC
   - 核对 `pack.info` 的包名、版本、设备类型
 - [ ] 构建完成后**恢复** `build-profile.json5` 为原调试配置；不要把临时配置/签名材料提交仓库
-- [ ] 将发布 `.app` 复制到本地 `upload/`（已被 gitignore）并记录大小、时间、SHA-256 以便上传/复核
+- [ ] 记录上一份实际归档的版本、字节数和 SHA-256。分别核对工作区版本、包内版本和发布标签。
+- [ ] 将签名产物归档为 `upload/<应用代号>-release-signed-v<versionName>.app`，保留历史版本。同名文件先比较 SHA-256，若摘要不同，保留原件并确认归档方式。
+- [ ] 复制后校验源和目标大小与 SHA-256。每次新增或更新包，在 `upload/UPDATE_NOTES.md` 顶部追加记录，包括同版本重构建。
+- [ ] 说明中写明相对上一份 `.app` 的 versionName、versionCode、文件名、构建时间、字节数、大小差、SHA-256、新增、修改、修复、权限或能力变化。首包标明基线。排除签名材料、口令和本机路径。
 
 ## 4. 真机调试包 vs 发布包
 
@@ -103,7 +106,9 @@ $HVIGORW --mode project -p product=default -p buildMode=release assembleApp --no
 
 ### 5.2 应用预览截图
 
-- [ ] 最低尺寸 **1080×1920px**（**宽高比 9:16**，竖屏）
+- [ ] 推送涉及版本或界面变化的提交前，同步 `preview_image/` 和 `README.md`。核对每个引用的实际路径、图片尺寸、页面版本和展示顺序。
+- [ ] 源工程按 `phone/`（1080×1920，9:16）、`tablet/` 和 `pc/`（1920×1080，16:9）存放预览，平板与 PC 各 8 张，按源工程横屏素材清单核对每端 3–10 张、JPG 每张 ≤5MB。目标工程按实际支持的设备和发布渠道选图。
+- [ ] 源工程覆盖引导、启动、首页时间/地点/主题、发现、信箱、日历、收藏信、足迹，以及受影响页面。目标工程替换为自己的主要路径。
 - [ ] 格式：PNG / JPG / JPEG（每张 ≤5MB）或 WEBP（每张 ≤200KB）
 - [ ] 处理时等比缩放 + 用截图边缘背景色补齐左右，**不要裁掉顶部页签和底部导航**
 - [ ] 文件名保持稳定，避免 README/AGC 页面引用失效
@@ -121,6 +126,6 @@ $HVIGORW --mode project -p product=default -p buildMode=release assembleApp --no
 
 ```text
 最后核对：<YYYY-MM-DD>（**发布 <versionName>/<versionCode>**：发布签名 .app 构建 exit=0，
-artifact=<路径> size=<bytes> sha256=<...>；AGC 图标 <路径>；预览截图 <数量> 张；
+artifact=<路径> size=<bytes> sha256=<...>；AGC 图标 <路径>；更新说明 <相对路径>；预览截图 <按设备列数量和路径>；
 已验证项=<...>；未验证项=<...>。）
 ```

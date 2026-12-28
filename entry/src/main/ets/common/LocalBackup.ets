@@ -20,6 +20,7 @@ const KEY_DEFAULT_TITLE: string = 'defaultTitle';
 const KEY_PREVIEW_BACKDROP: string = 'previewBackdrop';
 const KEY_BOTTOM_BAR_MATERIAL: string = 'bottomBarMaterialLevel';
 const KEY_IMMERSIVE_STYLE: string = 'immersiveStyle';
+const KEY_SHEET_STYLE: string = 'sheetMaterialStyle';
 const KEY_HERO_SWITCH_ANIMATION: string = 'heroSwitchAnimation';
 const KEY_FIRST_LAUNCH_GUIDE: string = 'firstLaunchGuideShown';
 const KEY_HOME_IMPORT_SHARE_HINT: string = 'homeImportShareHintShown';
@@ -132,6 +133,7 @@ export interface BackupSettings {
   previewBackdrop?: string;
   bottomBarMaterialLevel?: string;
   immersiveStyle?: string;
+  sheetMaterialStyle?: string;
   heroSwitchAnimation?: string;
   firstLaunchGuideShown?: boolean;
   homeImportShareHintShown?: boolean;
@@ -222,6 +224,7 @@ function normalizeSettings(raw: BackupSettings): BackupSettings {
   if (raw.previewBackdrop !== undefined) settings.previewBackdrop = raw.previewBackdrop;
   if (raw.bottomBarMaterialLevel !== undefined) settings.bottomBarMaterialLevel = raw.bottomBarMaterialLevel;
   if (raw.immersiveStyle !== undefined) settings.immersiveStyle = raw.immersiveStyle;
+  if (raw.sheetMaterialStyle !== undefined) settings.sheetMaterialStyle = raw.sheetMaterialStyle;
   if (raw.heroSwitchAnimation !== undefined) settings.heroSwitchAnimation = raw.heroSwitchAnimation;
   if (raw.firstLaunchGuideShown !== undefined) settings.firstLaunchGuideShown = raw.firstLaunchGuideShown;
   if (raw.homeImportShareHintShown !== undefined) settings.homeImportShareHintShown = raw.homeImportShareHintShown;
@@ -252,6 +255,9 @@ function validateSettings(settings: BackupSettings): BackupSettings {
     throw new Error('Invalid backup settings');
   }
   if (settings.immersiveStyle !== undefined && typeof settings.immersiveStyle !== 'string') {
+    throw new Error('Invalid backup settings');
+  }
+  if (settings.sheetMaterialStyle !== undefined && typeof settings.sheetMaterialStyle !== 'string') {
     throw new Error('Invalid backup settings');
   }
   if (settings.heroSwitchAnimation !== undefined && typeof settings.heroSwitchAnimation !== 'string') {
@@ -536,6 +542,8 @@ function readBackupSettings(pref: preferences.Preferences): BackupSettings {
   if (bottomBarMaterial !== undefined) settings.bottomBarMaterialLevel = bottomBarMaterial;
   const immersiveStyle: string | undefined = readStringValue(pref, KEY_IMMERSIVE_STYLE);
   if (immersiveStyle !== undefined) settings.immersiveStyle = immersiveStyle;
+  const sheetMaterialStyle: string | undefined = readStringValue(pref, KEY_SHEET_STYLE);
+  if (sheetMaterialStyle !== undefined) settings.sheetMaterialStyle = sheetMaterialStyle;
   const heroSwitchAnimation: string | undefined = readStringValue(pref, KEY_HERO_SWITCH_ANIMATION);
   if (heroSwitchAnimation !== undefined) settings.heroSwitchAnimation = heroSwitchAnimation;
   const firstLaunchGuideShown: boolean | undefined = readBooleanValue(pref, KEY_FIRST_LAUNCH_GUIDE);
@@ -584,6 +592,7 @@ function writeBackupSettings(pref: preferences.Preferences, settings: BackupSett
   writeOptionalString(pref, KEY_PREVIEW_BACKDROP, settings.previewBackdrop);
   writeOptionalString(pref, KEY_BOTTOM_BAR_MATERIAL, settings.bottomBarMaterialLevel);
   writeOptionalString(pref, KEY_IMMERSIVE_STYLE, settings.immersiveStyle);
+  writeOptionalString(pref, KEY_SHEET_STYLE, settings.sheetMaterialStyle);
   writeOptionalString(pref, KEY_HERO_SWITCH_ANIMATION, settings.heroSwitchAnimation);
   writeOptionalBoolean(pref, KEY_FIRST_LAUNCH_GUIDE, settings.firstLaunchGuideShown);
   writeOptionalBoolean(pref, KEY_HOME_IMPORT_SHARE_HINT, settings.homeImportShareHintShown);

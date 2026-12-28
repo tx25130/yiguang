@@ -1,10 +1,13 @@
 {
   "name": "harmonyos-ai-workflow-scaffold",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "createdAt": "2026-12-22",
-  "updatedAt": "2026-12-24",
+  "updatedAt": "2026-12-28",
   "sourceProject": "MyApplication20261215",
   "sourceBaseline": {
+    "workspaceVersionName": "1.3.4",
+    "workspaceVersionCode": 1003004,
+    "latestUploadNotesVersion": "1.3.4",
     "platform": "HarmonyOS Stage",
     "language": "ArkTS / ArkUI",
     "sdk": "26.0.0",
@@ -20,13 +23,14 @@
     "install": "install.sh",
     "verify": "checklists/COLD_START_TEST.md",
     "releaseChecklist": "checklists/RELEASE_CHECKLIST.md",
+    "deviceTesting": "templates/docs/ai/DEVICE_TESTING.md",
     "verifyPackage": "verify-package.sh"
   },
   "documents": {
     "README.md": "包总索引",
     "MIGRATION_CHECKLIST.md": "操作手册（A→B→C→D + 77 占位符表）",
     "FILE_MANIFEST.md": "逐文件迁移方式 + 通用资产",
-    "PROJECT_MAP_4A_PASTE.md": "40 条通用约定（含 2026-12-23/24 实证），粘进新工程 §4A",
+    "PROJECT_MAP_4A_PASTE.md": "52 条约定与历史经验（区分源码和实测），粘进新工程 §4A",
     "checklists/COLD_START_TEST.md": "冷启动理解测试",
     "checklists/RELEASE_CHECKLIST.md": "发布/上架前检查：.app 构建、签名切换、AGC 素材规格、公开仓库卫生、隐私政策占位项",
     "MANIFEST.json": "包元数据"
@@ -39,15 +43,16 @@
     "A": "建立骨架（拷贝文件、补 sample product；提供 build-profile.example.json5）",
     "B": "替换占位符（77 个，逐个说明见 MIGRATION_CHECKLIST §B3.1）",
     "C": "实测回填（构建/安装/测试，不可跳过）",
-    "D": "验收（冷启动理解测试 ≥6/7）"
+    "D": "验收（冷启动理解测试 ≥6/7 且第 4 项通过）"
   },
   "templates": {
-    "fileCount": 27,
+    "fileCount": 29,
     "config": ["templates/build-profile.example.json5"],
     "rules": ["templates/AGENTS.md"],
     "facts": [
       "templates/docs/ai/PROJECT_MAP.md",
       "templates/docs/ai/RUNBOOK.md",
+      "templates/docs/ai/DEVICE_TESTING.md",
       "templates/docs/ai/SCOPE.md",
       "templates/docs/ai/COMPONENT_INDEX.md",
       "templates/docs/ai/DOC_INDEX.md",
@@ -56,18 +61,19 @@
     ],
     "scripts": [
       "templates/scripts/check-isolation.sh",
-      "templates/scripts/new-demo.sh"
+      "templates/scripts/new-demo.sh",
+      "templates/scripts/device-test.sh"
     ],
     "demo": ["templates/submodules/README.md", "templates/submodules/_demos/_template/"]
   },
   "verification": {
     "checkIsolation": "bash scripts/check-isolation.sh  # 期望 == 结果: PASS ==",
-    "placeholders": "grep -rno '<<[A-Z0-9_]*>>' AGENTS.md docs/ai | sort -u  # 应清零",
+    "placeholders": "grep -rno '<<[A-Z0-9_]*>>' AGENTS.md docs/ai scripts submodules | sort -u  # 替换后只保留格式说明",
     "manifest": "bash verify-package.sh  # 校验本包完整性"
   },
   "knownLimitations": [
     "install.sh 不修改已有 build-profile.json5；模板提供 build-profile.example.json5（含 default + sample），新工程复制后需按实际 SDK 版本与签名调整，已有工程缺 sample product 时按 MIGRATION_CHECKLIST §A4 手工补",
-    "RUNBOOK 的命令在新工程必须重新实测，模板中的路径均为占位符",
-    "PROJECT_MAP_4A_PASTE.md 的 40 条约定来自源工程验证，新工程需自行复核后才算本工程事实"
+    "RUNBOOK 和 device-test.sh 须在目标工程实测，设备由 SERIAL 指定，需按工程核对模块与 HAP 路径",
+    "PROJECT_MAP_4A_PASTE.md 的 52 条记录含源码观察与历史实测，新工程需自行复核后才算本工程事实"
   ]
 }

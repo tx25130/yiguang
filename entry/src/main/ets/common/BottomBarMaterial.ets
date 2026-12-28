@@ -9,7 +9,7 @@ export const KEY_HDS_LEVEL: string = 'bottomBarMaterialLevel';
 export const KEY_STYLE: string = 'immersiveStyle';
 
 export const DEFAULT_HDS_LEVEL: string = 'system';
-export const DEFAULT_STYLE: string = 'ultra_thin';
+export const DEFAULT_STYLE: string = 'regular';
 // 兼容旧引用
 export const DEFAULT_LEVEL: string = DEFAULT_HDS_LEVEL;
 

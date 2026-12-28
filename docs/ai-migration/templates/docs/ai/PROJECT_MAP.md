@@ -43,7 +43,7 @@
     ↓
 build-profile.json5             products: default（只含 entry）/ sample（只含 demo_*）
     ↓
-entry/src/main/module.json5     abilities[0].name = <<ABILITY_NAME>>
+entry/src/main/module.json5     mainElement → 对应 abilities 项 <<ABILITY_NAME>>
                                 srcEntry = ./ets/entryability/<<ABILITY_FILE>>
                                 skills: entity.system.home + action.system.home
     ↓
@@ -54,6 +54,8 @@ main_pages.json                 pages/<<ENTRY_PAGE>>
 pages/<<ENTRY_PAGE>>.ets        @Entry @Component struct <<ENTRY_STRUCT>>
 ```
 
+根据实际分支展开 `loadContent` 选页条件（首次引导、再次启动等）。对外部分享和桌面卡片，分别跟踪 `onCreate`、`onNewWant`、页面就绪前的待处理数据、二级页返回和目标页签选中结果。若有服务卡片，另列 `extensionAbilities`、卡片配置、更新回调与点击路由。
+
 ### 2.2 路由页（非 loadContent 首屏）
 
 | 页面 | 文件 | 进入方式 |
@@ -62,13 +64,15 @@ pages/<<ENTRY_PAGE>>.ets        @Entry @Component struct <<ENTRY_STRUCT>>
 
 > 若新工程还没有路由页，保留本节标题并写「暂无」，不要删除——后续新增时要往这里补。
 
+记录功能的实际入口和调用方。菜单、弹窗、设置页之间迁移入口时，核对旧入口、保存键、重启加载、恢复默认范围及备份兼容性。
+
 ### 2.3 验证入口链的最快方法
 
 ```bash
 grep -n 'bundleName' AppScope/app.json5
 grep -n '"name"' build-profile.json5
-grep -n 'srcEntry\|loadContent\|pages/' entry/src/main/module.json5 \
-  entry/src/main/ets/entryability/<<ABILITY_FILE>>.ts \
+grep -n 'srcEntry\|loadContent\|pages/\|onNewWant\|extensionAbilities' entry/src/main/module.json5 \
+  entry/src/main/ets/entryability/<<ABILITY_FILE>> \
   entry/src/main/resources/base/profile/main_pages.json
 ```
 
@@ -222,12 +226,16 @@ grep -n 'SdkVersion' build-profile.json5
 
 ---
 
+### 6.1 版本和归档证据
+
+分别登记工作区 `AppScope/app.json5`、构建产物 `pack.info`、`upload/UPDATE_NOTES.md` 最新归档和已发布标签。版本不一致时注明差异及各自依据。预览以 `README.md` 引用与 `preview_image/` 实际文件共同核对。
+
 ## 7. 维护规则（每次改动必须遵守）
 
 1. **本文件与 RUNBOOK 的「最后核对」条目同一改动内追加**，格式：
 
    ```text
-   最后核对：<<YYYY-MM-DD>>（**一句话标题**：改了什么文件、为什么、怎么验证的、
+   最后核对：<<DATE>>（**一句话标题**：改了什么文件、为什么、怎么验证的、
    验证结果（exit=0 / 截图路径）、未验证项是什么。改动的文件清单。）
    ```
 

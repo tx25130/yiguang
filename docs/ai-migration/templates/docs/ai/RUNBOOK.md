@@ -10,6 +10,8 @@
 
 ---
 
+分阶段真机回归见 [DEVICE_TESTING.md](DEVICE_TESTING.md)。先核对本工程的构建参数、设备和测试注册，再使用 `scripts/device-test.sh`。
+
 ## 0. 环境前置（每次开新 shell 都要设）
 
 ```bash
@@ -71,6 +73,8 @@ entry/build/default/outputs/default/entry-default-unsigned.hap
 > **只看「文件存在」不算成功，必须看 `exit=0` 与时间戳。**
 > 这条纪律是本工作流可信度的基础：`entry/build/` 里的旧产物不能证明当前源码可重建。
 
+若增量构建退出码为零但沿用旧产物，先用 `"$HVIGORW" --help` 核对工具链支持的选项，再在同一构建命令末尾加 `--no-incremental`，重新检查签名与未签名 HAP 的时间戳。设备脚本的构建阶段使用此选项。
+
 ### 1.1 首次实测记录（迁移后填写）
 
 ```text
@@ -108,6 +112,21 @@ build/outputs/default/<工程名>-default-unsigned.app
 
 ---
 
+### 1.3 归档与推送前核对
+
+1. 从 `AppScope/app.json5` 读取 versionName 和 versionCode，核对本次签名产物的 `pack.info`。先定位上一份实际归档包，记录版本、字节数与 SHA-256。
+2. 目标为 `upload/<应用代号>-release-signed-v<versionName>.app`。保留历史版本。同名时先核对摘要，相同则复用，内容不同则保留原件并确认归档方式。
+3. 复制后核对源与目标文件的字节数和 SHA-256。每次新增或更新包，在 `upload/UPDATE_NOTES.md` 顶部添加记录。首包注明基线，后续比较实际前一包，包括同版本重构建。仅记录相对路径与脱敏结果。
+
+```text
+## v<versionName>（versionCode <值>，相对 <上一包版本或首包>）
+文件与构建时间 | 上一包与本包字节数 | 增减字节 | SHA-256
+新增 / 修改 / 修复
+权限与能力变化
+```
+
+涉及界面或版本时，推送前同步 `preview_image/` 与 `README.md`。按目标设备核对版本、页面、横竖屏、文件尺寸与引用路径。记录各设备实际验证范围。
+
 ## 2. 安装、启动、验证
 
 ### 2.1 选设备
@@ -121,7 +140,7 @@ devecocli device list                 # 带型号信息
 > 这是真实踩过的坑（本机同时连着手机与 2in1 设备）。
 
 ```bash
-SERIAL=<<DEVICE_SERIAL>>              # 按 hdc list targets 实际输出替换
+export SERIAL='<<DEVICE_SERIAL>>'              # 按 hdc list targets 实际输出替换
 ```
 
 ### 2.2 安装并启动
@@ -197,7 +216,7 @@ hdc -t "$SERIAL" shell aa test -b <<APP_BUNDLE_NAME>> -m entry_test \
   -s unittest OpenHarmonyTestRunner -s class <<TEST_SUITE>> -w 60
 ```
 
-成功判据：`Tests run: N, Failure: 0, Error: 0, Pass: N`，且 `TestFinished-ResultCode: 0`。
+成功判据：`Tests run: N, Failure: 0, Error: 0, Pass: N`，N 大于 0，且 `TestFinished-ResultCode: 0`。
 
 > `-s class` 对应 `describe('<<TEST_SUITE>>')` 的套件名。
 > **新增套件时必须同步在 `entry/src/ohosTest/ets/test/List.test.ets` 注册**，并在此处追加命令。
@@ -211,6 +230,13 @@ hdc -t "$SERIAL" shell aa test -b <<APP_BUNDLE_NAME>> -m entry_test \
 ```
 
 ---
+
+### 3.2 功能回归（按目标工程能力选用）
+
+- 启动与导航覆盖首次、再次、前台接收和二级页返回。核对实际选中态和正文。
+- 数据导入覆盖重复来源、旧索引、部分恢复及失败回滚。先保存测试基线，恢复后核对文件和设置。
+- 日期相关功能覆盖本地零点、全天、跨日和已经结束的记录。核对列表、缓存与桌面卡片。
+- 交互覆盖滚动后命中、切换多选、长文光标、键盘收起和弹窗样式。记录触发前后截图和控件树。
 
 ## 4. 报错对照表
 

@@ -8,7 +8,11 @@ export struct SettingsPageLayout {
   @Prop title: Resource = $r('app.string.settings_title');
   @StorageProp('isDarkMode') isDarkMode: boolean = false;
   @BuilderParam listContent: () => void;
+  @BuilderParam titleAction: () => void = this.defaultTitleAction;
   private pageScroller: Scroller = new Scroller();
+
+  @Builder
+  defaultTitleAction() {}
 
   @Builder
   titleRow() {
@@ -17,9 +21,12 @@ export struct SettingsPageLayout {
         .fontSize(20)
         .fontWeight(FontWeight.Medium)
         .fontColor($r('app.color.floating_card_text'))
+      Blank()
+      this.titleAction()
     }
     .height(TITLE_BAR_HEIGHT)
     .width('100%')
+    .alignItems(VerticalAlign.Center)
   }
 
   @Builder

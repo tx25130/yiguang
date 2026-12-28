@@ -1,4 +1,5 @@
 import { common } from '@kit.AbilityKit';
+import { image } from '@kit.ImageKit';
 import { HdsListItemCard, PrefixCustomBuilder, SuffixArrow } from '@kit.UIDesignKit';
 import { BlurredTitlePage, CONTENT_MAX_WIDTH, PAGE_SIDE_PADDING, TITLE_LIST_START_OFFSET } from '../components/BlurredTitlePage';
 import { GlassCapsule } from '../components/GlassCapsule';
@@ -8,6 +9,7 @@ import {
   KEY_USER_ACCOUNT_LOGGED_IN,
   KEY_USER_ACCOUNT_NICK_NAME
 } from '../common/UserAccount';
+import { loadUserAvatarPixelMap } from '../common/UserAvatar';
 
 /**
  * 「我的」页（底栏第 4 页签）：右上角玻璃胶囊（主题三态循环 + 设置入口，自时光页原样迁移）；
@@ -24,11 +26,33 @@ export struct MineTabPage {
   @StorageProp(KEY_USER_ACCOUNT_NICK_NAME) userNickName: string = '';
   @StorageProp(KEY_USER_ACCOUNT_AVATAR_URI) @Watch('onUserAvatarUriChange') userAvatarUri: string = '';
   @State userAvatarLoadFailed: boolean = false;
+  @State private userAvatarPixelMap: image.PixelMap | undefined = undefined;
 
   private pageScroller: Scroller = new Scroller();
 
+  aboutToAppear(): void {
+    this.loadUserAvatar();
+  }
+
+  private loadUserAvatar(): void {
+    const uri: string = this.userAvatarUri;
+    if (!this.userLoggedIn || uri.length === 0) {
+      this.userAvatarPixelMap = undefined;
+      return;
+    }
+    loadUserAvatarPixelMap(uri).then((pixelMap: image.PixelMap | null): void => {
+      if (this.userLoggedIn && this.userAvatarUri === uri && pixelMap !== null) {
+        this.userAvatarPixelMap = pixelMap;
+      }
+    }).catch((): void => {
+      // 下载/解码失败时回退到远程 Image 加载。
+    });
+  }
+
   private onUserAvatarUriChange(): void {
     this.userAvatarLoadFailed = false;
+    this.userAvatarPixelMap = undefined;
+    this.loadUserAvatar();
   }
 
   private userPrimaryText(): ResourceStr {
@@ -171,12 +195,13 @@ export struct MineTabPage {
   @Builder
   userEntryAvatar() {
     if (this.userLoggedIn && this.userAvatarUri.length > 0 && !this.userAvatarLoadFailed) {
-      Image(this.userAvatarUri)
+      Image(this.userAvatarPixelMap ?? this.userAvatarUri)
         .width(36)
         .height(36)
         .borderRadius(18)
         .objectFit(ImageFit.Cover)
         .draggable(false)
+        .syncLoad(this.userAvatarPixelMap === undefined)
         .onError(() => {
           this.userAvatarLoadFailed = true;
         })

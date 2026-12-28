@@ -1,6 +1,8 @@
 import { common } from '@kit.AbilityKit';
+import { image } from '@kit.ImageKit';
 import { SettingsPageLayout } from '../components/SettingsPageLayout';
 import { currentPopupMaterial } from '../common/SheetMaterial';
+import { loadUserAvatarPixelMap } from '../common/UserAvatar';
 import {
   clearUserAccount,
   KEY_USER_ACCOUNT_AVATAR_URI,
@@ -19,6 +21,7 @@ struct UserSettingsPage {
   @StorageProp(KEY_USER_ACCOUNT_AVATAR_URI) @Watch('onAvatarUriChange') avatarUri: string = '';
   @State loggingIn: boolean = false;
   @State avatarLoadFailed: boolean = false;
+  @State private avatarPixelMap: image.PixelMap | undefined = undefined;
 
   aboutToAppear(): void {
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
@@ -27,10 +30,28 @@ struct UserSettingsPage {
     }
     loadUserAccount(context);
     verifyHuaweiIdState(context);
+    this.loadAvatar();
+  }
+
+  private loadAvatar(): void {
+    const uri: string = this.avatarUri;
+    if (!this.loggedIn || uri.length === 0) {
+      this.avatarPixelMap = undefined;
+      return;
+    }
+    loadUserAvatarPixelMap(uri).then((pixelMap: image.PixelMap | null): void => {
+      if (this.loggedIn && this.avatarUri === uri && pixelMap !== null) {
+        this.avatarPixelMap = pixelMap;
+      }
+    }).catch((): void => {
+      // 下载/解码失败时回退到远程 Image 加载。
+    });
   }
 
   private onAvatarUriChange(): void {
     this.avatarLoadFailed = false;
+    this.avatarPixelMap = undefined;
+    this.loadAvatar();
   }
 
   private displayName(): ResourceStr {
@@ -89,12 +110,13 @@ struct UserSettingsPage {
   @Builder
   avatarView() {
     if (this.loggedIn && this.avatarUri.length > 0 && !this.avatarLoadFailed) {
-      Image(this.avatarUri)
+      Image(this.avatarPixelMap ?? this.avatarUri)
         .width(64)
         .height(64)
         .borderRadius(32)
         .objectFit(ImageFit.Cover)
         .draggable(false)
+        .syncLoad(this.avatarPixelMap === undefined)
         .onError(() => {
           this.avatarLoadFailed = true;
         })

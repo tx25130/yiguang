@@ -2,6 +2,37 @@
 
 > 规则：每次构建 `.app` 复制到 `upload/` 时，文件名必须带版本号：`yiguang-release-signed-v<versionName>.app`（如 `yiguang-release-signed-v1.3.4.app`），保留各版本区分；并在文件顶部追加一节，说明本次相对**上一个 `.app`** 的变化。
 
+## v2.0.0（相对上一个 `.app`：v1.3.4）
+
+### 包信息
+
+| 项目 | 上一个 `.app`（v1.3.4） | 当前 `.app`（v2.0.0） |
+| :--- | :--- | :--- |
+| 文件 | `upload/yiguang-release-signed-v1.3.4.app` | `upload/yiguang-release-signed-v2.0.0.app` |
+| versionName / versionCode | `1.3.4` / `1003004` | `2.0.0` / `2000000` |
+| 大小 | 27,234,375 bytes | 27,238,734 bytes（+4,359 bytes，约 +0.02%） |
+| SHA-256 | `3d7316ca3f3433d944c196c8f4f92ff78d3aef8b7dd06c37117d851e9bfc7ee6` | `6d028974810b515c6454cc65787b1dfbc094d646d62d3f7b25fde2c1c32f056f` |
+| 构建时间 | 2026-12-28 14:02 | 2026-12-28 14:18 |
+
+### 更新内容
+
+1. **修复切换深色/浅色模式时用户头像闪烁**
+   - 新增 `common/UserAvatar.ets`：按头像 URL 下载并解码一次为内存 `PixelMap` 缓存，后续页面重建直接复用已解码位图。
+   - 「我的」页与用户设置页头像优先使用缓存 `PixelMap`，未完成加载时回退远程图片并 `syncLoad(true)`，避免主题切换时重新走异步网络加载/占位闪烁。
+2. **版本升级**
+   - `AppScope/app.json5` 升级为 `versionName: "2.0.0"`、`versionCode: 2000000`；`docs/ARCHITECTURE.md` 同步 2.0.0。
+   - 包含 v1.3.4 同版本重构建中的完整修复（时光页写信入口、删除确认弹窗材质统一）。
+3. **规则与文档**
+   - `AGENTS.md`（及迁移包模板 `docs/ai-migration/templates/AGENTS.md`）新增规则：预览图仅在用户明确确认需要时才运行与更新，未经确认不得自动修改 `preview_image/`。
+
+### 权限与能力变化
+
+- 无新增权限、依赖或系统能力；头像下载复用现有网络能力。
+
+### 签署与兼容
+
+- 与上一个 `.app` 使用同一发布签名配置；包名仍为 `com.tx.yiguang`；SDK / modelVersion 仍为 `26.0.0`。
+
 ## v1.3.4（相对上一个 `.app`：v1.3.3）
 
 ### 包信息

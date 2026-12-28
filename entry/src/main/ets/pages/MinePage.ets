@@ -12,7 +12,7 @@ import {
 import { KEY_HERO_SWITCH_ANIMATION, DEFAULT_HERO_SWITCH_ANIMATION, heroSwitchTransition } from '../common/HeroSwitchAnimation';
 import { loadMailboxRevealSeen, saveMailboxRevealSeen } from '../common/MailboxReveal';
 import { KEY_MAILBOX_NAME, MAILBOX_NAME_MAX_LENGTH, normalizeMailboxName, saveMailboxNameSetting } from '../common/MailboxName';
-import { DEFAULT_SHEET_STYLE, KEY_SHEET_STYLE, normalizeSheetStyle } from '../common/SheetMaterial';
+import { currentPopupMaterial, DEFAULT_SHEET_STYLE, KEY_SHEET_STYLE, normalizeSheetStyle } from '../common/SheetMaterial';
 import { abilityAccessCtrl, common, Permissions } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { display, window, uiMaterial, SymbolGlyphModifier } from '@kit.ArkUI';
@@ -1104,7 +1104,7 @@ export struct MinePage {
       if (!seal) {
         this.getUIContext().showAlertDialog({
           message: $r('app.string.time_exit_save_failed'),
-          systemMaterial: this.sheetMaterial(),
+          systemMaterial: currentPopupMaterial(),
           primaryButton: { value: $r('app.string.time_keep_editing'), action: () => {} },
           secondaryButton: { value: $r('app.string.time_discard_exit'), action: () => {
             clearTimeout(this.autosave);
@@ -1416,7 +1416,7 @@ export struct MinePage {
   private confirmDeleteLetter(letter: TimeLetter): void {
     this.getUIContext().showAlertDialog({
       message: $r('app.string.time_delete'),
-      systemMaterial: this.sheetMaterial(),
+      systemMaterial: currentPopupMaterial(),
       primaryButton: { value: $r('app.string.time_cancel'), action: () => {} },
       secondaryButton: { value: $r('app.string.time_remove'), action: () => { this.persist(letter, true); } }
     });
@@ -2128,7 +2128,7 @@ export struct MinePage {
     if (isYiguangCalendarEvent(event)) {
       this.getUIContext().showAlertDialog({
         message: $r('app.string.time_calendar_delete_confirm'),
-        systemMaterial: this.sheetMaterial(),
+        systemMaterial: currentPopupMaterial(),
         primaryButton: { value: $r('app.string.time_cancel'), action: () => {} },
         secondaryButton: {
           value: $r('app.string.time_remove'),
@@ -2141,7 +2141,7 @@ export struct MinePage {
     }
     this.getUIContext().showAlertDialog({
       message: $r('app.string.time_calendar_delete_other_source'),
-      systemMaterial: this.sheetMaterial(),
+      systemMaterial: currentPopupMaterial(),
       primaryButton: { value: $r('app.string.time_cancel'), action: () => {} },
       secondaryButton: {
         value: $r('app.string.time_calendar_open_system'),
@@ -2324,7 +2324,7 @@ export struct MinePage {
           this.calPicked = false;
           CalendarPickerDialog.show({
             selected: new Date(this.day),
-            systemMaterial: this.sheetMaterial(),
+            systemMaterial: currentPopupMaterial(),
             onChange: (value: Date) => {
               this.calPicked = true;
             },
@@ -2442,7 +2442,7 @@ export struct MinePage {
         title: letter.title || $r('app.string.time_untitled'),
         message: $r('app.string.time_collection_actions_message'),
         autoCancel: true,
-        systemMaterial: this.sheetMaterial(),
+        systemMaterial: currentPopupMaterial(),
         sheets: [
           {
             title: $r('app.string.time_undo'),
@@ -2680,7 +2680,7 @@ export struct MinePage {
     this.getUIContext().showAlertDialog({
       message: this.active.quickMinute === true ? $r('app.string.time_confirm_quick') :
         $r('app.string.time_confirm', formatDateTime(this.active.arriveAt)),
-      systemMaterial: this.sheetMaterial(),
+      systemMaterial: currentPopupMaterial(),
       primaryButton: { value: $r('app.string.time_cancel'), action: () => {} },
       secondaryButton: { value: $r('app.string.time_seal'), action: () => { this.closeLetter(true); } }
     });
@@ -2728,7 +2728,7 @@ export struct MinePage {
       end: new Date(2100, 11, 31),
       showTime: true,
       useMilitaryTime: true,
-      systemMaterial: this.sheetMaterial(),
+      systemMaterial: currentPopupMaterial(),
       onDateAccept: (value: Date): void => {
         this.schedule(value.getTime());
       }
@@ -4123,26 +4123,32 @@ export struct MinePage {
   }
 
   build() {
+    // bindContentCover（写信/读信）与 bindSheet（邮箱名称编辑）不能挂同一节点：拆成内外两层 Stack 各自承载，
+    // 否则打开写信（visible=true）时覆盖层不会显示。
     Stack({ alignContent: Alignment.BottomEnd }) {
-      BlurredTitlePage({
-        scrollers: this.columnScrollers,
-        titleContent: (): void => this.columnTitles(),
-        pageContent: (): void => this.columnPager()
-      })
-      // 浮动写信按钮仅信箱栏显示。
-      if (this.currentColumnIndex === 0) {
-        this.writeFabHost()
+      Stack({ alignContent: Alignment.BottomEnd }) {
+        BlurredTitlePage({
+          scrollers: this.columnScrollers,
+          titleContent: (): void => this.columnTitles(),
+          pageContent: (): void => this.columnPager()
+        })
+        // 浮动写信按钮仅信箱栏显示。
+        if (this.currentColumnIndex === 0) {
+          this.writeFabHost()
+        }
       }
+      .width('100%')
+      .height('100%')
+      .onAreaChange((_oldValue: Area, newValue: Area): void => {
+        this.onRootAreaChange(newValue);
+      })
+      .bindContentCover($$this.visible, this.letterScreen(), {
+        modalTransition: ModalTransition.DEFAULT,
+        onWillDismiss: () => { this.closeLetter(false); }
+      })
     }
     .width('100%')
     .height('100%')
-    .onAreaChange((_oldValue: Area, newValue: Area): void => {
-      this.onRootAreaChange(newValue);
-    })
-    .bindContentCover($$this.visible, this.letterScreen(), {
-      modalTransition: ModalTransition.DEFAULT,
-      onWillDismiss: () => { this.closeLetter(false); }
-    })
     .bindSheet($$this.mailboxNameSheetVisible, this.mailboxNameEditorSheet(), {
       height: SheetSize.FIT_CONTENT,
       dragBar: true,

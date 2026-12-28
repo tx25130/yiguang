@@ -16,7 +16,7 @@ import { PhotoCard } from '../components/PhotoCard';
 import { PhotoPreview, PhotoPreviewOrigin } from '../components/PhotoPreview';
 import { KEY_DEFAULT_TITLE, DEFAULT_TITLE_INDEX, titleIndexFromKey } from '../common/DefaultTitle';
 import { KEY_PREVIEW_BACKDROP } from '../common/PreviewBackdrop';
-import { DEFAULT_SHEET_STYLE, KEY_SHEET_STYLE, popupMaterial } from '../common/SheetMaterial';
+import { currentPopupMaterial, DEFAULT_SHEET_STYLE, KEY_SHEET_STYLE, popupMaterial } from '../common/SheetMaterial';
 import { PhotoPreloader } from '../common/PhotoPreloader';
 import { fullScreenFadeTransition } from '../common/TransitionTiming';
 import { KEY_SHARE_IMPORT_TICK, takePendingSharedImportUris, requeueSharedImportUris } from '../common/ShareImport';
@@ -205,7 +205,7 @@ export struct HomePage {
       this.getUIContext().showAlertDialog({
         title: $r('app.string.home_import_share_hint_title'),
         message: $r('app.string.home_import_share_hint_message'),
-        systemMaterial: popupMaterial(this.popupStyleKey),
+        systemMaterial: currentPopupMaterial(),
         primaryButton: { value: $r('app.string.time_cancel'), action: (): void => {} },
         secondaryButton: {
           value: $r('app.string.home_import_share_hint_continue'),
@@ -400,7 +400,7 @@ export struct HomePage {
         this.getUIContext().showAlertDialog({
           title: $r('app.string.home_delete_photos_title'),
           message: $r('app.string.home_delete_photos_message', count),
-          systemMaterial: popupMaterial(this.popupStyleKey),
+          systemMaterial: currentPopupMaterial(),
           primaryButton: { value: $r('app.string.time_cancel'), action: (): void => {} },
           secondaryButton: { value: $r('app.string.home_delete_photos_confirm'), action: (): void => {
             this.checkPhotoDeletion(ids, removingIds);

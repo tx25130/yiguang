@@ -11,7 +11,9 @@ import {
   savePreviewBackdropSetting, PreviewBackdropOption
 } from '../common/PreviewBackdrop';
 import {
-  DEFAULT_SHEET_STYLE, KEY_SHEET_STYLE, SHEET_STYLE_OPTIONS, saveSheetMaterialSetting
+  CONFIRM_DIALOG_STYLE_OPTIONS, DEFAULT_CONFIRM_DIALOG_STYLE, DEFAULT_SHEET_STYLE,
+  KEY_CONFIRM_DIALOG_STYLE, KEY_SHEET_STYLE, SHEET_STYLE_OPTIONS,
+  saveConfirmDialogMaterialSetting, saveSheetMaterialSetting
 } from '../common/SheetMaterial';
 import { SettingsPageLayout } from '../components/SettingsPageLayout';
 import type { MaterialSettingsRouteParams } from './SettingsPage';
@@ -24,6 +26,7 @@ struct MaterialSettingsPage {
   @StorageLink(KEY_DEFAULT_TITLE) defaultTitleKey: string = 'place';
   @StorageLink(KEY_PREVIEW_BACKDROP) previewBackdropKey: string = DEFAULT_PREVIEW_BACKDROP;
   @StorageLink(KEY_SHEET_STYLE) sheetStyleKey: string = DEFAULT_SHEET_STYLE;
+  @StorageLink(KEY_CONFIRM_DIALOG_STYLE) confirmDialogStyleKey: string = DEFAULT_CONFIRM_DIALOG_STYLE;
   @State private settingType: string = '';
 
   aboutToAppear(): void {
@@ -47,6 +50,10 @@ struct MaterialSettingsPage {
     return this.settingType === KEY_SHEET_STYLE;
   }
 
+  private isConfirmDialogMaterial(): boolean {
+    return this.settingType === KEY_CONFIRM_DIALOG_STYLE;
+  }
+
   private setValue(value: string): void {
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
     if (context) {
@@ -56,6 +63,8 @@ struct MaterialSettingsPage {
         savePreviewBackdropSetting(context, value);
       } else if (this.isSheetMaterial()) {
         saveSheetMaterialSetting(context, value);
+      } else if (this.isConfirmDialogMaterial()) {
+        saveConfirmDialogMaterialSetting(context, value);
       } else {
         saveBottomBarSetting(context, this.isImmersiveStyle() ? KEY_STYLE : KEY_HDS_LEVEL, value);
       }
@@ -67,6 +76,8 @@ struct MaterialSettingsPage {
         targetKey = KEY_PREVIEW_BACKDROP;
       } else if (this.isSheetMaterial()) {
         targetKey = KEY_SHEET_STYLE;
+      } else if (this.isConfirmDialogMaterial()) {
+        targetKey = KEY_CONFIRM_DIALOG_STYLE;
       } else if (this.isImmersiveStyle()) {
         targetKey = KEY_STYLE;
       }
@@ -89,7 +100,7 @@ struct MaterialSettingsPage {
       }
       return $r('app.string.settings_default_title_place_desc');
     }
-    if (this.isImmersiveStyle() || this.isSheetMaterial()) {
+    if (this.isImmersiveStyle() || this.isSheetMaterial() || this.isConfirmDialogMaterial()) {
       if (key === 'ultra_thin') {
         return $r('app.string.settings_immersive_style_ultra_thin_desc');
       }
@@ -160,6 +171,9 @@ struct MaterialSettingsPage {
     if (this.isSheetMaterial()) {
       return this.sheetStyleKey;
     }
+    if (this.isConfirmDialogMaterial()) {
+      return this.confirmDialogStyleKey;
+    }
     return this.isImmersiveStyle() ? this.styleKey : this.hdsLevel;
   }
 
@@ -195,6 +209,9 @@ struct MaterialSettingsPage {
     if (this.isSheetMaterial()) {
       return $r('app.string.settings_sheet_material_detail');
     }
+    if (this.isConfirmDialogMaterial()) {
+      return $r('app.string.settings_confirm_dialog_detail');
+    }
     return this.isImmersiveStyle() ? $r('app.string.settings_immersive_style_detail') :
       $r('app.string.settings_bottom_bar_material_detail');
   }
@@ -212,6 +229,9 @@ struct MaterialSettingsPage {
     }
     if (this.isSheetMaterial()) {
       return SHEET_STYLE_OPTIONS;
+    }
+    if (this.isConfirmDialogMaterial()) {
+      return CONFIRM_DIALOG_STYLE_OPTIONS;
     }
     return this.isImmersiveStyle() ? IMMERSIVE_STYLE_OPTIONS : HDS_LEVEL_OPTIONS;
   }
@@ -236,6 +256,9 @@ struct MaterialSettingsPage {
     }
     if (this.isSheetMaterial()) {
       return $r('app.string.settings_sheet_material');
+    }
+    if (this.isConfirmDialogMaterial()) {
+      return $r('app.string.settings_confirm_dialog');
     }
     return this.isImmersiveStyle() ? $r('app.string.settings_immersive_style') :
       $r('app.string.settings_bottom_bar_material');

@@ -12,6 +12,7 @@
     "pages/UserSettingsPage",
     "pages/AboutAppPage",
     "pages/BackupExportPage",
+    "pages/BackupRestorePage",
     "pages/ScheduleEditPage"
   ]
 }

@@ -86,7 +86,27 @@
     },
     {
       "name": "widget_glass_card_bg",
-      "value": "#1A1C1C1E"
+      "value": "#24CDE6FF"
+    },
+    {
+      "name": "widget_glass_card_bg_start",
+      "value": "#60FFFFFF"
+    },
+    {
+      "name": "widget_glass_edge_top",
+      "value": "#76FFFFFF"
+    },
+    {
+      "name": "widget_glass_edge_left",
+      "value": "#50FFFFFF"
+    },
+    {
+      "name": "widget_glass_edge_bottom",
+      "value": "#18FFFFFF"
+    },
+    {
+      "name": "widget_glass_edge_right",
+      "value": "#32FFFFFF"
     }
   ]
 }

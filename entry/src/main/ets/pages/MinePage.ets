@@ -12,7 +12,9 @@ import {
 import { KEY_HERO_SWITCH_ANIMATION, DEFAULT_HERO_SWITCH_ANIMATION, heroSwitchTransition } from '../common/HeroSwitchAnimation';
 import { loadMailboxRevealSeen, saveMailboxRevealSeen } from '../common/MailboxReveal';
 import { KEY_MAILBOX_NAME, MAILBOX_NAME_MAX_LENGTH, normalizeMailboxName, saveMailboxNameSetting } from '../common/MailboxName';
-import { currentPopupMaterial, DEFAULT_SHEET_STYLE, KEY_SHEET_STYLE, normalizeSheetStyle } from '../common/SheetMaterial';
+import {
+  currentConfirmDialogMaterial, currentPopupMaterial, DEFAULT_SHEET_STYLE, KEY_SHEET_STYLE, normalizeSheetStyle
+} from '../common/SheetMaterial';
 import { abilityAccessCtrl, common, Permissions } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { display, window, uiMaterial, SymbolGlyphModifier } from '@kit.ArkUI';
@@ -1104,7 +1106,7 @@ export struct MinePage {
       if (!seal) {
         this.getUIContext().showAlertDialog({
           message: $r('app.string.time_exit_save_failed'),
-          systemMaterial: currentPopupMaterial(),
+          systemMaterial: currentConfirmDialogMaterial(),
           primaryButton: { value: $r('app.string.time_keep_editing'), action: () => {} },
           secondaryButton: { value: $r('app.string.time_discard_exit'), action: () => {
             clearTimeout(this.autosave);
@@ -1416,7 +1418,7 @@ export struct MinePage {
   private confirmDeleteLetter(letter: TimeLetter): void {
     this.getUIContext().showAlertDialog({
       message: $r('app.string.time_delete'),
-      systemMaterial: currentPopupMaterial(),
+      systemMaterial: currentConfirmDialogMaterial(),
       primaryButton: { value: $r('app.string.time_cancel'), action: () => {} },
       secondaryButton: { value: $r('app.string.time_remove'), action: () => { this.persist(letter, true); } }
     });
@@ -2128,7 +2130,7 @@ export struct MinePage {
     if (isYiguangCalendarEvent(event)) {
       this.getUIContext().showAlertDialog({
         message: $r('app.string.time_calendar_delete_confirm'),
-        systemMaterial: currentPopupMaterial(),
+        systemMaterial: currentConfirmDialogMaterial(),
         primaryButton: { value: $r('app.string.time_cancel'), action: () => {} },
         secondaryButton: {
           value: $r('app.string.time_remove'),
@@ -2141,7 +2143,7 @@ export struct MinePage {
     }
     this.getUIContext().showAlertDialog({
       message: $r('app.string.time_calendar_delete_other_source'),
-      systemMaterial: currentPopupMaterial(),
+      systemMaterial: currentConfirmDialogMaterial(),
       primaryButton: { value: $r('app.string.time_cancel'), action: () => {} },
       secondaryButton: {
         value: $r('app.string.time_calendar_open_system'),
@@ -2680,7 +2682,7 @@ export struct MinePage {
     this.getUIContext().showAlertDialog({
       message: this.active.quickMinute === true ? $r('app.string.time_confirm_quick') :
         $r('app.string.time_confirm', formatDateTime(this.active.arriveAt)),
-      systemMaterial: currentPopupMaterial(),
+      systemMaterial: currentConfirmDialogMaterial(),
       primaryButton: { value: $r('app.string.time_cancel'), action: () => {} },
       secondaryButton: { value: $r('app.string.time_seal'), action: () => { this.closeLetter(true); } }
     });

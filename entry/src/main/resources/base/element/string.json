@@ -50,11 +50,19 @@
     },
     {
       "name": "guide_author_message",
-      "value": "基于作者想法和AI大人发力开发的应用，应用的首要目标是原生开发、鸿蒙特色功能接入。\n\n欢迎各位提出想法和建议及技术支持（包括鸿蒙特性接入、功能及UI建议，以及我未实现的已知问题解决方案等），都会加入特别鸣谢清单。\n\n目标————加入所有的鸿蒙特性！！！"
+      "value": "基于作者想法和AI大人发力开发的应用，应用的首要目标是原生开发、鸿蒙特色功能接入。\n\n欢迎各位提出想法和建议及技术支持（包括鸿蒙特性接入、功能及UI建议，以及我未实现的已知问题解决方案等），都会加入特别鸣谢。\n\n目标————加入所有的鸿蒙特性！！！"
     },
     {
       "name": "guide_start_action",
       "value": "开始使用"
+    },
+    {
+      "name": "first_launch_letter_title",
+      "value": "已知问题与计划(长按删除)"
+    },
+    {
+      "name": "first_launch_letter_content",
+      "value": "你好，这是你收到的第一封信：驿光仍在成长，有些能力还没有做到最好。下面这些是我打算做的，或者没想好怎么做的。\n\n【首页】\n暂未接入按自定义时间地点主题导入\n\n【时光】\n邮箱设计：暂未找到精致或简约的邮箱设计\n语音功能：暂未在写信页接入语音功能\n回信处理方式：暂时没想好回信的处理方式\n信纸页分类：暂未想好信纸页的分类逻辑\n信件分享：暂未想好信件分享该如何实现\n代理通知功能：暂未实现代理通知功能\n\n【未分组】\n碰一碰分享邮件：暂未接入碰一碰分享邮件\n系统级扫一扫：暂未接入系统级扫一扫\n\n这些并不是终点。如果你有想法、建议或技术支持，欢迎在「我的 → 反馈建议」告诉我们，一起把驿光做成更完整的时间记录应用。"
     },
     {
       "name": "home_multi_select",
@@ -466,7 +474,15 @@
     },
     {
       "name": "settings_sheet_material_detail",
-      "value": "调节更多菜单、确认弹窗、选择器与半模态面板等弹窗的材质厚度。"
+      "value": "调节更多菜单、选择器与半模态面板等弹窗的材质厚度。"
+    },
+    {
+      "name": "settings_confirm_dialog",
+      "value": "确认弹窗"
+    },
+    {
+      "name": "settings_confirm_dialog_detail",
+      "value": "调节确认、删除等确认弹窗的材质厚度。"
     },
     {
       "name": "settings_reset_defaults",
@@ -1355,7 +1371,7 @@
     },
     {
       "name": "settings_project_author_detail",
-      "value": "基于作者想法和AI大人发力开发的应用，应用的首要目标是原生开发、鸿蒙特色功能接入。\n\n欢迎各位提出想法和建议及技术支持（包括鸿蒙特性接入、功能及UI建议，以及我未实现的已知问题解决方案等），都会加入特别鸣谢清单。\n\n目标————加入所有的鸿蒙特性！！！"
+      "value": "基于作者想法和AI大人发力开发的应用，应用的首要目标是原生开发、鸿蒙特色功能接入。\n\n欢迎各位提出想法和建议及技术支持（包括鸿蒙特性接入、功能及UI建议，以及我未实现的已知问题解决方案等），都会加入特别鸣谢。\n\n目标————加入所有的鸿蒙特性！！！"
     },
     {
       "name": "settings_thanks_use_title",
@@ -1479,7 +1495,7 @@
     },
     {
       "name": "settings_backup_export_detail",
-      "value": "保存设置、信件、影像库与附图到本地文件"
+      "value": "保存设置、信件与附图、影像库到本地文件"
     },
     {
       "name": "settings_backup_restore",
@@ -1487,11 +1503,11 @@
     },
     {
       "name": "settings_backup_restore_detail",
-      "value": "校验备份文件并覆盖当前数据"
+      "value": "校验备份文件并增量恢复信件与影像库"
     },
     {
       "name": "settings_backup_note",
-      "value": "备份包含设置、信件、旅行影像库照片与信件附图；不包含华为账号登录态与发现页缓存。备份文件请妥善保管。"
+      "value": "备份包含设置、信件与附图、旅行影像库；不包含华为账号登录态与发现页缓存。恢复时设置会覆盖，信件与影像库按增量补入，不删除当前已有信件与照片；请妥善保管备份文件。"
     },
     {
       "name": "backup_file_type",
@@ -1503,7 +1519,7 @@
     },
     {
       "name": "backup_export_scope_intro",
-      "value": "选择要写入备份文件的内容，未勾选的数据不会写入备份包；恢复时只会覆盖备份中包含的内容。"
+      "value": "选择要写入备份文件的内容，未勾选的数据不会写入备份包；恢复时设置会覆盖，信件与影像库按增量补入，不删除已有内容。"
     },
     {
       "name": "backup_item_settings",
@@ -1515,19 +1531,11 @@
     },
     {
       "name": "backup_item_letters",
-      "value": "信件"
+      "value": "信件与附图"
     },
     {
       "name": "backup_item_letters_desc",
-      "value": "信件、草稿、收藏与足迹"
-    },
-    {
-      "name": "backup_item_letter_photos",
-      "value": "信件附图"
-    },
-    {
-      "name": "backup_item_letter_photos_desc",
-      "value": "信件中的附图副本（需备份信件）"
+      "value": "信件、草稿、收藏、足迹及信件附图"
     },
     {
       "name": "backup_item_travel_library",
@@ -1550,8 +1558,8 @@
       "value": "信件（%1$d 封）"
     },
     {
-      "name": "backup_scope_letter_photos_count",
-      "value": "信件附图（%1$d 张）"
+      "name": "backup_scope_letters_with_photos_count",
+      "value": "信件与附图（%1$d 封，%2$d 张）"
     },
     {
       "name": "backup_scope_travel_library_count",
@@ -1602,12 +1610,32 @@
       "value": "恢复本地备份"
     },
     {
-      "name": "backup_restore_confirm_message",
-      "value": "备份时间：%1$s\n备份版本：%2$s\n备份内容：%3$s\n\n恢复后将覆盖当前备份中包含的数据，其余内容保持不变，是否继续？"
+      "name": "backup_restore_info",
+      "value": "备份时间：%1$s\n备份版本：%2$s\n备份内容：%3$s\n\n选择要恢复的内容，未勾选的内容保持不变。"
     },
     {
-      "name": "backup_restore_confirm_action",
-      "value": "覆盖并恢复"
+      "name": "backup_restore_options_title",
+      "value": "恢复选项"
+    },
+    {
+      "name": "backup_restore_item_settings_desc",
+      "value": "主题、底栏材质、默认页签等（会覆盖当前设置）"
+    },
+    {
+      "name": "backup_restore_letters_summary",
+      "value": "备份中有 %1$d 封信、%2$d 张附图（增量补入，不删除现有内容）"
+    },
+    {
+      "name": "backup_restore_travel_summary",
+      "value": "备份中有 %1$d 张照片（增量补入，不删除现有内容）"
+    },
+    {
+      "name": "backup_restore_action",
+      "value": "恢复所选内容"
+    },
+    {
+      "name": "backup_restore_none_selected",
+      "value": "请至少选择一项要恢复的内容"
     },
     {
       "name": "backup_restore_failed",
@@ -1765,7 +1793,6 @@
       "name": "time_cancel",
       "value": "取消"
     },
-
     {
       "name": "time_save_error",
       "value": "保存失败，信件仍在，请重试"

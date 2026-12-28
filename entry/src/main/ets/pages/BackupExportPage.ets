@@ -6,15 +6,14 @@ import {
 import { SettingsPageLayout } from '../components/SettingsPageLayout';
 
 /**
- * 「导出本地备份」二级页：勾选要写入 .yiguang 备份包的内容（设置 / 信件 / 信件附图 / 旅行影像库），
- * 再选择保存位置导出。信件附图依赖信件：关闭信件会同步关闭附图，打开附图会同步包含信件。
+ * 「导出本地备份」二级页：勾选要写入 .yiguang 备份包的内容（设置 / 信件与附图 / 旅行影像库），
+ * 再选择保存位置导出。信件与附图作为同一类别整体导出。
  */
 @Entry
 @Component
 struct BackupExportPage {
   @State private includeSettings: boolean = true;
   @State private includeLetters: boolean = true;
-  @State private includeLetterPhotos: boolean = true;
   @State private includeTravelLibrary: boolean = true;
   @State private exporting: boolean = false;
   @State private backupPhase: Resource = $r('app.string.backup_phase_preparing');
@@ -24,7 +23,7 @@ struct BackupExportPage {
     return {
       settings: this.includeSettings,
       letters: letters,
-      letterPhotos: letters && this.includeLetterPhotos,
+      letterPhotos: letters,
       travelLibrary: this.includeTravelLibrary
     };
   }
@@ -38,20 +37,6 @@ struct BackupExportPage {
       this.getUIContext().getPromptAction().showToast({ message: message });
     } catch (error) {
       // Toast 不可用时忽略。
-    }
-  }
-
-  private onLettersChange(isOn: boolean): void {
-    this.includeLetters = isOn;
-    if (!isOn) {
-      this.includeLetterPhotos = false;
-    }
-  }
-
-  private onLetterPhotosChange(isOn: boolean): void {
-    this.includeLetterPhotos = isOn;
-    if (isOn) {
-      this.includeLetters = true;
     }
   }
 
@@ -172,38 +157,7 @@ struct BackupExportPage {
           isCheck: this.includeLetters,
           onChange: (checked: boolean): void => {
             if (!this.exporting) {
-              this.onLettersChange(checked);
-            }
-          }
-        }),
-        cardHeight: 68,
-        cardBorderRadius: $r('sys.float.corner_radius_level8'),
-        cardBackgroundColor: $r('app.color.floating_card_bg'),
-        cardPrefixMargin: 0,
-        cardSuffixMargin: 0
-      })
-      .width('100%')
-    }
-    .width('100%')
-    .opacity(this.exporting ? 0.5 : 1)
-  }
-
-  @Builder
-  letterPhotosOption() {
-    ListItem() {
-      HdsListItemCard({
-        prefixItem: new PrefixCustomBuilder(() => {
-          this.entryIcon($r('sys.symbol.picture_fill'));
-        }),
-        textItem: {
-          primaryText: { text: $r('app.string.backup_item_letter_photos') },
-          secondaryText: { text: $r('app.string.backup_item_letter_photos_desc') }
-        },
-        suffixItem: new SuffixSwitch({
-          isCheck: this.includeLetterPhotos,
-          onChange: (checked: boolean): void => {
-            if (!this.exporting) {
-              this.onLetterPhotosChange(checked);
+              this.includeLetters = checked;
             }
           }
         }),
@@ -295,7 +249,6 @@ struct BackupExportPage {
     this.introNote()
     this.settingsOption()
     this.lettersOption()
-    this.letterPhotosOption()
     this.travelLibraryOption()
     if (this.exporting) {
       this.busyRow()

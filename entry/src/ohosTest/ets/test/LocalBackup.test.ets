@@ -1,7 +1,8 @@
 import { describe, it, expect } from '@ohos/hypium';
 import {
   BackupManifest, BackupPreferences, BackupScope, BACKUP_FORMAT_VERSION, buildBackupFileName,
-  isSafeBackupRelativePath, normalizeBackupScope, parseBackupManifest, parseBackupPreferences,
+  buildRestoreScope, isSafeBackupRelativePath, mergeLettersIncremental, mergeTravelPhotosIncremental,
+  normalizeBackupScope, parseBackupManifest, parseBackupPreferences,
   remapBackupPreferencesForRestore, validateBackupConsistency
 } from '../../../main/ets/common/LocalBackup';
 import { getLetterPhotoPaths, TimeLetter } from '../../../main/ets/common/TimeLetter';
@@ -79,7 +80,10 @@ function samplePhoto(): TravelPhoto {
 
 function samplePreferences(): BackupPreferences {
   return {
-    settings: { themeMode: 'light', showDiscoverTab: false, mailboxWriteFabLeft: 12, mailboxName: '我de时光邮箱' },
+    settings: {
+      themeMode: 'light', showDiscoverTab: false, mailboxWriteFabLeft: 12, mailboxName: '我de时光邮箱',
+      confirmDialogMaterialStyle: 'thick'
+    },
     letters: [sampleLetter()],
     travelPhotos: [samplePhoto()]
   };
@@ -97,6 +101,7 @@ export default function localBackupTest() {
       expect(prefs.travelPhotos.length === 1).assertTrue();
       expect(prefs.settings.themeMode === 'light').assertTrue();
       expect(prefs.settings.mailboxName === '我de时光邮箱').assertTrue();
+      expect(prefs.settings.confirmDialogMaterialStyle === 'thick').assertTrue();
     })
 
     it('rejectsInvalidManifestPreferencesAndReferences', 0, () => {
@@ -119,6 +124,10 @@ export default function localBackupTest() {
       const badMailboxNameRaw: string =
         '{"settings":{"mailboxName":123},"letters":[],"travelPhotos":[]}';
       expect(rejected(() => parseBackupPreferences(badMailboxNameRaw))).assertTrue();
+
+      const badConfirmDialogRaw: string =
+        '{"settings":{"confirmDialogMaterialStyle":123},"letters":[],"travelPhotos":[]}';
+      expect(rejected(() => parseBackupPreferences(badConfirmDialogRaw))).assertTrue();
 
       const escapeLetterPrefs: BackupPreferences = samplePreferences();
       escapeLetterPrefs.letters[0].photoPaths = ['letter_photos/../x.jpg'];
@@ -246,6 +255,69 @@ export default function localBackupTest() {
         travelPhotos: [outOfScopePhoto]
       };
       expect(rejected(() => validateBackupConsistency(settingsManifest, travelOutOfScopePrefs))).assertTrue();
+    })
+
+    it('buildsRestoreScopeOnlyFromAvailableCategories', 0, () => {
+      const all: BackupScope = { settings: true, letters: true, letterPhotos: true, travelLibrary: true };
+      const subset: BackupScope = buildRestoreScope(all, false, true, false);
+      expect(subset.settings).assertFalse();
+      expect(subset.letters).assertTrue();
+      expect(subset.letterPhotos).assertTrue();
+      expect(subset.travelLibrary).assertFalse();
+      const noPhotos: BackupScope = buildRestoreScope(
+        { settings: true, letters: true, letterPhotos: false, travelLibrary: true }, true, true, true);
+      expect(noPhotos.letterPhotos).assertFalse();
+      expect(noPhotos.settings).assertTrue();
+      expect(noPhotos.travelLibrary).assertTrue();
+      const unavailable: BackupScope = buildRestoreScope(
+        { settings: false, letters: false, letterPhotos: false, travelLibrary: false }, true, true, true);
+      expect(unavailable.settings).assertFalse();
+      expect(unavailable.letters).assertFalse();
+      expect(unavailable.letterPhotos).assertFalse();
+      expect(unavailable.travelLibrary).assertFalse();
+    })
+
+    it('mergesIncrementalLettersWithoutDeletingCurrent', 0, () => {
+      const current: TimeLetter = plainLetter();
+      current.id = 'current';
+      current.title = '当前信件';
+      const sameIdBackup: TimeLetter = plainLetter();
+      sameIdBackup.id = 'current';
+      sameIdBackup.title = '备份旧标题';
+      const newBackup: TimeLetter = sampleLetter();
+      newBackup.id = 'backupOnly';
+      const currentList: TimeLetter[] = [current];
+      const incomingList: TimeLetter[] = [sameIdBackup, newBackup];
+      const merged: TimeLetter[] = mergeLettersIncremental(currentList, incomingList);
+      expect(merged.length === 2).assertTrue();
+      expect(merged[0].id === 'current').assertTrue();
+      expect(merged[0].title === '当前信件').assertTrue();
+      expect(merged[1].id === 'backupOnly').assertTrue();
+      expect(currentList.length === 1).assertTrue();
+      expect(incomingList.length === 2).assertTrue();
+    })
+
+    it('mergesIncrementalTravelPhotosWithoutDeletingCurrent', 0, () => {
+      const current: TravelPhoto = samplePhoto();
+      current.id = 'p1';
+      current.place = '当前地点';
+      const duplicateBackup: TravelPhoto = samplePhoto();
+      duplicateBackup.id = 'p1';
+      duplicateBackup.place = '备份旧地点';
+      const newBackup: TravelPhoto = samplePhoto();
+      newBackup.id = 'p2';
+      newBackup.path = 'travel_photos/b.jpg';
+      newBackup.place = '备份新地点';
+      const currentList: TravelPhoto[] = [current];
+      const incomingList: TravelPhoto[] = [duplicateBackup, newBackup];
+      const merged: TravelPhoto[] = mergeTravelPhotosIncremental(currentList, incomingList);
+      expect(merged.length === 2).assertTrue();
+      expect(merged[0].id === 'p1').assertTrue();
+      expect(merged[0].place === '当前地点').assertTrue();
+      expect(merged[1].id === 'p2').assertTrue();
+      expect(merged[1].place === '备份新地点').assertTrue();
+      expect(currentList.length === 1).assertTrue();
+      expect(incomingList.length === 2).assertTrue();
     })
 
     it('validatesSafeRelativePathsAndBackupFileName', 0, () => {

@@ -3,6 +3,9 @@ import {
   BlurredTitlePage, CONTENT_MAX_WIDTH, PAGE_SIDE_PADDING, TITLE_BAR_HEIGHT, TITLE_LIST_START_OFFSET
 } from '../components/BlurredTitlePage';
 import { markFirstLaunchGuideShown } from '../common/FirstLaunchGuide';
+import {
+  isFirstLaunchLetterDelivered, requestOpenFirstLaunchLetter, seedFirstLaunchLetterIfNeeded
+} from '../common/FirstLaunchLetter';
 
 const GUIDE_BOTTOM_INSET: number = 32;
 const HERO_ICON_SIZE: number = 84;
@@ -21,14 +24,18 @@ struct GuidePage {
   private pageScroller: Scroller = new Scroller();
   private starting: boolean = false;
 
-  private startExperience(): void {
+  private async startExperience(): Promise<void> {
     if (this.starting) {
       return;
     }
     this.starting = true;
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
     if (context) {
+      await seedFirstLaunchLetterIfNeeded(context);
       markFirstLaunchGuideShown(context);
+      if (isFirstLaunchLetterDelivered(context)) {
+        requestOpenFirstLaunchLetter();
+      }
     }
     this.getUIContext().getRouter().replaceUrl({ url: 'pages/Index' }).catch(() => {
       this.starting = false;

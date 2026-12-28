@@ -7,11 +7,15 @@ import {
 import {
   DEFAULT_SHOW_DISCOVER_TAB, KEY_SHOW_DISCOVER_TAB, saveShowDiscoverTabSetting
 } from '../common/ShowDiscoverTab';
-import { currentPopupMaterial, DEFAULT_SHEET_STYLE, KEY_SHEET_STYLE, saveSheetMaterialSetting, SHEET_STYLE_OPTIONS } from '../common/SheetMaterial';
-import { formatDateTime } from '../common/TimeLetter';
 import {
-  BackupPhase, BackupRestoreSession, applyBackupRestore, backupPhaseLabel,
-  chooseAndPrepareBackupRestore, describeBackupScope, discardBackupRestore, restartApplication
+  CONFIRM_DIALOG_STYLE_OPTIONS, DEFAULT_CONFIRM_DIALOG_STYLE,
+  DEFAULT_SHEET_STYLE, KEY_CONFIRM_DIALOG_STYLE, KEY_SHEET_STYLE, saveConfirmDialogMaterialSetting,
+  saveSheetMaterialSetting, SHEET_STYLE_OPTIONS
+} from '../common/SheetMaterial';
+import {
+  BackupPhase, BackupRestoreSession, backupPhaseLabel,
+  chooseAndPrepareBackupRestore, clearPendingBackupRestoreSession,
+  discardBackupRestore, setPendingBackupRestoreSession
 } from '../common/LocalBackup';
 import { SettingsPageLayout } from '../components/SettingsPageLayout';
 import { GlassCapsule } from '../components/GlassCapsule';
@@ -26,6 +30,7 @@ struct SettingsPage {
   @StorageLink(KEY_HDS_LEVEL) hdsLevel: string = 'system';
   @StorageLink(KEY_STYLE) styleKey: string = DEFAULT_STYLE;
   @StorageLink(KEY_SHEET_STYLE) sheetStyleKey: string = DEFAULT_SHEET_STYLE;
+  @StorageLink(KEY_CONFIRM_DIALOG_STYLE) confirmDialogStyleKey: string = DEFAULT_CONFIRM_DIALOG_STYLE;
   @StorageLink(KEY_SHOW_DISCOVER_TAB) showDiscoverTab: boolean = DEFAULT_SHOW_DISCOVER_TAB;
   @State private backupRunning: boolean = false;
   @State private backupPhase: Resource = $r('app.string.backup_phase_preparing');
@@ -46,11 +51,13 @@ struct SettingsPage {
       saveBottomBarSetting(context, KEY_HDS_LEVEL, DEFAULT_HDS_LEVEL);
       saveBottomBarSetting(context, KEY_STYLE, DEFAULT_STYLE);
       saveSheetMaterialSetting(context, DEFAULT_SHEET_STYLE);
+      saveConfirmDialogMaterialSetting(context, DEFAULT_CONFIRM_DIALOG_STYLE);
       saveShowDiscoverTabSetting(context, DEFAULT_SHOW_DISCOVER_TAB);
     } else {
       AppStorage.setOrCreate(KEY_HDS_LEVEL, DEFAULT_HDS_LEVEL);
       AppStorage.setOrCreate(KEY_STYLE, DEFAULT_STYLE);
       AppStorage.setOrCreate(KEY_SHEET_STYLE, DEFAULT_SHEET_STYLE);
+      AppStorage.setOrCreate(KEY_CONFIRM_DIALOG_STYLE, DEFAULT_CONFIRM_DIALOG_STYLE);
       AppStorage.setOrCreate(KEY_SHOW_DISCOVER_TAB, DEFAULT_SHOW_DISCOVER_TAB);
     }
     this.toast($r('app.string.settings_reset_defaults_done'));
@@ -111,6 +118,12 @@ struct SettingsPage {
     return option ? this.labelText(option.label) : '';
   }
 
+  private confirmDialogStyleLabel(): string {
+    const option: MaterialLevelOption | undefined = CONFIRM_DIALOG_STYLE_OPTIONS.find(
+      (item: MaterialLevelOption): boolean => item.key === this.confirmDialogStyleKey);
+    return option ? this.labelText(option.label) : '';
+  }
+
   private currentValueSubtitle(value: string): ResourceStr {
     return $r('app.string.settings_current_value', value.length > 0 ? value : '-');
   }
@@ -125,6 +138,9 @@ struct SettingsPage {
     }
     if (settingKey === KEY_SHEET_STYLE) {
       return this.currentValueSubtitle(this.sheetStyleLabel());
+    }
+    if (settingKey === KEY_CONFIRM_DIALOG_STYLE) {
+      return this.currentValueSubtitle(this.confirmDialogStyleLabel());
     }
     return '';
   }
@@ -166,59 +182,12 @@ struct SettingsPage {
     if (session === undefined) {
       return;
     }
-    this.showRestoreConfirm(context, session);
-  }
-
-  private showRestoreConfirm(context: common.UIAbilityContext, session: BackupRestoreSession): void {
-    let message: string = '';
+    setPendingBackupRestoreSession(session);
     try {
-      message = context.resourceManager.getStringSync(
-        $r('app.string.backup_restore_confirm_message').id,
-        formatDateTime(session.manifest.exportedAt),
-        session.manifest.appVersion,
-        describeBackupScope(context, session.manifest));
+      await this.getUIContext().getRouter().pushUrl({ url: 'pages/BackupRestorePage' });
     } catch (error) {
-      message = '';
-    }
-    this.getUIContext().showAlertDialog({
-      title: $r('app.string.backup_restore_confirm_title'),
-      message: message,
-      systemMaterial: currentPopupMaterial(),
-      autoCancel: false,
-      primaryButton: {
-        value: $r('app.string.time_cancel'),
-        action: (): void => {
-          discardBackupRestore(session).catch((): void => {});
-        }
-      },
-      secondaryButton: {
-        value: $r('app.string.backup_restore_confirm_action'),
-        action: (): void => {
-          this.confirmRestore(session).catch((): void => {});
-        }
-      }
-    });
-  }
-
-  private async confirmRestore(session: BackupRestoreSession): Promise<void> {
-    const context: common.UIAbilityContext | undefined = this.hostContext();
-    if (!context) {
+      clearPendingBackupRestoreSession();
       await discardBackupRestore(session);
-      this.toast($r('app.string.backup_restore_failed'));
-      return;
-    }
-    this.backupRunning = true;
-    this.backupPhase = backupPhaseLabel('restoring');
-    try {
-      await applyBackupRestore(context, session, (phase: BackupPhase): void => {
-        this.backupPhase = backupPhaseLabel(phase);
-      });
-      if (!restartApplication(context)) {
-        this.backupRunning = false;
-        this.toast($r('app.string.backup_restore_restart_failed'));
-      }
-    } catch (error) {
-      this.backupRunning = false;
       this.toast($r('app.string.backup_restore_failed'));
     }
   }
@@ -375,6 +344,8 @@ struct SettingsPage {
     this.materialEntry($r('sys.symbol.layer'), $r('app.string.settings_bottom_bar_material'), KEY_HDS_LEVEL)
     this.materialEntry($r('sys.symbol.rectangle_stack'), $r('app.string.settings_immersive_style'), KEY_STYLE)
     this.materialEntry($r('sys.symbol.doc_text'), $r('app.string.settings_sheet_material'), KEY_SHEET_STYLE)
+    this.materialEntry($r('sys.symbol.checkmark_circle_fill'), $r('app.string.settings_confirm_dialog'),
+      KEY_CONFIRM_DIALOG_STYLE)
     // 首页设置（默认页签 / 图片预览背景）已移至首页右上角更多菜单，设置页不再重复提供。
     // 发现：底部导航栏显示发现页（首页预览/发现页图片切换动画已固定为方向滑入与上下浮动淡入）。
     this.groupHeader($r('app.string.settings_group_discover'))

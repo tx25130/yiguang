@@ -4,7 +4,7 @@ import { HdsListItemCard, PrefixCustomBuilder, SuffixArrow } from '@kit.UIDesign
 import { SettingsPageLayout } from '../components/SettingsPageLayout';
 import { requestJson } from '../common/HttpClient';
 import { compareVersionNames, normalizeVersionTag } from '../common/AppVersion';
-import { currentPopupMaterial } from '../common/SheetMaterial';
+import { currentConfirmDialogMaterial } from '../common/SheetMaterial';
 
 const GITHUB_REPO_URL: string = 'https://github.com/tx25130/yiguang';
 const GITHUB_RELEASES_URL: string = 'https://github.com/tx25130/yiguang/releases/latest';
@@ -79,7 +79,7 @@ struct AboutAppPage {
     this.getUIContext().showAlertDialog({
       title: $r('app.string.about_app_latest_title'),
       message: $r('app.string.about_app_latest_message', this.appVersion),
-      systemMaterial: currentPopupMaterial(),
+      systemMaterial: currentConfirmDialogMaterial(),
       confirm: {
         value: $r('app.string.about_app_known'),
         action: (): void => {}
@@ -92,7 +92,7 @@ struct AboutAppPage {
     this.getUIContext().showAlertDialog({
       title: $r('app.string.about_app_new_title'),
       message: $r('app.string.about_app_new_message', tag, this.appVersion),
-      systemMaterial: currentPopupMaterial(),
+      systemMaterial: currentConfirmDialogMaterial(),
       primaryButton: {
         value: $r('app.string.time_cancel'),
         action: (): void => {}

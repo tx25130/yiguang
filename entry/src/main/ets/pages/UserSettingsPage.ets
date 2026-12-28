@@ -1,7 +1,7 @@
 import { common } from '@kit.AbilityKit';
 import { image } from '@kit.ImageKit';
 import { SettingsPageLayout } from '../components/SettingsPageLayout';
-import { currentPopupMaterial } from '../common/SheetMaterial';
+import { currentConfirmDialogMaterial } from '../common/SheetMaterial';
 import { loadUserAvatarPixelMap } from '../common/UserAvatar';
 import {
   clearUserAccount,
@@ -89,7 +89,7 @@ struct UserSettingsPage {
     this.getUIContext().showAlertDialog({
       title: $r('app.string.settings_user_logout_confirm_title'),
       message: $r('app.string.settings_user_logout_confirm_message'),
-      systemMaterial: currentPopupMaterial(),
+      systemMaterial: currentConfirmDialogMaterial(),
       primaryButton: {
         value: $r('app.string.settings_user_logout_cancel'),
         action: (): void => {}

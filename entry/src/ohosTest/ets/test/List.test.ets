@@ -20,6 +20,7 @@ import homeCardTest from './HomeCard.test'
 import scheduleTimeTest from './ScheduleTime.test'
 import mailboxNameTest from './MailboxName.test'
 import scheduleOptionsTest from './ScheduleOptions.test'
+import firstLaunchLetterTest from './FirstLaunchLetter.test'
 
 export default function testsuite() {
   abilityTest()
@@ -44,4 +45,5 @@ export default function testsuite() {
   scheduleTimeTest()
   mailboxNameTest()
   scheduleOptionsTest()
+  firstLaunchLetterTest()
 }

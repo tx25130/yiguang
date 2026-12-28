@@ -78,7 +78,11 @@
     },
     {
       "name": "widget_glass_card_bg",
-      "value": "#26000000"
+      "value": "#63121E30"
+    },
+    {
+      "name": "widget_glass_card_bg_start",
+      "value": "#802D3849"
     }
   ]
 }

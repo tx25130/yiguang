@@ -21,6 +21,7 @@ const KEY_PREVIEW_BACKDROP: string = 'previewBackdrop';
 const KEY_BOTTOM_BAR_MATERIAL: string = 'bottomBarMaterialLevel';
 const KEY_IMMERSIVE_STYLE: string = 'immersiveStyle';
 const KEY_SHEET_STYLE: string = 'sheetMaterialStyle';
+const KEY_CONFIRM_DIALOG_STYLE: string = 'confirmDialogMaterialStyle';
 const KEY_HERO_SWITCH_ANIMATION: string = 'heroSwitchAnimation';
 const KEY_FIRST_LAUNCH_GUIDE: string = 'firstLaunchGuideShown';
 const KEY_HOME_IMPORT_SHARE_HINT: string = 'homeImportShareHintShown';
@@ -43,7 +44,7 @@ export interface BackupFileEntry {
   size: number;
 }
 
-/** 备份内容范围：导出时由用户勾选，恢复时只覆盖包含的范围。 */
+/** 备份内容范围：导出时由用户勾选；恢复时设置覆盖，信件与影像库按范围增量补入。 */
 export interface BackupScope {
   settings: boolean;
   letters: boolean;
@@ -87,12 +88,14 @@ export function describeBackupScope(context: common.UIAbilityContext, manifest: 
       parts.push(context.resourceManager.getStringSync($r('app.string.backup_item_settings').id));
     }
     if (manifest.included.letters) {
-      parts.push(context.resourceManager.getStringSync(
-        $r('app.string.backup_scope_letters_count').id, manifest.letterCount));
-    }
-    if (manifest.included.letterPhotos) {
-      parts.push(context.resourceManager.getStringSync(
-        $r('app.string.backup_scope_letter_photos_count').id, manifest.letterPhotoCount));
+      if (manifest.included.letterPhotos) {
+        parts.push(context.resourceManager.getStringSync(
+          $r('app.string.backup_scope_letters_with_photos_count').id,
+          manifest.letterCount, manifest.letterPhotoCount));
+      } else {
+        parts.push(context.resourceManager.getStringSync(
+          $r('app.string.backup_scope_letters_count').id, manifest.letterCount));
+      }
     }
     if (manifest.included.travelLibrary) {
       parts.push(context.resourceManager.getStringSync(
@@ -134,6 +137,7 @@ export interface BackupSettings {
   bottomBarMaterialLevel?: string;
   immersiveStyle?: string;
   sheetMaterialStyle?: string;
+  confirmDialogMaterialStyle?: string;
   heroSwitchAnimation?: string;
   firstLaunchGuideShown?: boolean;
   homeImportShareHintShown?: boolean;
@@ -160,6 +164,33 @@ export interface BackupRestoreSession {
   extractedDir: string;
   manifest: BackupManifest;
   preferences: BackupPreferences;
+}
+
+let pendingRestoreSession: BackupRestoreSession | undefined = undefined;
+
+/** 保存从文件选择器校验通过的恢复会话，供「恢复本地备份」选项页读取。 */
+export function setPendingBackupRestoreSession(session: BackupRestoreSession): void {
+  pendingRestoreSession = session;
+}
+
+export function getPendingBackupRestoreSession(): BackupRestoreSession | undefined {
+  return pendingRestoreSession;
+}
+
+export function clearPendingBackupRestoreSession(): void {
+  pendingRestoreSession = undefined;
+}
+
+/** 按备份可用范围与用户勾选生成实际恢复范围：未包含的类别不可恢复，附图依赖信件。 */
+export function buildRestoreScope(available: BackupScope, includeSettings: boolean,
+  includeLetters: boolean, includeTravelLibrary: boolean): BackupScope {
+  const letters: boolean = available.letters && includeLetters;
+  return {
+    settings: available.settings && includeSettings,
+    letters: letters,
+    letterPhotos: letters && available.letterPhotos,
+    travelLibrary: available.travelLibrary && includeTravelLibrary
+  };
 }
 
 interface RestorePrefSnapshot {
@@ -225,6 +256,9 @@ function normalizeSettings(raw: BackupSettings): BackupSettings {
   if (raw.bottomBarMaterialLevel !== undefined) settings.bottomBarMaterialLevel = raw.bottomBarMaterialLevel;
   if (raw.immersiveStyle !== undefined) settings.immersiveStyle = raw.immersiveStyle;
   if (raw.sheetMaterialStyle !== undefined) settings.sheetMaterialStyle = raw.sheetMaterialStyle;
+  if (raw.confirmDialogMaterialStyle !== undefined) {
+    settings.confirmDialogMaterialStyle = raw.confirmDialogMaterialStyle;
+  }
   if (raw.heroSwitchAnimation !== undefined) settings.heroSwitchAnimation = raw.heroSwitchAnimation;
   if (raw.firstLaunchGuideShown !== undefined) settings.firstLaunchGuideShown = raw.firstLaunchGuideShown;
   if (raw.homeImportShareHintShown !== undefined) settings.homeImportShareHintShown = raw.homeImportShareHintShown;
@@ -258,6 +292,10 @@ function validateSettings(settings: BackupSettings): BackupSettings {
     throw new Error('Invalid backup settings');
   }
   if (settings.sheetMaterialStyle !== undefined && typeof settings.sheetMaterialStyle !== 'string') {
+    throw new Error('Invalid backup settings');
+  }
+  if (settings.confirmDialogMaterialStyle !== undefined &&
+    typeof settings.confirmDialogMaterialStyle !== 'string') {
     throw new Error('Invalid backup settings');
   }
   if (settings.heroSwitchAnimation !== undefined && typeof settings.heroSwitchAnimation !== 'string') {
@@ -482,6 +520,53 @@ export function remapBackupPreferencesForRestore(prefs: BackupPreferences, files
   return { settings: normalizeSettings(prefs.settings), letters: letters, travelPhotos: travelPhotos };
 }
 
+/** 增量恢复信件：保留当前已有信件（同 ID 以当前为准），仅补入备份中当前不存在的信件。 */
+export function mergeLettersIncremental(current: TimeLetter[], incoming: TimeLetter[]): TimeLetter[] {
+  const merged: TimeLetter[] = current.slice();
+  const seen: Set<string> = new Set<string>();
+  for (const letter of current) {
+    seen.add(letter.id);
+  }
+  for (const letter of incoming) {
+    if (seen.has(letter.id)) {
+      continue;
+    }
+    seen.add(letter.id);
+    merged.push(copyLetter(letter));
+  }
+  return merged;
+}
+
+function copyTravelPhotoRecord(photo: TravelPhoto): TravelPhoto {
+  const copy: TravelPhoto = {
+    id: photo.id,
+    path: photo.path,
+    takenDate: photo.takenDate,
+    place: photo.place,
+    theme: photo.theme
+  };
+  if (photo.hash !== undefined) copy.hash = photo.hash;
+  if (photo.sourceUri !== undefined) copy.sourceUri = photo.sourceUri;
+  return copy;
+}
+
+/** 增量恢复影像库索引：保留当前已有照片（同 ID 以当前为准），仅补入备份中当前不存在的照片。 */
+export function mergeTravelPhotosIncremental(current: TravelPhoto[], incoming: TravelPhoto[]): TravelPhoto[] {
+  const merged: TravelPhoto[] = current.slice();
+  const seen: Set<string> = new Set<string>();
+  for (const photo of current) {
+    seen.add(photo.id);
+  }
+  for (const photo of incoming) {
+    if (seen.has(photo.id)) {
+      continue;
+    }
+    seen.add(photo.id);
+    merged.push(copyTravelPhotoRecord(photo));
+  }
+  return merged;
+}
+
 export function buildBackupFileName(now: Date): string {
   const year: string = now.getFullYear().toString().padStart(4, '0');
   const month: string = (now.getMonth() + 1).toString().padStart(2, '0');
@@ -544,6 +629,8 @@ function readBackupSettings(pref: preferences.Preferences): BackupSettings {
   if (immersiveStyle !== undefined) settings.immersiveStyle = immersiveStyle;
   const sheetMaterialStyle: string | undefined = readStringValue(pref, KEY_SHEET_STYLE);
   if (sheetMaterialStyle !== undefined) settings.sheetMaterialStyle = sheetMaterialStyle;
+  const confirmDialogMaterialStyle: string | undefined = readStringValue(pref, KEY_CONFIRM_DIALOG_STYLE);
+  if (confirmDialogMaterialStyle !== undefined) settings.confirmDialogMaterialStyle = confirmDialogMaterialStyle;
   const heroSwitchAnimation: string | undefined = readStringValue(pref, KEY_HERO_SWITCH_ANIMATION);
   if (heroSwitchAnimation !== undefined) settings.heroSwitchAnimation = heroSwitchAnimation;
   const firstLaunchGuideShown: boolean | undefined = readBooleanValue(pref, KEY_FIRST_LAUNCH_GUIDE);
@@ -593,6 +680,7 @@ function writeBackupSettings(pref: preferences.Preferences, settings: BackupSett
   writeOptionalString(pref, KEY_BOTTOM_BAR_MATERIAL, settings.bottomBarMaterialLevel);
   writeOptionalString(pref, KEY_IMMERSIVE_STYLE, settings.immersiveStyle);
   writeOptionalString(pref, KEY_SHEET_STYLE, settings.sheetMaterialStyle);
+  writeOptionalString(pref, KEY_CONFIRM_DIALOG_STYLE, settings.confirmDialogMaterialStyle);
   writeOptionalString(pref, KEY_HERO_SWITCH_ANIMATION, settings.heroSwitchAnimation);
   writeOptionalBoolean(pref, KEY_FIRST_LAUNCH_GUIDE, settings.firstLaunchGuideShown);
   writeOptionalBoolean(pref, KEY_HOME_IMPORT_SHARE_HINT, settings.homeImportShareHintShown);
@@ -720,32 +808,46 @@ async function removePathQuietly(path: string): Promise<void> {
   }
 }
 
-async function movePath(source: string, dest: string): Promise<void> {
-  await ensureParentDir(dest);
-  if (await pathExists(dest)) {
-    await removePathRecursive(dest);
+async function ensureDirTracked(dir: string, createdDirs: string[]): Promise<void> {
+  if (await pathExists(dir)) {
+    return;
   }
-  try {
-    await fileIo.rename(source, dest);
-  } catch {
-    const info: fileIo.Stat = await fileIo.stat(source);
-    if (info.isDirectory()) {
-      await fileIo.copyDir(source, dest);
-      await removePathRecursive(source);
-    } else {
-      await copyFileToPath(source, dest);
-      await fileIo.unlink(source);
-    }
+  const slash: number = dir.lastIndexOf('/');
+  if (slash > 0) {
+    await ensureDirTracked(dir.substring(0, slash), createdDirs);
   }
+  await fileIo.mkdir(dir);
+  createdDirs.push(dir);
 }
 
-async function movePathQuietly(source: string, dest: string): Promise<void> {
-  try {
-    if (await pathExists(source)) {
-      await movePath(source, dest);
+/** 增量复制文件：目标已存在时保持原文件不动；新建时记录路径供失败回滚清理。 */
+async function copyNewFileIfMissing(sourcePath: string, destPath: string,
+  createdFiles: string[], createdDirs: string[]): Promise<boolean> {
+  if (await pathExists(destPath)) {
+    return false;
+  }
+  const slash: number = destPath.lastIndexOf('/');
+  if (slash > 0) {
+    await ensureDirTracked(destPath.substring(0, slash), createdDirs);
+  }
+  createdFiles.push(destPath);
+  await copyFileToPath(sourcePath, destPath);
+  return true;
+}
+
+async function rollbackIncrementalCreatedFiles(createdFiles: string[], createdDirs: string[]): Promise<void> {
+  for (let i = createdFiles.length - 1; i >= 0; i--) {
+    await removePathQuietly(createdFiles[i]);
+  }
+  for (let i = createdDirs.length - 1; i >= 0; i--) {
+    try {
+      const info: fileIo.Stat = await fileIo.stat(createdDirs[i]);
+      if (info.isDirectory() && (await fileIo.listFile(createdDirs[i])).length === 0) {
+        await fileIo.rmdir(createdDirs[i]);
+      }
+    } catch {
+      // 目录已清理或非空时忽略。
     }
-  } catch {
-    // 回滚时单个目录移动失败不阻断其它目录恢复。
   }
 }
 
@@ -1039,77 +1141,106 @@ async function applyRestore(context: common.UIAbilityContext, session: BackupRes
   const snapshot: RestorePrefSnapshot = capturePrefSnapshot(pref);
   const remapped: BackupPreferences =
     remapBackupPreferencesForRestore(session.preferences, filesDir);
-  const currentTravelDir: string = filesDir + '/' + BACKUP_TRAVEL_DIR;
-  const currentLetterDir: string = filesDir + '/' + BACKUP_LETTER_DIR;
-  const rollbackDir: string = session.workspaceDir + '/rollback';
-  const rollbackTravelDir: string = rollbackDir + '/' + BACKUP_TRAVEL_DIR;
-  const rollbackLetterDir: string = rollbackDir + '/' + BACKUP_LETTER_DIR;
-  const stagedTravelDir: string = session.extractedDir + '/' + BACKUP_TRAVEL_DIR;
-  const stagedLetterDir: string = session.extractedDir + '/' + BACKUP_LETTER_DIR;
-  let movedTravel: boolean = false;
-  let movedLetter: boolean = false;
-  let placedTravel: boolean = false;
-  let placedLetter: boolean = false;
+  const createdFiles: string[] = [];
+  const createdDirs: string[] = [];
+  let travelChanged: boolean = false;
   try {
-    await ensureDir(rollbackDir);
     if (scope.travelLibrary) {
-      if (await pathExists(currentTravelDir)) {
-        await movePath(currentTravelDir, rollbackTravelDir);
-        movedTravel = true;
+      const currentPhotos: TravelPhoto[] = await loadPhotos(context, true);
+      const currentById: Map<string, TravelPhoto> = new Map<string, TravelPhoto>();
+      for (const photo of currentPhotos) {
+        currentById.set(photo.id, photo);
       }
-      if (await pathExists(stagedTravelDir)) {
-        await movePath(stagedTravelDir, currentTravelDir);
-        placedTravel = true;
+      const incomingPhotos: TravelPhoto[] = [];
+      for (let i: number = 0; i < session.preferences.travelPhotos.length; i++) {
+        const backupPhoto: TravelPhoto = session.preferences.travelPhotos[i];
+        const mappedPhoto: TravelPhoto = remapped.travelPhotos[i];
+        const sourcePath: string = session.extractedDir + '/' + backupPhoto.path;
+        const existing: TravelPhoto | undefined = currentById.get(backupPhoto.id);
+        if (existing !== undefined) {
+          // 当前已有同一照片：保留当前索引，缺失文件时从备份补回，不覆盖已有原文件。
+          if (!(await pathExists(existing.path)) &&
+            existing.path.startsWith(filesDir + '/' + BACKUP_TRAVEL_DIR + '/')) {
+            await copyNewFileIfMissing(sourcePath, existing.path, createdFiles, createdDirs);
+          }
+          continue;
+        }
+        await copyNewFileIfMissing(sourcePath, mappedPhoto.path, createdFiles, createdDirs);
+        currentById.set(mappedPhoto.id, mappedPhoto);
+        incomingPhotos.push(mappedPhoto);
       }
-    }
-    if (scope.letterPhotos) {
-      if (await pathExists(currentLetterDir)) {
-        await movePath(currentLetterDir, rollbackLetterDir);
-        movedLetter = true;
-      }
-      if (await pathExists(stagedLetterDir)) {
-        await movePath(stagedLetterDir, currentLetterDir);
-        placedLetter = true;
+      if (incomingPhotos.length > 0) {
+        const mergedPhotos: TravelPhoto[] = mergeTravelPhotosIncremental(currentPhotos, incomingPhotos);
+        pref.putSync(KEY_TRAVEL_LIBRARY_INDEX, JSON.stringify(mergedPhotos));
+        travelChanged = true;
       }
     }
     if (scope.letters) {
-      const savedLetters: TimeLetter[] | undefined = await saveLettersSnapshot(context, remapped.letters);
-      if (savedLetters === undefined) {
-        throw new Error('Failed to restore letters');
+      const currentLetters: TimeLetter[] = await loadLetters(context);
+      const currentById: Map<string, TimeLetter> = new Map<string, TimeLetter>();
+      for (const letter of currentLetters) {
+        currentById.set(letter.id, letter);
       }
-    }
-    if (scope.travelLibrary) {
-      pref.putSync(KEY_TRAVEL_LIBRARY_INDEX, JSON.stringify(remapped.travelPhotos));
+      const incomingLetters: TimeLetter[] = [];
+      for (let i: number = 0; i < session.preferences.letters.length; i++) {
+        const backupLetter: TimeLetter = session.preferences.letters[i];
+        const mappedLetter: TimeLetter = remapped.letters[i];
+        const existing: TimeLetter | undefined = currentById.get(backupLetter.id);
+        if (existing !== undefined) {
+          // 当前已有同一信件：保留当前信件，仅补回缺失的自身附图文件。
+          const backupRelPaths: string[] = getLetterPhotoPaths(backupLetter);
+          const backupAbsPaths: string[] = getLetterPhotoPaths(mappedLetter);
+          for (const path of getLetterPhotoPaths(existing)) {
+            if (await pathExists(path)) {
+              continue;
+            }
+            const backupIndex: number = backupAbsPaths.indexOf(path);
+            if (backupIndex >= 0 && backupIndex < backupRelPaths.length) {
+              await copyNewFileIfMissing(session.extractedDir + '/' + backupRelPaths[backupIndex],
+                path, createdFiles, createdDirs);
+            }
+          }
+          continue;
+        }
+        const backupRelPaths: string[] = getLetterPhotoPaths(backupLetter);
+        const mappedAbsPaths: string[] = getLetterPhotoPaths(mappedLetter);
+        for (let j: number = 0; j < mappedAbsPaths.length; j++) {
+          const rel: string | undefined = backupRelPaths[j];
+          if (rel === undefined) {
+            throw new Error('Invalid backup letter photo path');
+          }
+          await copyNewFileIfMissing(session.extractedDir + '/' + rel,
+            mappedAbsPaths[j], createdFiles, createdDirs);
+        }
+        currentById.set(mappedLetter.id, mappedLetter);
+        incomingLetters.push(mappedLetter);
+      }
+      if (incomingLetters.length > 0) {
+        const mergedLetters: TimeLetter[] = mergeLettersIncremental(currentLetters, incomingLetters);
+        const savedLetters: TimeLetter[] | undefined = await saveLettersSnapshot(context, mergedLetters);
+        if (savedLetters === undefined) {
+          throw new Error('Failed to restore letters');
+        }
+      }
     }
     if (scope.settings) {
       writeBackupSettings(pref, session.preferences.settings);
     }
-    if (scope.letters || scope.travelLibrary || scope.settings) {
+    if (scope.settings || travelChanged) {
       await pref.flush();
     }
   } catch {
-    if (placedTravel) {
-      await removePathQuietly(currentTravelDir);
-    }
-    if (placedLetter) {
-      await removePathQuietly(currentLetterDir);
-    }
-    if (movedTravel) {
-      await movePathQuietly(rollbackTravelDir, currentTravelDir);
-    }
-    if (movedLetter) {
-      await movePathQuietly(rollbackLetterDir, currentLetterDir);
-    }
     try {
       await restorePrefSnapshot(pref, snapshot);
     } catch {
-      // 回滚首选项失败时仍向上抛出原始恢复失败。
+      // 回滚首选项失败时仍继续清理本次新建文件。
     }
+    await rollbackIncrementalCreatedFiles(createdFiles, createdDirs);
     throw new Error('Restore backup failed');
   }
 }
 
-/** 把已校验的备份应用到当前数据：目录替换写入，失败自动回滚文件与首选项。 */
+/** 把已校验的备份应用到当前数据：设置覆盖，信件与影像库增量补入，不删除当前已有文件。 */
 export async function applyBackupRestore(context: common.UIAbilityContext, session: BackupRestoreSession,
   onProgress?: BackupProgressCallback): Promise<void> {
   try {

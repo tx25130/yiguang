@@ -3,7 +3,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { systemShare } from '@kit.ShareKit';
 import { window } from '@kit.ArkUI';
 import { loadBottomBarSettings } from '../common/BottomBarMaterial';
-import { loadSheetMaterialSetting } from '../common/SheetMaterial';
+import { loadConfirmDialogMaterialSetting, loadSheetMaterialSetting } from '../common/SheetMaterial';
 import { initTheme, isDarkModeActive, syncThemeConfiguration, updateStatusBarColor } from '../common/ThemeMode';
 import { loadPhotos } from '../common/TravelLibrary';
 import { PhotoPreloader } from '../common/PhotoPreloader';
@@ -95,8 +95,9 @@ export default class EntryAbility extends UIAbility {
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onWindowStageCreate');
     this.mainWindowStage = windowStage;
     await loadBottomBarSettings(this.context);
-    // 同步半模态弹窗材质设置到 AppStorage，供写信/邮箱名称等面板读取
+    // 同步弹窗与确认弹窗材质设置到 AppStorage，供各面板/确认弹窗读取
     loadSheetMaterialSetting(this.context);
+    loadConfirmDialogMaterialSetting(this.context);
     // 同步「默认打开标题栏」设置到 AppStorage，供首页初始维度读取
     loadDefaultTitleSetting(this.context);
     // 同步「图片切换动画」设置到 AppStorage，供发现页顶部图片使用

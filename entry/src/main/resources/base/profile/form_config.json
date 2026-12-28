@@ -34,7 +34,7 @@
       "colorMode": "auto",
       "isDynamic": true,
       "isDefault": false,
-      "enableBlurBackground": true,
+      "transparencyEnabled": true,
       "updateEnabled": true,
       "multiScheduledUpdateTime": "00:00,08:00,12:00,14:00,16:00,18:00,22:00",
       "updateDuration": 1,

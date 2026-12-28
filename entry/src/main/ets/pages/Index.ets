@@ -8,6 +8,7 @@ import {
 import { TAB_PAGE_ANIMATION_DURATION } from '../components/TitlePageTabs';
 import { KEY_SHARE_IMPORT_TICK } from '../common/ShareImport';
 import { KEY_WIDGET_NAV_TICK, KEY_WIDGET_TIME_HANDLED_TICK } from '../common/WidgetRoute';
+import { consumeOpenFirstLaunchLetter } from '../common/FirstLaunchLetter';
 import { HomePage } from './HomePage';
 import { DiscoverPage } from './DiscoverPage';
 import { MinePage } from './MinePage';
@@ -161,8 +162,25 @@ struct Index {
   };
 
   aboutToAppear(): void {
+    this.handleFirstLaunchOpenMailbox();
     this.handleWidgetOpenFromCard();
     this.initWindow();
+  }
+
+  /** 首次启动引导完成后切到「时光 → 信箱」，让已抵达说明信自动播放掉落动画。 */
+  private handleFirstLaunchOpenMailbox(): void {
+    if (!consumeOpenFirstLaunchLetter()) {
+      return;
+    }
+    const target: number = this.timeTabIndex();
+    this.clearTabDoubleTapTimer();
+    this.currentIndex = target;
+    try {
+      this.hdsController.changeIndex(target);
+    } catch (err) {
+      // 首次构建前 controller 尚未绑定：currentIndex 已置为目标页签，首帧即显示时光页。
+      console.info(`[Index] switch time for first launch letter failed: ${JSON.stringify(err)}`);
+    }
   }
 
   aboutToDisappear(): void {

@@ -4,7 +4,7 @@ import { UIContext } from '@kit.ArkUI';
 import { image } from '@kit.ImageKit';
 import { preferences } from '@kit.ArkData';
 import { cryptoFramework } from '@kit.CryptoArchitectureKit';
-import { currentPopupMaterial } from './SheetMaterial';
+import { currentConfirmDialogMaterial } from './SheetMaterial';
 
 export interface TravelPhoto {
   id: string;
@@ -352,7 +352,7 @@ export function showImportResult(ui: UIContext, ctx: common.UIAbilityContext, ou
     ui.showAlertDialog({
       title: $r('app.string.home_import_photos'),
       message: summary,
-      systemMaterial: currentPopupMaterial(),
+      systemMaterial: currentConfirmDialogMaterial(),
       primaryButton: {
         value: $r('app.string.home_import_close'),
         action: (): void => {}

@@ -10,9 +10,11 @@
 | :--- | :--- | :--- |
 | 文件 | `upload/yiguang-release-signed-v1.3.3.app` | `upload/yiguang-release-signed-v1.3.4.app` |
 | versionName / versionCode | `1.3.3` / `1003003` | `1.3.4` / `1003004` |
-| 大小 | 27,224,280 bytes | 27,234,121 bytes（+9,841 bytes，约 +0.04%） |
-| SHA-256 | `7b04d3bd4b28e8dabe1d8fc87450a1ca675f2219abd709b0cef3bf8e1ae30973` | `75ee81fca47780229db416c5c7af2c6e7311f447aff00f8bd40be691dee42d69` |
-| 构建时间 | 2026-12-28 01:11 | 2026-12-28 12:50 |
+| 大小 | 27,224,280 bytes | 27,234,375 bytes（+10,095 bytes，约 +0.04%） |
+| SHA-256 | `7b04d3bd4b28e8dabe1d8fc87450a1ca675f2219abd709b0cef3bf8e1ae30973` | `3d7316ca3f3433d944c196c8f4f92ff78d3aef8b7dd06c37117d851e9bfc7ee6` |
+| 构建时间 | 2026-12-28 01:11 | 2026-12-28 14:02 |
+
+> 注：v1.3.4 `.app` 于 2026-12-28 14:02 同版本重构建并替换上传包（版本仍为 `1.3.4` / `1003004`，补充修复「时光页写信入口」与「删除弹窗材质统一」；替换前 SHA-256 为 `75ee81fca47780229db416c5c7af2c6e7311f447aff00f8bd40be691dee42d69`，大小 27,234,121 bytes）。
 
 ### 更新内容
 
@@ -32,8 +34,11 @@
 4. **本地备份与文档**
    - 本地备份设置白名单新增弹窗材质 `sheetMaterialStyle`。
    - 更新 README 功能说明与版本信息；同步更新手机/平板/PC 受影响页面的预览图（关于应用、设置、我的、时光日历/信箱、首页三页签等）。
-5. **版本**
-   - `AppScope/app.json5` 升级为 `versionName: "1.3.4"`、`versionCode: 1003004`；`docs/ARCHITECTURE.md` 同步 1.3.4。
+5. **修复与体验修正**
+   - 修复时光页「＋」写信按钮点击无响应：将邮箱名称编辑 `bindSheet` 与写信/读信 `bindContentCover` 拆分到内外层 Stack，避免同一节点双弹层冲突。
+   - 删除照片、删除信件、删除日程、收藏操作等删除确认弹窗改为实时读取「弹窗材质」设置，与半模态面板、菜单及其他确认弹窗统一。
+6. **版本**
+   - `AppScope/app.json5` 升级为 `versionName: "1.3.4"`、`versionCode: 1003004`；`docs/ARCHITECTURE.md` 同步 1.3.4（本次同版本重构建版本号不变）。
 
 ### 权限与能力变化
 

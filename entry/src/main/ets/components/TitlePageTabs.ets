@@ -4,6 +4,70 @@ export const TAB_PAGE_ANIMATION_DURATION: number = 300;
 // The nested Tabs finish about 20 ms earlier than the floating HdsTabs on device.
 const TITLE_PAGE_DURATION_OFFSET: number = 20;
 const TAB_PAGE_CLICK_CURVE = curves.cubicBezierCurve(0.2, 0.0, 0.1, 1.0);
+const INACTIVE_TITLE_OPACITY: number = 0.58;
+
+@Component
+export struct ScrollableTitleTabs {
+  labels: ResourceStr[] = [];
+  @Prop @Watch('scrollToActive') activeIndex: number = 0;
+  @BuilderParam actions: () => void;
+  onSelect: (index: number) => void = () => {};
+  private scroller: Scroller = new Scroller();
+
+  private scrollToActive(): void {
+    this.scroller.scrollToIndex(this.activeIndex, true, ScrollAlign.CENTER);
+  }
+
+  build() {
+    Row() {
+      List({ space: 0, scroller: this.scroller }) {
+        ForEach(this.labels, (label: ResourceStr, index: number) => {
+          ListItem() {
+            Column() {
+              Text(label)
+                .fontSize(16)
+                .fontWeight(FontWeight.Medium)
+                .fontColor(this.activeIndex === index
+                  ? $r('sys.color.font_emphasize') : $r('app.color.floating_card_text'))
+                .textAlign(TextAlign.Center)
+                .maxLines(1)
+                .opacity(this.activeIndex === index ? 1 : INACTIVE_TITLE_OPACITY)
+            }
+            .height('100%')
+            .constraintSize({ minWidth: 62 })
+            .padding({ left: 10, right: 10 })
+            .justifyContent(FlexAlign.Center)
+            .accessibilitySelected(this.activeIndex === index)
+            .onClick(() => {
+              if (this.activeIndex === index) {
+                this.scrollToActive();
+              }
+              this.onSelect(index);
+            })
+          }
+        })
+      }
+      .listDirection(Axis.Horizontal)
+      .scrollBar(BarState.Off)
+      .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
+      .layoutWeight(1)
+      .height('100%')
+      .onAreaChange((oldArea: Area, newArea: Area) => {
+        if (oldArea.width !== newArea.width) {
+          this.scrollToActive();
+        }
+      })
+
+      Row() {
+        this.actions()
+      }
+      .margin({ left: 8 })
+    }
+    .width('100%')
+    .height('100%')
+    .alignItems(VerticalAlign.Center)
+  }
+}
 
 @Component
 export struct TitlePageTabs {

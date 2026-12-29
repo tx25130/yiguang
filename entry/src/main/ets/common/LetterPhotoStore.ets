@@ -102,6 +102,16 @@ export async function deleteFileQuietly(path: string): Promise<void> {
   }
 }
 
+/** 复制系统图库 URI 指向的照片到目标副本路径（失败时调用方负责清理半成品）。 */
+export async function copyUriToPath(uri: string, destPath: string): Promise<void> {
+  const src: fileIo.File = await fileIo.open(uri, fileIo.OpenMode.READ_ONLY);
+  try {
+    await fileIo.copyFile(src.fd, destPath);
+  } finally {
+    await fileIo.close(src);
+  }
+}
+
 /** 复制源照片到信件独立目录并返回副本路径；失败时清理残留副本。 */
 export async function copyPhotoToLetterDir(context: common.UIAbilityContext, letterId: string,
   sourcePath: string): Promise<string> {

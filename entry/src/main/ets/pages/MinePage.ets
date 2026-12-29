@@ -1,9 +1,6 @@
 import { photoAccessHelper } from '@kit.MediaLibraryKit';
 import { image } from '@kit.ImageKit';
-import {
-  PhotoGroup, TravelPhoto, loadPhotos, ImportOutcome, ImportPickerPreset, importFromUris, savePhotos, discardImportedPhotos,
-  requestMediaLocationPermission, showImportResult, photoLabel, buildImportPickerPreset, filterNewImportUris
-} from '../common/TravelLibrary';
+import { PhotoGroup, TravelPhoto, loadPhotos, photoLabel } from '../common/TravelLibrary';
 import { PhotoPreloader } from '../common/PhotoPreloader';
 import {
   PHOTO_DIM_PLACE, PHOTO_DIM_THEME, PHOTO_DIM_TIME, photoGroupKey, photoGroupTitle,
@@ -28,7 +25,7 @@ import { GlassCapsule } from '../components/GlassCapsule';
 import { immersiveCapsuleMaterial } from '../common/ImmersiveMaterial';
 import { PhotoPreview } from '../components/PhotoPreview';
 import { RefreshableList } from '../components/RefreshableList';
-import { TitlePageTabs } from '../components/TitlePageTabs';
+import { ScrollableTitleTabs, TitlePageTabs } from '../components/TitlePageTabs';
 import {
   TimeLetter, TimeMailboxStats, TimeMailboxFilter,
   calculateMailboxStats, filterLetters, saveLetters,
@@ -38,7 +35,7 @@ import {
   getMinimumArriveTime
 } from '../common/TimeLetter';
 import {
-  allocateLetterPhotoPath, cleanupLetterPhotoDir, copyPhotoToPath, deleteFileQuietly,
+  allocateLetterPhotoPath, cleanupLetterPhotoDir, copyPhotoToPath, copyUriToPath, deleteFileQuietly,
   loadLettersWithPhotoMigration, removeLetterPhotoDir
 } from '../common/LetterPhotoStore';
 import { getAllPaperTemplates, TimePaperTemplate } from '../common/TimePaper';
@@ -168,7 +165,9 @@ export struct MinePage {
   private papers: TimePaperTemplate[] = getAllPaperTemplates();
   private moods: TimeMood[] = getTimeMoods();
   private footprintDataSource: FootprintTimelineDataSource = new FootprintTimelineDataSource();
-  private titles: Scroller = new Scroller();
+  private titleLabels: ResourceStr[] = [
+    $r('app.string.time_mailbox'), $r('app.string.time_calendar'), $r('app.string.time_collection')
+  ];
   private revealSeenIds: string[] = [];
   private revealQueue: TimeLetter[] = [];
   private revealCurrent?: TimeLetter;
@@ -221,11 +220,6 @@ export struct MinePage {
     const target: number = 1;
     const changed: boolean = this.currentColumnIndex !== target;
     this.currentColumnIndex = target;
-    try {
-      this.titles.scrollTo({ xOffset: Math.max(0, target - 1) * 54, yOffset: 0, animation: true });
-    } catch {
-      // 标题滚动容器尚未就绪时忽略，栏切换仍由 currentColumnIndex/initialIndex 生效。
-    }
     if (changed) {
       try {
         this.pageTabsController.changeIndex(target);
@@ -2936,62 +2930,72 @@ export struct MinePage {
     }
   }
 
-  /** 从系统图库导入照片到旅行影像库（复用 TravelLibrary 导入与去重逻辑）。 */
-  private async importComposePhotos(retryUris?: string[], locationDenied: boolean = false): Promise<void> {
-    if (this.photoImporting) return;
+  /** 从系统图库直接选择照片，只复制为当前信件附图，不写入旅行影像库。 */
+  private async pickComposePhotosFromGallery(): Promise<void> {
+    if (this.photoImporting || this.photoCopying || this.active.status !== 'draft') {
+      return;
+    }
     this.photoImporting = true;
+    const ctx: common.UIAbilityContext = this.contextForLetters();
+    const letterId: string = this.active.id;
+    let createdPaths: string[] = [];
+    let failedCount: number = 0;
     try {
-      const ctx: common.UIAbilityContext = this.contextForLetters();
-      let uris: string[] = retryUris ?? [];
-      let denied: boolean = locationDenied;
-      if (retryUris === undefined) {
-        const existing: TravelPhoto[] = await loadPhotos(ctx, true);
-        const preset: ImportPickerPreset = buildImportPickerPreset(existing);
-        const options: photoAccessHelper.PhotoSelectOptions = new photoAccessHelper.PhotoSelectOptions();
-        options.MIMEType = photoAccessHelper.PhotoViewMIMETypes.IMAGE_TYPE;
-        options.maxSelectNumber = preset.maxSelectNumber;
-        if (preset.uris.length > 0) {
-          options.preselectedUris = preset.uris;
-        }
-        const result = await new photoAccessHelper.PhotoViewPicker().select(options);
-        if (result.photoUris.length === 0) return;
-        const newUris: string[] = filterNewImportUris(result.photoUris, existing);
-        if (newUris.length === 0) {
-          this.toast($r('app.string.home_import_all_duplicates'));
-          return;
-        }
-        uris = newUris;
-        denied = !(await requestMediaLocationPermission(ctx));
+      const options: photoAccessHelper.PhotoSelectOptions = new photoAccessHelper.PhotoSelectOptions();
+      options.MIMEType = photoAccessHelper.PhotoViewMIMETypes.IMAGE_TYPE;
+      options.maxSelectNumber = 50;
+      const result = await new photoAccessHelper.PhotoViewPicker().select(options);
+      const uris: string[] = result.photoUris ?? [];
+      if (uris.length === 0) {
+        return;
       }
-      this.toast($r('app.string.home_import_in_progress'));
-      const current = await loadPhotos(ctx, true);
-      const outcome: ImportOutcome = await importFromUris(ctx, uris, current);
-      const addedCount: number = outcome.added.length;
-      if (addedCount > 0) {
-        const nextList: TravelPhoto[] = current.concat(outcome.added);
-        try {
-          await savePhotos(ctx, nextList);
-        } catch {
-          await discardImportedPhotos(outcome.added);
-          this.getUIContext().getPromptAction().showToast({ message: $r('app.string.home_import_save_failed') });
-          return;
+      if (this.detached || !this.visible || this.active.id !== letterId || this.active.status !== 'draft') {
+        return;
+      }
+      this.photoCopying = true;
+      const basePaths: string[] = this.activePhotoPaths().slice();
+      const baseSources: string[] = this.activePhotoSources().slice();
+      const addedPaths: string[] = [];
+      for (const uri of uris) {
+        if (this.detached || !this.visible || this.active.id !== letterId || this.active.status !== 'draft') {
+          break;
         }
-        this.photos = nextList;
-        this.refreshComposeThumbs();
-      } else if (outcome.backfilledSourceUri) {
+        let dest: string = '';
         try {
-          await savePhotos(ctx, current);
+          dest = await allocateLetterPhotoPath(ctx, letterId, uri.split('?')[0]);
+          this.pendingPhotoPaths.add(dest);
+          await copyUriToPath(uri, dest);
+          createdPaths.push(dest);
+          addedPaths.push(dest);
         } catch {
-          // 回填失败不影响本次重复提示，下次重选仍可再回填。
+          failedCount++;
+          if (dest !== '') {
+            await deleteFileQuietly(dest);
+          }
+        } finally {
+          if (dest !== '') {
+            this.pendingPhotoPaths.delete(dest);
+          }
         }
       }
-      if (this.detached || !this.visible) return;
-      showImportResult(this.getUIContext(), ctx, outcome, denied, (failed: string[]): void => {
-        if (this.visible && !this.detached) this.importComposePhotos(failed, denied);
-      });
+      const canApply: boolean = !this.detached && this.visible && this.active.id === letterId &&
+        this.active.status === 'draft' && addedPaths.length > 0;
+      if (canApply) {
+        const addedSources: string[] = addedPaths.map((): string => '');
+        this.applyActivePhotos(basePaths.concat(addedPaths), baseSources.concat(addedSources));
+        createdPaths = [];
+        this.sheet = false;
+      }
+      if (failedCount > 0) {
+        this.toast($r('app.string.time_photo_copy_failed'));
+      }
     } catch {
-      this.getUIContext().getPromptAction().showToast({ message: $r('app.string.home_import_failed') });
+      this.toast($r('app.string.time_photo_copy_failed'));
     } finally {
+      for (const path of createdPaths) {
+        await deleteFileQuietly(path);
+      }
+      this.photoCopying = false;
       this.photoImporting = false;
     }
   }
@@ -3291,15 +3295,11 @@ export struct MinePage {
     }
   }
 
-  private photoActionUsesMediaIcon(kind: string): boolean {
-    return kind === 'multi' && this.photoMultiSelect && this.photos.length > 0 && !this.allPhotosSelected();
-  }
-
   private photoActionIcon(kind: string): Resource {
     if (kind === 'multi') {
       if (!this.photoMultiSelect || this.photos.length === 0) return $r('sys.symbol.checkmark_square');
       return this.allPhotosSelected() ? $r('sys.symbol.checkmark_circle_fill') :
-        $r('sys.media.ohos_ic_public_select_all');
+        $r('sys.symbol.checkmark_square_on_square');
     }
     if (kind === 'import') {
       return this.photoMultiSelect ? $r('sys.symbol.checkmark') : $r('sys.symbol.plus');
@@ -3314,7 +3314,7 @@ export struct MinePage {
         $r('app.string.home_select_all_photos');
     }
     if (kind === 'import') {
-      return this.photoMultiSelect ? $r('app.string.time_done') : $r('app.string.home_import_photos');
+      return this.photoMultiSelect ? $r('app.string.time_done') : $r('app.string.time_photo_choose_gallery');
     }
     return $r('app.string.time_clear');
   }
@@ -3332,10 +3332,6 @@ export struct MinePage {
     return !this.photoImporting;
   }
 
-  private photoActionActive(kind: string): boolean {
-    return kind === 'multi' && this.photoMultiSelect;
-  }
-
   private onPhotoAction(kind: string): void {
     if (this.photoCopying) {
       return;
@@ -3348,7 +3344,7 @@ export struct MinePage {
         this.photoMultiSelect = false;
         this.sheet = false;
       } else {
-        this.importComposePhotos();
+        this.pickComposePhotosFromGallery();
       }
     } else {
       this.removeActivePhotos(true);
@@ -3358,23 +3354,16 @@ export struct MinePage {
   @Builder
   photoPanelAction(kind: string) {
     Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.TEXTUAL }) {
-      if (this.photoActionUsesMediaIcon(kind)) {
-        Image(this.photoActionIcon(kind))
-          .width(20)
-          .height(20)
-          .fillColor(this.photoActionEnabled(kind) ? $r('sys.color.icon_emphasize') : $r('sys.color.font_secondary'))
-      } else {
-        SymbolGlyph(this.photoActionIcon(kind))
-          .fontSize(20)
-          .fontColor([this.photoActionEnabled(kind) ? $r('sys.color.icon_emphasize') : $r('sys.color.font_secondary')])
-      }
+      SymbolGlyph(this.photoActionIcon(kind))
+        .fontSize(20)
+        .fontColor([this.photoActionEnabled(kind) ? $r('sys.color.icon_emphasize') : $r('sys.color.font_secondary')])
     }
     .width(40)
     .height(36)
     .padding(0)
     .enabled(this.photoActionEnabled(kind))
     .opacity(this.photoActionEnabled(kind) ? 1 : 0.4)
-    .backgroundColor(this.photoActionActive(kind) ? $r('app.color.discover_selected_card_bg') : Color.Transparent)
+    .backgroundColor(Color.Transparent)
     .accessibilityText(this.photoActionLabel(kind))
     .onClick(() => { this.onPhotoAction(kind); })
   }
@@ -3980,57 +3969,30 @@ export struct MinePage {
   }
 
   @Builder
-  titleTab(index: number, label: ResourceStr) {
-    Column() {
-      Text(label)
-        .fontSize(16)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(this.currentColumnIndex === index
-          ? $r('sys.color.font_emphasize')
-          : $r('app.color.floating_card_text'))
-        .textAlign(TextAlign.Center)
-        .width('100%')
-        .opacity(this.currentColumnIndex === index ? 1 : INACTIVE_TITLE_OPACITY)
-    }
-    .height('100%')
-    .width(54)
-    .justifyContent(FlexAlign.Center)
-    .accessibilitySelected(this.currentColumnIndex === index)
-    .onClick(() => {
-      this.pageTabsController.changeIndex(index);
+  columnTitles() {
+    ScrollableTitleTabs({
+      labels: this.titleLabels,
+      activeIndex: this.currentColumnIndex,
+      onSelect: (index: number): void => this.pageTabsController.changeIndex(index),
+      actions: (): void => this.columnTitleActions()
     })
   }
 
   @Builder
-  columnTitles() {
-    Row() {
-      Scroll(this.titles) {
-        Row() {
-          this.titleTab(0, $r('app.string.time_mailbox'))
-          this.titleTab(1, $r('app.string.time_calendar'))
-          this.titleTab(2, $r('app.string.time_collection'))
-        }
-      }.scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off)
-      .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true }).layoutWeight(1)
-      .align(Alignment.Start).height('100%')
-      // 日历栏右上角操作：120×40 单胶囊（「今」+ 新建日程 + 更多三按钮），无水平内边距，与首页同尺寸；
-      // 信箱/收藏栏为圆形 40×40 更多按钮胶囊。
-      if (this.currentColumnIndex === 1) {
-        GlassCapsule({
-          capsuleWidth: 120,
-          capsuleHeight: 40,
-          content: (): void => { this.calendarCapsuleActions(); }
-        })
-      } else {
-        GlassCapsule({
-          capsuleWidth: 40,
-          capsuleHeight: 40,
-          content: (): void => { this.moreAction(); }
-        })
-      }
+  columnTitleActions() {
+    if (this.currentColumnIndex === 1) {
+      GlassCapsule({
+        capsuleWidth: 120,
+        capsuleHeight: 40,
+        content: (): void => this.calendarCapsuleActions()
+      })
+    } else {
+      GlassCapsule({
+        capsuleWidth: 40,
+        capsuleHeight: 40,
+        content: (): void => this.moreAction()
+      })
     }
-    .width('100%')
-    .height('100%')
   }
 
   @Builder
@@ -4061,7 +4023,6 @@ export struct MinePage {
         if (alreadySelected) {
           return;
         }
-        this.titles.scrollTo({ xOffset: Math.max(0, index - 1) * 54, yOffset: 0, animation: true });
         if (index === 0) {
           this.checkMailboxReveal();
         } else {

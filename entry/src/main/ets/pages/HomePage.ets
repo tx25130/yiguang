@@ -7,7 +7,7 @@ import { fileIo, fileUri } from '@kit.CoreFileKit';
 import { BasicPrefetcher, SymbolGlyphModifier, uiMaterial } from '@kit.ArkUI';
 import { BlurredTitlePage, CONTENT_MAX_WIDTH, PAGE_SIDE_PADDING, TITLE_LIST_START_OFFSET } from '../components/BlurredTitlePage';
 import { GlassCapsule } from '../components/GlassCapsule';
-import { TitlePageTabs } from '../components/TitlePageTabs';
+import { ScrollableTitleTabs, TitlePageTabs } from '../components/TitlePageTabs';
 import {
   TravelPhoto, PhotoGroup, TravelDeleteOutcome, ImportOutcome, ImportPickerPreset, PhotoImportTarget,
   PHOTO_DIM_TIME, PHOTO_DIM_PLACE, PHOTO_DIM_THEME, importFromUris, loadPhotos, savePhotos, removePhotos,
@@ -33,7 +33,6 @@ import { PhotoPreloader } from '../common/PhotoPreloader';
 import { KEY_SHARE_IMPORT_TICK, takePendingSharedImportUris, requeueSharedImportUris } from '../common/ShareImport';
 import { isHomeImportShareHintShown, markHomeImportShareHintShown } from '../common/ImportShareHint';
 
-const INACTIVE_TITLE_OPACITY: number = 0.58;
 const CARD_GAP: number = 12;
 const PREVIEW_TRANSITION_MS: number = 350;
 const PHOTO_GRID_COLUMNS: number = 3;
@@ -81,13 +80,17 @@ export struct HomePage {
   private customImportMaterialCache: uiMaterial.Material | undefined = undefined;
   private customImportMaterialCacheKey: string = '';
   private libraryScrollers: Scroller[] = [new Scroller(), new Scroller(), new Scroller()];
-  private tabsScroller: Scroller = new Scroller();
+  private titleLabels: ResourceStr[] = [
+    $r('app.string.time_photo_dim_time'), $r('app.string.time_photo_dim_place'), $r('app.string.time_photo_dim_theme')
+  ];
   private pageTabsController: TabsController = new TabsController();
   private photoGroupDataSources: PhotoGroupDataSource[] = [
     new PhotoGroupDataSource(),
     new PhotoGroupDataSource(),
     new PhotoGroupDataSource()
   ];
+  // 首次布局前按每屏 7 行估算，布局完成后按视口更新。
+  private leadingPhotoCount: number = 2 * 7 * PHOTO_GRID_COLUMNS;
   private prefetchers: BasicPrefetcher[] = [
     new BasicPrefetcher(this.photoGroupDataSources[0]),
     new BasicPrefetcher(this.photoGroupDataSources[1]),
@@ -120,6 +123,9 @@ export struct HomePage {
   private previewMotion: number = 0;
 
   private scrollToTop(): void {
+    const source = this.photoGroupDataSources[this.dimension];
+    source.cancelPrefetches();
+    PhotoPreloader.getInstance().prioritize(source.leadingPhotos(this.leadingPhotoCount));
     const scroller: Scroller = this.libraryScrollers[this.dimension];
     scroller.scrollTo({ xOffset: 0, yOffset: -TITLE_LIST_START_OFFSET, animation: true });
   }
@@ -141,6 +147,7 @@ export struct HomePage {
   }
 
   aboutToDisappear(): void {
+    this.photoGroupDataSources.forEach((source: PhotoGroupDataSource) => source.cancelPrefetches());
     this.pendingPreviewKey = '';
     this.previewMotion++;
     if (this.sharedImportRetryTimer !== -1) {
@@ -224,6 +231,30 @@ export struct HomePage {
     this.dataRevision++;
     for (let dim = 0; dim < 3; dim++) {
       this.photoGroupDataSources[dim].notifyDataReload(this.groups(dim));
+    }
+    this.pinLeadingPhotos();
+  }
+
+  private pinLeadingPhotos(): void {
+    const leading = this.photoGroupDataSources[this.dimension].leadingPhotos(this.leadingPhotoCount);
+    for (let dim = 0; dim < this.photoGroupDataSources.length; dim++) {
+      if (dim !== this.dimension) {
+        leading.push(...this.photoGroupDataSources[dim].leadingPhotos(this.leadingPhotoCount));
+      }
+    }
+    PhotoPreloader.getInstance().pinLeading(leading);
+  }
+
+  private updatePhotoViewport(area: Area): void {
+    const width = Number(area.width) - 2 * PAGE_SIDE_PADDING;
+    const height = Number(area.height);
+    if (!(width > 0 && height > 0)) return;
+    const rowHeight = (width + PHOTO_GRID_GAP) / PHOTO_GRID_COLUMNS;
+    // 依据实际卡片行高估算两屏，上限 16 行，给滚动和写信面板留出 LRU 空间。
+    const count = Math.min(16, Math.ceil(2 * height / rowHeight)) * PHOTO_GRID_COLUMNS;
+    if (count !== this.leadingPhotoCount) {
+      this.leadingPhotoCount = count;
+      this.pinLeadingPhotos();
     }
   }
 
@@ -390,7 +421,7 @@ export struct HomePage {
       }
       this.travelPhotos = nextList;
       this.refreshAllDataSources();
-      // 新导入照片在缓存剩余容量内预解码（上限 50，不重复解码）。
+      // 新导入的照片共用同一预解码队列，优先处理已固定的首屏。
       PhotoPreloader.getInstance().preload(outcome.added, 50);
       if (target !== undefined) this.multiSelecting = false;
       this.goToTab(target?.dimension ?? PHOTO_DIM_TIME);
@@ -513,7 +544,7 @@ export struct HomePage {
       }
       checked = true;
       const outcome: TravelDeleteOutcome = await removePhotos(ctx, current, removingIds);
-      // 索引已持久化成功：同步驱逐预解码缓存，释放被删照片的 PixelMap。
+      // 索引已持久化成功，移除缓存并作废在途解码。
       PhotoPreloader.getInstance().evictMany(removingIds);
       this.travelPhotos = outcome.nextList;
       this.selectedPhotoIds = new Set<string>();
@@ -1048,8 +1079,9 @@ export struct HomePage {
     .cachedCount(6)
     .scrollBar(BarState.Off)
     .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
+    .onAreaChange((_oldArea: Area, newArea: Area) => this.updatePhotoViewport(newArea))
     .onScrollIndex((start: number, end: number) => {
-      // 动态预加载：通知 BasicPrefetcher 当前可视区范围，触发 prefetch/cancel
+      this.photoGroupDataSources[dim].setFirstVisible(start);
       this.prefetchers[dim].visibleAreaChanged(start, end);
     })
     // 系统图库式滑动多选：List 内建滚动会抢消费 PanGesture（实机诊断：priorityGesture 的 Pan 不触发、
@@ -1151,18 +1183,11 @@ export struct HomePage {
   }
 
   @Builder
-  headerButton(icon: Resource, a11y: Resource, cb: () => void, useMediaIcon: boolean = false) {
+  headerButton(icon: Resource, a11y: Resource, cb: () => void) {
     Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.TEXTUAL }) {
-      if (useMediaIcon) {
-        Image(icon)
-          .width(HEADER_ICON_SIZE)
-          .height(HEADER_ICON_SIZE)
-          .fillColor($r('sys.color.icon_emphasize'))
-      } else {
-        SymbolGlyph(icon)
-          .fontSize(HEADER_ICON_SIZE)
-          .fontColor([$r('sys.color.icon_emphasize')])
-      }
+      SymbolGlyph(icon)
+        .fontSize(HEADER_ICON_SIZE)
+        .fontColor([$r('sys.color.icon_emphasize')])
     }
     .width(40)
     .height(40)
@@ -1174,89 +1199,43 @@ export struct HomePage {
     .onClick(cb)
   }
 
-  /** 把当前选中的页签滚动到可视区中间（点页签或滑内容页都会触发）。 */
-  private scrollTabsToActive(): void {
-    try {
-      this.tabsScroller.scrollToIndex(this.mainIndex, true, ScrollAlign.CENTER);
-    } catch (err) {
-      console.info(`[HomePage] scrollTabsToActive failed: ${JSON.stringify(err)}`);
-    }
-  }
-
   private applyTabIndex(index: number): void {
+    if (this.dimension !== index) {
+      const source = this.photoGroupDataSources[index];
+      PhotoPreloader.getInstance().prioritize(source.leadingPhotos(this.leadingPhotoCount));
+    }
     this.mainIndex = index;
     this.dimension = index;
-    this.scrollTabsToActive();
   }
 
   private goToTab(index: number): void {
     // 先同步当前页签状态：TitlePageTabs.initialIndex 为 @Prop，父组件因数据刷新（如导入）重渲染时
     // 必须已经指向目标页签，否则 Tabs 会被旧的 index 值拉回原页。
-    this.mainIndex = index;
-    this.dimension = index;
+    this.applyTabIndex(index);
     try {
       this.pageTabsController.changeIndex(index);
     } catch (err) {
       console.info(`[HomePage] goToTab changeIndex failed: ${JSON.stringify(err)}`);
     }
-    this.scrollTabsToActive();
-  }
-
-  @Builder
-  navTab(label: ResourceStr, index: number) {
-    Column() {
-      Text(label)
-        .fontSize(16)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(this.mainIndex === index
-          ? $r('sys.color.font_emphasize') : $r('app.color.floating_card_text'))
-        .textAlign(TextAlign.Center)
-        .maxLines(1)
-        .opacity(this.mainIndex === index ? 1 : INACTIVE_TITLE_OPACITY)
-    }
-    .height('100%')
-    .constraintSize({ minWidth: 62 })
-    .padding({ left: 10, right: 10 })
-    .justifyContent(FlexAlign.Center)
-    .accessibilitySelected(this.mainIndex === index)
-    .onClick(() => this.goToTab(index))
   }
 
   @Builder
   headerContent() {
-    Row() {
-      List({ space: 0, scroller: this.tabsScroller }) {
-        ListItem() {
-          this.navTab('时间', 0)
-        }
-        ListItem() {
-          this.navTab('地点', 1)
-        }
-        ListItem() {
-          this.navTab('主题', 2)
-        }
-      }
-      .listDirection(Axis.Horizontal)
-      .scrollBar(BarState.Off)
-      .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
-      .layoutWeight(1)
-      .height('100%')
-      .onAppear(() => {
-        this.scrollTabsToActive();
-      })
+    ScrollableTitleTabs({
+      labels: this.titleLabels,
+      activeIndex: this.mainIndex,
+      onSelect: (index: number): void => this.goToTab(index),
+      actions: (): void => this.headerActions()
+    })
+  }
 
-      GlassCapsule({
-        capsuleWidth: 120,
-        capsuleHeight: 40,
-        content: (): void => {
-          this.capsuleActions();
-        }
-      })
-      .margin({ left: 8 })
-    }
-    .width('100%')
-    .height('100%')
-    .alignItems(VerticalAlign.Center)
+  @Builder
+  headerActions() {
+    GlassCapsule({
+      capsuleWidth: 120,
+      capsuleHeight: 40,
+      content: (): void => this.capsuleActions()
+    })
   }
 
   @Builder
@@ -1264,23 +1243,23 @@ export struct HomePage {
     Row() {
       if (!this.multiSelecting) {
         this.headerButton($r('sys.symbol.checkmark_square'), $r('app.string.home_multi_select'),
-          (): void => this.onPhotoSelectionAction(), false)
+          (): void => this.onPhotoSelectionAction())
       } else if (this.arePhotosSelected(this.photosForSelection(this.dimension))) {
         this.headerButton($r('sys.symbol.checkmark_circle_fill'), $r('app.string.home_deselect_all_photos'),
-          (): void => this.onPhotoSelectionAction(), false)
+          (): void => this.onPhotoSelectionAction())
       } else {
-        this.headerButton($r('sys.media.ohos_ic_public_select_all'), $r('app.string.home_select_all_photos'),
-          (): void => this.onPhotoSelectionAction(), true)
+        this.headerButton($r('sys.symbol.checkmark_square_on_square'), $r('app.string.home_select_all_photos'),
+          (): void => this.onPhotoSelectionAction())
       }
       // 中间按钮：多选态为删除，非多选态为导入。
       if (this.multiSelecting) {
         this.headerButton($r('sys.symbol.trash'), $r('app.string.home_delete_photos'), (): void => {
           this.onDeletePhotosAction();
-        }, false)
+        })
       } else {
         this.headerButton($r('sys.symbol.plus'), $r('app.string.home_import_photos'), (): void => {
           this.importPhotos();
-        }, false)
+        })
       }
       // 右侧多功能按钮：系统菜单承载设置、自定义导入和分享。
       this.moreButton()

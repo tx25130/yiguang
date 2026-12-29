@@ -5,7 +5,6 @@ import { window } from '@kit.ArkUI';
 import { loadBottomBarSettings } from '../common/BottomBarMaterial';
 import { loadConfirmDialogMaterialSetting, loadSheetMaterialSetting } from '../common/SheetMaterial';
 import { initTheme, isDarkModeActive, syncThemeConfiguration, updateStatusBarColor } from '../common/ThemeMode';
-import { loadPhotos } from '../common/TravelLibrary';
 import { PhotoPreloader } from '../common/PhotoPreloader';
 import { loadDefaultTitleSetting } from '../common/DefaultTitle';
 import { loadHeroSwitchSetting } from '../common/HeroSwitchAnimation';
@@ -113,13 +112,6 @@ export default class EntryAbility extends UIAbility {
     loadUserAccount(this.context);
     verifyHuaweiIdState(this.context).catch(() => {
       // 校验异常不影响启动
-    });
-
-    // 启动时预解码照片（并行，不阻塞 loadContent）
-    loadPhotos(this.context).then((photos) => {
-      PhotoPreloader.getInstance().preload(photos, 50);
-    }).catch(() => {
-      // 预解码失败不影响启动
     });
 
     // 旧版信件附图仍指向首页旅行影像库：应用首屏前先复制到各信件独立目录，避免首页删图波及旧信。

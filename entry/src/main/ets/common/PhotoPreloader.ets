@@ -1,37 +1,44 @@
 import { image } from '@kit.ImageKit';
-import { TravelPhoto } from './TravelLibrary';
+import { PhotoGroup, TravelPhoto } from './TravelLibrary';
 
-/**
- * 图片预解码器：启动时预解码照片到 PixelMap 缓存，首页渲染时 0 延迟。
- * 官方最佳实践：冷启动时并行预解码，避免首页渲染时阻塞。
- *
- * 说明（2026-12-21 审查修复）：
- * - 同一照片只发起一次解码，Promise 在 decodingPromises 中做并发去重；
- * - decodeImage 失败返回 null 不缓存，由 PhotoCard 回退到文件路径加载；
- * - 删除照片经 evict/evictMany 释放对应 PixelMap；clear() 释放全部缓存，
- *   并用 generation/version 防止已清理或已驱逐照片的解码结果回写缓存；
- * - 缓存总量不超过 maxSize（默认 50），新导入照片仅在剩余容量内预解码。
- */
+const CACHE_BYTE_LIMIT: number = 32 * 1024 * 1024;
+const MAX_CONCURRENT_DECODES: number = 4;
+const MAX_PENDING: number = 256;
+
+interface Thumbnail {
+  pixels: image.PixelMap;
+  bytes: number;
+}
+
+class DecodeRequest {
+  photo: TravelPhoto;
+  groups: Set<PhotoGroup> = new Set<PhotoGroup>();
+  required: boolean = false;
+  finish: () => void = () => {};
+  done: Promise<void> = new Promise<void>((resolve: () => void) => {
+    this.finish = resolve;
+  });
+
+  constructor(photo: TravelPhoto) {
+    this.photo = photo;
+  }
+}
+
+/** 首页与写信影像库共用同一份缩略图。Map 的插入顺序记录最近访问顺序。 */
 export class PhotoPreloader {
   private static instance: PhotoPreloader;
-  private cache: Map<string, image.PixelMap> = new Map<string, image.PixelMap>();
-  private decodingPromises: Map<string, Promise<image.PixelMap | null>> = new Map<string, Promise<image.PixelMap | null>>();
-  private versions: Map<string, number> = new Map<string, number>();
-  private generation: number = 0;
+  private cache: Map<string, Thumbnail> = new Map<string, Thumbnail>();
+  private cacheBytes: number = 0;
+  private pinned: Set<string> = new Set<string>();
+  private pending: Map<string, DecodeRequest> = new Map<string, DecodeRequest>();
+  private queue: DecodeRequest[] = [];
+  private running: number = 0;
 
   static getInstance(): PhotoPreloader {
     if (!PhotoPreloader.instance) {
       PhotoPreloader.instance = new PhotoPreloader();
     }
     return PhotoPreloader.instance;
-  }
-
-  private versionOf(photoId: string): number {
-    return this.versions.get(photoId) ?? 0;
-  }
-
-  private bumpVersion(photoId: string): void {
-    this.versions.set(photoId, this.versionOf(photoId) + 1);
   }
 
   private releaseQuietly(pixelMap: image.PixelMap): void {
@@ -42,126 +49,176 @@ export class PhotoPreloader {
     }
   }
 
-  /**
-   * 预解码一批照片到内存缓存。
-   * @param photos 照片列表（按首页展示顺序）
-   * @param maxSize 最大缓存数量（默认 50，避免内存溢出）
-   */
-  async preload(photos: TravelPhoto[], maxSize: number = 50): Promise<void> {
-    const capacity: number = Math.max(0, maxSize - this.cache.size - this.decodingPromises.size);
-    if (capacity === 0) {
-      return;
+  /** 分组或窗口尺寸变化时替换常驻集合；当前页排在最前。 */
+  pinLeading(photos: TravelPhoto[]): void {
+    this.pinned = new Set<string>(photos.map((photo: TravelPhoto): string => photo.id));
+    this.prioritize(photos);
+  }
+
+  /** 提升已排队的首屏请求，同一张照片的所有使用者等待同一次解码。 */
+  prioritize(photos: TravelPhoto[]): void {
+    const priority = new Set<DecodeRequest>();
+    for (const photo of photos) {
+      const request = this.request(photo);
+      if (request !== undefined && this.queue.includes(request)) {
+        priority.add(request);
+      }
     }
-    const toDecode: TravelPhoto[] = photos.filter(
-      (photo: TravelPhoto): boolean => !this.cache.has(photo.id) && !this.decodingPromises.has(photo.id)
-    ).slice(0, capacity);
-    if (toDecode.length === 0) {
-      return;
+    if (priority.size > 0) {
+      this.queue = Array.from(priority).concat(this.queue.filter((item: DecodeRequest) => !priority.has(item)));
+      this.pump();
     }
-    const generation: number = this.generation;
-    const tasks: Promise<image.PixelMap | null>[] = toDecode.map(
-      (photo: TravelPhoto): Promise<image.PixelMap | null> => this.startDecode(photo, generation)
-    );
-    // 并行解码，不阻塞启动；失败已在 decodeImage 内吞掉。
+  }
+
+  /** group 标识可取消的分组预取。常驻、导入、写信请求独立于列表的滚动生命周期。 */
+  async preload(photos: TravelPhoto[], limit: number = 50, group?: PhotoGroup): Promise<void> {
+    const tasks: Promise<void>[] = [];
+    for (let i = 0; i < Math.min(photos.length, limit); i++) {
+      const request = this.request(photos[i], group);
+      if (request !== undefined) tasks.push(request.done);
+    }
+    this.pump();
     await Promise.all(tasks);
   }
 
-  /** 发起或复用单张照片的唯一解码 Promise；完成后按代次/版本决定是否写入缓存。 */
-  private startDecode(photo: TravelPhoto, generation: number): Promise<image.PixelMap | null> {
-    const existing: Promise<image.PixelMap | null> | undefined = this.decodingPromises.get(photo.id);
-    if (existing !== undefined) {
-      return existing;
-    }
-    const version: number = this.versionOf(photo.id);
-    const promise: Promise<image.PixelMap | null> = this.decodeImage(photo.path).then(
-      (pixelMap: image.PixelMap | null): image.PixelMap | null => {
-        if (this.decodingPromises.get(photo.id) === promise) {
-          this.decodingPromises.delete(photo.id);
-        }
-        if (pixelMap === null) {
-          return null;
-        }
-        if (generation !== this.generation || version !== this.versionOf(photo.id) || this.cache.has(photo.id)) {
-          // 解码期间缓存被清理/驱逐，或已有其他结果写入：释放本次结果，避免泄漏。
-          this.releaseQuietly(pixelMap);
-          return null;
-        }
-        this.cache.set(photo.id, pixelMap);
-        return pixelMap;
+  private request(photo: TravelPhoto, group?: PhotoGroup): DecodeRequest | undefined {
+    if (this.cache.has(photo.id)) return undefined;
+    let request = this.pending.get(photo.id);
+    if (request === undefined) {
+      if (this.queue.length >= MAX_PENDING) {
+        if (group !== undefined) return undefined;
+        const victim = this.queue.find((item: DecodeRequest): boolean => !item.required ||
+          (this.pinned.has(photo.id) && !this.pinned.has(item.photo.id)));
+        if (victim === undefined) return undefined;
+        this.dropQueued(victim);
       }
-    );
-    this.decodingPromises.set(photo.id, promise);
-    return promise;
+      request = new DecodeRequest(photo);
+      this.pending.set(photo.id, request);
+      this.queue.push(request);
+    }
+    if (group !== undefined) {
+      request.groups.add(group);
+    } else {
+      request.required = true;
+    }
+    return request;
   }
 
-  /**
-   * 从缓存获取已解码的 PixelMap。
-   * @param photoId 照片 ID
-   * @returns PixelMap 或 null（未缓存或解码失败）
-   */
+  private dropQueued(request: DecodeRequest): void {
+    this.queue.splice(this.queue.indexOf(request), 1);
+    this.pending.delete(request.photo.id);
+    request.finish();
+  }
+
+  cancelGroup(group: PhotoGroup): void {
+    for (const request of this.queue.slice()) {
+      if (request.groups.delete(group) && request.groups.size === 0 && !request.required) {
+        this.dropQueued(request);
+      }
+    }
+  }
+
+  private pump(): void {
+    while (this.running < MAX_CONCURRENT_DECODES && this.queue.length > 0) {
+      const next = this.queue.shift();
+      if (next === undefined) return;
+      this.running++;
+      this.decode(next);
+    }
+  }
+
+  private async decode(request: DecodeRequest): Promise<void> {
+    const id = request.photo.id;
+    let pixels: image.PixelMap | null = null;
+    try {
+      pixels = await this.decodeImage(request.photo.path);
+      // 删除、清空或同 ID 重新加入时，旧任务失去写入资格。
+      if (pixels === null || this.pending.get(id) !== request) return;
+      const bytes = pixels.getPixelBytesNumber();
+      if (bytes <= 0 || bytes > CACHE_BYTE_LIMIT) return;
+      if (this.cacheBytes + bytes > CACHE_BYTE_LIMIT) {
+        for (const key of this.cache.keys()) {
+          if (this.pinned.has(key)) continue;
+          // 卡片和写信面板可能仍引用该 PixelMap，LRU 只移除缓存引用。
+          this.removeCached(key);
+          if (this.cacheBytes + bytes <= CACHE_BYTE_LIMIT) break;
+        }
+      }
+      if (this.cacheBytes + bytes > CACHE_BYTE_LIMIT) return;
+      this.cache.set(id, { pixels: pixels, bytes: bytes });
+      this.cacheBytes += bytes;
+      pixels = null;
+    } catch {
+      // 解码或读取像素大小失败时，卡片仍可从文件加载。
+    } finally {
+      if (pixels !== null) this.releaseQuietly(pixels);
+      if (this.pending.get(id) === request) this.pending.delete(id);
+      request.finish();
+      this.running--;
+      this.pump();
+    }
+  }
+
   getCached(photoId: string): image.PixelMap | null {
-    return this.cache.get(photoId) ?? null;
+    const entry = this.cache.get(photoId);
+    if (entry === undefined) return null;
+    this.cache.delete(photoId);
+    this.cache.set(photoId, entry);
+    return entry.pixels;
   }
 
-  /**
-   * 检查照片是否已预解码。
-   * @param photoId 照片 ID
-   */
   isCached(photoId: string): boolean {
     return this.cache.has(photoId);
   }
 
-  /** 等待指定照片中已发起的解码任务完成（用于面板缩略图缓存在途时刷新）。 */
   async waitForPhotos(photos: TravelPhoto[]): Promise<void> {
-    const pending: Promise<image.PixelMap | null>[] = [];
+    const tasks: Promise<void>[] = [];
     for (const photo of photos) {
-      if (!this.cache.has(photo.id)) {
-        const task: Promise<image.PixelMap | null> | undefined = this.decodingPromises.get(photo.id);
-        if (task !== undefined) {
-          pending.push(task);
-        }
-      }
+      const task = this.pending.get(photo.id);
+      if (task !== undefined) tasks.push(task.done);
     }
-    if (pending.length > 0) {
-      await Promise.all(pending.map((task: Promise<image.PixelMap | null>): Promise<image.PixelMap | null> =>
-        task.catch((): null => null)));
-    }
+    await Promise.all(tasks);
   }
 
-  /** 当前已缓存的 PixelMap 数量（测试/诊断用）。 */
   cachedCount(): number {
     return this.cache.size;
   }
 
-  /** 驱逐单张照片的缓存并释放 PixelMap（删除照片时调用）。 */
-  evict(photoId: string): void {
-    this.bumpVersion(photoId);
-    this.decodingPromises.delete(photoId);
-    const cached: image.PixelMap | undefined = this.cache.get(photoId);
-    if (cached !== undefined) {
-      this.cache.delete(photoId);
-      this.releaseQuietly(cached);
+  private removeCached(id: string): void {
+    const entry = this.cache.get(id);
+    if (entry !== undefined) {
+      this.cache.delete(id);
+      this.cacheBytes -= entry.bytes;
     }
   }
 
-  /** 批量驱逐（多选删除时调用）。 */
+  evict(photoId: string): void {
+    this.pinned.delete(photoId);
+    this.removeCached(photoId);
+    const request = this.pending.get(photoId);
+    if (request !== undefined) {
+      if (this.queue.includes(request)) {
+        this.dropQueued(request);
+      } else {
+        this.pending.delete(photoId);
+      }
+    }
+  }
+
   evictMany(photoIds: string[]): void {
     for (const photoId of photoIds) {
       this.evict(photoId);
     }
   }
 
-  /**
-   * 释放缓存（应用退出时调用）。
-   */
   clear(): void {
-    this.generation++;
-    this.cache.forEach((pixelMap: image.PixelMap): void => {
-      this.releaseQuietly(pixelMap);
-    });
+    for (const request of this.queue) request.finish();
+    this.queue = [];
+    this.pending.clear();
+    this.pinned.clear();
+    this.cache.forEach((entry: Thumbnail): void => this.releaseQuietly(entry.pixels));
     this.cache.clear();
-    this.decodingPromises.clear();
-    this.versions.clear();
+    this.cacheBytes = 0;
   }
 
   /**
@@ -173,11 +230,18 @@ export class PhotoPreloader {
     try {
       const source: image.ImageSource = image.createImageSource(path);
       try {
-        // 降采样解码：目标尺寸 200x200（首页显示尺寸约 120vp，2x 资源）。
-        // 全屏预览不使用该缩略图缓存，PhotoPreview 直接使用原图文件。
+        // 与 ImageFit.Cover 一样从中间裁正方形，避免宽图或竖图被拉伸。
+        const size = (await source.getImageInfo()).size;
+        const side = Math.min(size.width, size.height);
         const decodingOptions: image.DecodingOptions = {
+          desiredRegion: {
+            x: Math.floor((size.width - side) / 2),
+            y: Math.floor((size.height - side) / 2),
+            size: { width: side, height: side }
+          },
+          cropAndScaleStrategy: image.CropAndScaleStrategy.CROP_FIRST,
           desiredSize: { width: 200, height: 200 },
-          desiredPixelFormat: image.PixelMapFormat.RGB_888
+          desiredPixelFormat: image.PixelMapFormat.RGBA_8888
         };
         const pixelMap: image.PixelMap = await source.createPixelMap(decodingOptions);
         return pixelMap;

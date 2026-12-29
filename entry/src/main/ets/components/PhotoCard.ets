@@ -49,6 +49,8 @@ export struct PhotoCard {
     Stack({ alignContent: Alignment.BottomEnd }) {
       // 真实图片（优先用缓存 PixelMap，否则用文件路径）
       Image(this.cachedPixelMap ?? ('file://' + this.photo.path))
+        // 只有已经解码的缩略图同步显示。文件路径仍由 Image 异步加载。
+        .syncLoad(this.cachedPixelMap !== null)
         .width('100%')
         .aspectRatio(1)
         .objectFit(ImageFit.Cover)

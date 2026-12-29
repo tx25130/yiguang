@@ -6,7 +6,7 @@ import {
   remapBackupPreferencesForRestore, validateBackupConsistency
 } from '../../../main/ets/common/LocalBackup';
 import { getLetterPhotoPaths, TimeLetter } from '../../../main/ets/common/TimeLetter';
-import { TravelPhoto } from '../../../main/ets/common/TravelLibrary';
+import { PHOTO_DIM_TIME, TravelPhoto } from '../../../main/ets/common/TravelLibrary';
 
 function rejected(action: () => void): boolean {
   try {
@@ -104,6 +104,17 @@ export default function localBackupTest() {
       expect(prefs.settings.confirmDialogMaterialStyle === 'thick').assertTrue();
     })
 
+    it('acceptsOptionalBooleanPreviewLongTake', 0, () => {
+      const prefs: BackupPreferences = samplePreferences();
+      expect(parseBackupPreferences(JSON.stringify(prefs)).settings.previewLongTake === undefined).assertTrue();
+      prefs.settings.previewLongTake = true;
+      expect(parseBackupPreferences(JSON.stringify(prefs)).settings.previewLongTake === true).assertTrue();
+      prefs.settings.previewLongTake = false;
+      expect(parseBackupPreferences(JSON.stringify(prefs)).settings.previewLongTake === false).assertTrue();
+      const invalid: string = '{"settings":{"previewLongTake":"false"},"letters":[],"travelPhotos":[]}';
+      expect(rejected(() => parseBackupPreferences(invalid))).assertTrue();
+    })
+
     it('rejectsInvalidManifestPreferencesAndReferences', 0, () => {
       const badVersion: BackupManifest = sampleManifest();
       badVersion.formatVersion = 2;
@@ -144,6 +155,17 @@ export default function localBackupTest() {
       const countMismatch: BackupPreferences = samplePreferences();
       countMismatch.letters = [];
       expect(rejected(() => validateBackupConsistency(sampleManifest(), countMismatch))).assertTrue();
+    })
+
+    it('keepsCustomImportGroupDuringRestore', 0, () => {
+      const prefs: BackupPreferences = samplePreferences();
+      prefs.travelPhotos[0].importTarget = { dimension: PHOTO_DIM_TIME, name: '2025-05-04', basisId: '' };
+      const parsed: BackupPreferences = parseBackupPreferences(JSON.stringify(prefs));
+      const restored: BackupPreferences = remapBackupPreferencesForRestore(parsed, '/data/restore');
+      const merged: TravelPhoto[] = mergeTravelPhotosIncremental([], restored.travelPhotos);
+      expect(merged[0].importTarget?.dimension === PHOTO_DIM_TIME &&
+        merged[0].importTarget?.name === '2025-05-04').assertTrue();
+      expect(merged[0].takenDate === prefs.travelPhotos[0].takenDate).assertTrue();
     })
 
     it('remapsRelativePathsForRestore', 0, () => {

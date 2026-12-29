@@ -1,14 +1,13 @@
 import { common } from '@kit.AbilityKit';
-import { PhotoGroup, TravelPhoto } from './TravelLibrary';
+import {
+  PHOTO_DIM_TIME, PHOTO_DIM_PLACE, PHOTO_DIM_THEME, PhotoGroup, TravelPhoto, belongsToPhotoDimension
+} from './TravelLibrary';
 import {
   parseCoordinates, placeLabelOf, resolveThemeGroups,
   THEME_BASIS_CITY, THEME_BASIS_HOLIDAY, THEME_BASIS_TRIP, UNGROUPED_LABEL
 } from './ThemeRules';
 
-/** 旅行影像库三个分组维度（与首页页签顺序一致）。 */
-export const PHOTO_DIM_TIME: number = 0;
-export const PHOTO_DIM_PLACE: number = 1;
-export const PHOTO_DIM_THEME: number = 2;
+export { PHOTO_DIM_TIME, PHOTO_DIM_PLACE, PHOTO_DIM_THEME } from './TravelLibrary';
 
 // 「地点」维度两个兜底分组的稳定 key：值即资源名，展示经 photoGroupTitle()/photoGroupA11yName() 映射。
 export const PLACE_GROUP_UNKNOWN: string = 'home_place_unknown';
@@ -47,7 +46,9 @@ export function resolvePhotoGroups(photos: TravelPhoto[], dim: number): PhotoGro
   }
   const groupsByName: Map<string, PhotoGroup> = new Map<string, PhotoGroup>();
   for (const photo of photos) {
-    const name: string = dim === PHOTO_DIM_PLACE ? placeGroupName(photo.place) : photo.takenDate;
+    if (!belongsToPhotoDimension(photo, dim)) continue;
+    const name: string = photo.importTarget?.name ??
+      (dim === PHOTO_DIM_PLACE ? placeGroupName(photo.place) : photo.takenDate);
     const group: PhotoGroup | undefined = groupsByName.get(name);
     if (group === undefined) {
       groupsByName.set(name, { name, photos: [photo], basisId: '', showBasisHeader: false });

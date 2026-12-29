@@ -26,7 +26,7 @@ import {
 import { BlurredTitlePage, CONTENT_MAX_WIDTH, PAGE_SIDE_PADDING, TITLE_LIST_START_OFFSET } from '../components/BlurredTitlePage';
 import { GlassCapsule } from '../components/GlassCapsule';
 import { immersiveCapsuleMaterial } from '../common/ImmersiveMaterial';
-import { PhotoPreview, PhotoPreviewOrigin } from '../components/PhotoPreview';
+import { PhotoPreview } from '../components/PhotoPreview';
 import { RefreshableList } from '../components/RefreshableList';
 import { TitlePageTabs } from '../components/TitlePageTabs';
 import {
@@ -67,8 +67,8 @@ const MAILBOX_COVER_ASPECT_RATIO: number = 16 / 9;
 const MAILBOX_SLOT_BOTTOM_MARGIN: number = 18;
 const MAILBOX_SLOT_CENTER_INSET: number = 32;
 const MAILBOX_SPRITE_HEIGHT: number = 44;
-const MAILBOX_PINNED_WRAPPER_HEIGHT: number = 94;
-const MAILBOX_PINNED_CARD_HEIGHT: number = 84;
+const MAILBOX_PINNED_WRAPPER_HEIGHT: number = 86;
+const MAILBOX_PINNED_CARD_HEIGHT: number = 76;
 
 @Component
 export struct MinePage {
@@ -142,7 +142,6 @@ export struct MinePage {
   @State private letterPreviewVisible: boolean = false;
   @State private letterPreviewPhotos: TravelPhoto[] = [];
   @State private letterPreviewIndex: number = 0;
-  private letterPreviewOrigin: PhotoPreviewOrigin = { x: 0, y: 0, w: 0, h: 0 };
   @State private writeFabLeft: number = -1;
   @State private writeFabBottom: number = -1;
   @State private writeFabDragX: number = 0;
@@ -812,7 +811,7 @@ export struct MinePage {
     const slotY = this.mailboxSlotCenterY();
     const peekY = slotY - MAILBOX_SPRITE_HEIGHT / 2 - 26;
     const hoverY = slotY - MAILBOX_SPRITE_HEIGHT / 2 - 68;
-    const landY = this.mailboxHeadHeight + 36;
+    const landY = this.mailboxHeadHeight + 10 + MAILBOX_PINNED_CARD_HEIGHT / 2 - MAILBOX_SPRITE_HEIGHT / 2 + 6;
     this.revealSpriteY = slotY - MAILBOX_SPRITE_HEIGHT / 2 + 6;
 
     // 1. 投递口光晕缓缓亮起（呼吸蓄势）
@@ -1806,16 +1805,16 @@ export struct MinePage {
     .hitTestBehavior(HitTestMode.None)
   }
 
-  /** 邮箱式置顶卡：新抵达信件落到列表最上方后的稳定形态。 */
+  /** 邮箱式置顶卡：新抵达信件落到列表最上方后的稳定形态（尺寸与 mailRow 一致）。 */
   @Builder
   mailboxPinnedCard(letter: TimeLetter) {
-    Row({ space: 12 }) {
+    Row({ space: 10 }) {
       Image(this.letterImage(letter))
-        .width(56)
-        .height(56)
+        .width(52)
+        .height(52)
         .objectFit(ImageFit.Cover)
-        .borderRadius(12)
-      Column({ space: 5 }) {
+        .borderRadius(10)
+      Column({ space: 4 }) {
         Row({ space: 6 }) {
           Text(letter.title || $r('app.string.time_untitled'))
             .fontSize(15)
@@ -1856,8 +1855,8 @@ export struct MinePage {
     .height(MAILBOX_PINNED_CARD_HEIGHT)
     .padding({ left: 12, right: 12 })
     .borderRadius(14)
-    .backgroundColor($r('app.color.floating_card_bg'))
     .border({ width: this.isUnreadArrived(letter) ? 1.5 : 0, color: $r('sys.color.icon_emphasize') })
+    .backgroundColor($r('app.color.floating_card_bg'))
     .onClick(() => { this.handleLetterClick(letter); })
     .gesture(LongPressGesture().onAction(() => { this.confirmDeleteLetter(letter); }))
   }
@@ -3502,7 +3501,7 @@ export struct MinePage {
   private sheetMaterialCacheKey: string = '';
 
   /**
-   * 半模态面板/菜单材质：与胶囊同源（共享工厂），按「弹窗材质」设置选择档位（默认常规 REGULAR）。
+   * 半模态面板/菜单材质：与胶囊同源（共享工厂），按「弹窗材质」设置选择档位（默认厚 THICK）。
    * interactive 传 false：大面板若开启交互形变/光感反馈，点选面板内容时整块面板会跟着形变（同样是抖动来源）。
    */
   private sheetMaterial(): uiMaterial.Material {
@@ -3804,7 +3803,6 @@ export struct MinePage {
       isShow: this.letterPreviewVisible,
       photos: this.letterPreviewPhotos,
       initialIndex: this.letterPreviewIndex,
-      origin: this.letterPreviewOrigin,
       onPreviewDisappear: (): void => {
         this.letterPreviewVisible = false;
       }

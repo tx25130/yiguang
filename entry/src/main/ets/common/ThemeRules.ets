@@ -1,4 +1,4 @@
-import { PhotoGroup, TravelPhoto } from './TravelLibrary';
+import { PHOTO_DIM_THEME, PhotoGroup, TravelPhoto } from './TravelLibrary';
 import { CHINA_REGION_LINES } from './ChinaRegions';
 
 /**
@@ -706,10 +706,17 @@ function addPhoto(map: Map<string, TravelPhoto[]>, label: string, photo: TravelP
  */
 export function resolveThemeGroups(photos: TravelPhoto[]): PhotoGroup[] {
   const groups: PhotoGroup[] = [];
+  const automaticPhotos: TravelPhoto[] = photos.filter((photo: TravelPhoto): boolean => photo.importTarget === undefined);
   for (const basis of THEME_BASES) {
-    const labelsByPhoto: Map<string, string[]> = basis.resolveAll(photos);
+    const labelsByPhoto: Map<string, string[]> = basis.resolveAll(automaticPhotos);
     const photosByLabel: Map<string, TravelPhoto[]> = new Map<string, TravelPhoto[]>();
     for (const photo of photos) {
+      if (photo.importTarget !== undefined) {
+        if (photo.importTarget.dimension === PHOTO_DIM_THEME && photo.importTarget.basisId === basis.id) {
+          addPhoto(photosByLabel, photo.importTarget.name, photo);
+        }
+        continue;
+      }
       const labels: string[] = labelsByPhoto.get(photo.id) ?? [];
       for (const label of labels) {
         addPhoto(photosByLabel, label, photo);

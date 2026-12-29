@@ -3,6 +3,36 @@ import { preferences } from '@kit.ArkData';
 
 const PREF_NAME: string = 'my_app_settings';
 
+/** 首页 → 更多 → 一镜到底动画。仅影响首页网格进出预览的转场。 */
+export const KEY_PREVIEW_LONG_TAKE: string = 'previewLongTake';
+export const DEFAULT_PREVIEW_LONG_TAKE: boolean = false;
+
+export function loadPreviewLongTakeSetting(context: common.UIAbilityContext): void {
+  let enabled: boolean = DEFAULT_PREVIEW_LONG_TAKE;
+  try {
+    const pref = preferences.getPreferencesSync(context, { name: PREF_NAME });
+    const stored = pref.getSync(KEY_PREVIEW_LONG_TAKE, DEFAULT_PREVIEW_LONG_TAKE);
+    if (typeof stored === 'boolean') enabled = stored;
+  } catch {
+    // 偏好不可用时保留默认值。
+  }
+  AppStorage.setOrCreate(KEY_PREVIEW_LONG_TAKE, enabled);
+}
+
+export function savePreviewLongTakeSetting(context: common.UIAbilityContext, enabled: boolean): void {
+  AppStorage.setOrCreate(KEY_PREVIEW_LONG_TAKE, enabled);
+  try {
+    const pref = preferences.getPreferencesSync(context, { name: PREF_NAME });
+    pref.putSync(KEY_PREVIEW_LONG_TAKE, enabled);
+    pref.flush().catch(() => {
+      console.warn('[Preview] Failed to persist long take setting');
+    });
+  } catch {
+    // 与发现页开关一致，存储失败时仍在当前会话生效。
+    console.warn('[Preview] Long take setting is session-only');
+  }
+}
+
 /** 图片预览背景方式（设置 → 首页 → 图片预览背景）。 */
 export const KEY_PREVIEW_BACKDROP: string = 'previewBackdrop';
 export const PREVIEW_BACKDROP_PAGE: string = 'page';

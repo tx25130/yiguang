@@ -9,6 +9,7 @@ import {
 import { TravelPhoto, loadPhotos, parsePhotoIndex } from './TravelLibrary';
 import { loadLettersWithPhotoMigration, sanitizeLetterDirName } from './LetterPhotoStore';
 import { KEY_MAILBOX_NAME } from './MailboxName';
+import { KEY_PREVIEW_LONG_TAKE } from './PreviewBackdrop';
 
 const PREF_NAME: string = 'my_app_settings';
 const KEY_TIME_LETTERS: string = 'time_letters';
@@ -134,6 +135,7 @@ export interface BackupSettings {
   showDiscoverTab?: boolean;
   defaultTitle?: string;
   previewBackdrop?: string;
+  previewLongTake?: boolean;
   bottomBarMaterialLevel?: string;
   immersiveStyle?: string;
   sheetMaterialStyle?: string;
@@ -253,6 +255,7 @@ function normalizeSettings(raw: BackupSettings): BackupSettings {
   if (raw.showDiscoverTab !== undefined) settings.showDiscoverTab = raw.showDiscoverTab;
   if (raw.defaultTitle !== undefined) settings.defaultTitle = raw.defaultTitle;
   if (raw.previewBackdrop !== undefined) settings.previewBackdrop = raw.previewBackdrop;
+  if (raw.previewLongTake !== undefined) settings.previewLongTake = raw.previewLongTake;
   if (raw.bottomBarMaterialLevel !== undefined) settings.bottomBarMaterialLevel = raw.bottomBarMaterialLevel;
   if (raw.immersiveStyle !== undefined) settings.immersiveStyle = raw.immersiveStyle;
   if (raw.sheetMaterialStyle !== undefined) settings.sheetMaterialStyle = raw.sheetMaterialStyle;
@@ -283,6 +286,9 @@ function validateSettings(settings: BackupSettings): BackupSettings {
     throw new Error('Invalid backup settings');
   }
   if (settings.previewBackdrop !== undefined && typeof settings.previewBackdrop !== 'string') {
+    throw new Error('Invalid backup settings');
+  }
+  if (settings.previewLongTake !== undefined && typeof settings.previewLongTake !== 'boolean') {
     throw new Error('Invalid backup settings');
   }
   if (settings.bottomBarMaterialLevel !== undefined && typeof settings.bottomBarMaterialLevel !== 'string') {
@@ -492,16 +498,7 @@ export function remapBackupPreferencesForRestore(prefs: BackupPreferences, files
     if (!isBackupFilePath(photo.path)) {
       throw new Error('Invalid backup travel photo path');
     }
-    const copy: TravelPhoto = {
-      id: photo.id,
-      path: filesDir + '/' + photo.path,
-      takenDate: photo.takenDate,
-      place: photo.place,
-      theme: photo.theme
-    };
-    if (photo.hash !== undefined) copy.hash = photo.hash;
-    if (photo.sourceUri !== undefined) copy.sourceUri = photo.sourceUri;
-    return copy;
+    return copyTravelPhotoRecord(photo, filesDir + '/' + photo.path);
   });
   const letters: TimeLetter[] = prefs.letters.map((letter: TimeLetter): TimeLetter => {
     const copy: TimeLetter = copyLetter(letter);
@@ -537,16 +534,23 @@ export function mergeLettersIncremental(current: TimeLetter[], incoming: TimeLet
   return merged;
 }
 
-function copyTravelPhotoRecord(photo: TravelPhoto): TravelPhoto {
+function copyTravelPhotoRecord(photo: TravelPhoto, path: string = photo.path): TravelPhoto {
   const copy: TravelPhoto = {
     id: photo.id,
-    path: photo.path,
+    path: path,
     takenDate: photo.takenDate,
     place: photo.place,
     theme: photo.theme
   };
   if (photo.hash !== undefined) copy.hash = photo.hash;
   if (photo.sourceUri !== undefined) copy.sourceUri = photo.sourceUri;
+  if (photo.importTarget !== undefined) {
+    copy.importTarget = {
+      dimension: photo.importTarget.dimension,
+      name: photo.importTarget.name,
+      basisId: photo.importTarget.basisId
+    };
+  }
   return copy;
 }
 
@@ -623,6 +627,8 @@ function readBackupSettings(pref: preferences.Preferences): BackupSettings {
   if (defaultTitle !== undefined) settings.defaultTitle = defaultTitle;
   const previewBackdrop: string | undefined = readStringValue(pref, KEY_PREVIEW_BACKDROP);
   if (previewBackdrop !== undefined) settings.previewBackdrop = previewBackdrop;
+  const previewLongTake: boolean | undefined = readBooleanValue(pref, KEY_PREVIEW_LONG_TAKE);
+  if (previewLongTake !== undefined) settings.previewLongTake = previewLongTake;
   const bottomBarMaterial: string | undefined = readStringValue(pref, KEY_BOTTOM_BAR_MATERIAL);
   if (bottomBarMaterial !== undefined) settings.bottomBarMaterialLevel = bottomBarMaterial;
   const immersiveStyle: string | undefined = readStringValue(pref, KEY_IMMERSIVE_STYLE);
@@ -677,6 +683,7 @@ function writeBackupSettings(pref: preferences.Preferences, settings: BackupSett
   writeOptionalBoolean(pref, KEY_SHOW_DISCOVER_TAB, settings.showDiscoverTab);
   writeOptionalString(pref, KEY_DEFAULT_TITLE, settings.defaultTitle);
   writeOptionalString(pref, KEY_PREVIEW_BACKDROP, settings.previewBackdrop);
+  writeOptionalBoolean(pref, KEY_PREVIEW_LONG_TAKE, settings.previewLongTake);
   writeOptionalString(pref, KEY_BOTTOM_BAR_MATERIAL, settings.bottomBarMaterialLevel);
   writeOptionalString(pref, KEY_IMMERSIVE_STYLE, settings.immersiveStyle);
   writeOptionalString(pref, KEY_SHEET_STYLE, settings.sheetMaterialStyle);
@@ -904,19 +911,6 @@ function backupLetterPhotoPath(filesDir: string, letterId: string, path: string,
   }
 }
 
-function copyTravelPhoto(photo: TravelPhoto, relativePath: string): TravelPhoto {
-  const copy: TravelPhoto = {
-    id: photo.id,
-    path: relativePath,
-    takenDate: photo.takenDate,
-    place: photo.place,
-    theme: photo.theme
-  };
-  if (photo.hash !== undefined) copy.hash = photo.hash;
-  if (photo.sourceUri !== undefined) copy.sourceUri = photo.sourceUri;
-  return copy;
-}
-
 async function collectBackupFiles(relToSource: Map<string, string>): Promise<BackupFileEntry[]> {
   const entries: BackupFileEntry[] = [];
   const relPaths: string[] = Array.from(relToSource.keys()).sort();
@@ -963,7 +957,7 @@ export async function exportLocalBackup(context: common.UIAbilityContext, scope:
       for (const photo of photos) {
         const rel: string = BACKUP_TRAVEL_DIR + '/' + safeFileName(photo.path);
         registerCopy(relToSource, rel, photo.path);
-        travelPhotos.push(copyTravelPhoto(photo, rel));
+        travelPhotos.push(copyTravelPhotoRecord(photo, rel));
       }
     }
     const backupLetters: TimeLetter[] = [];

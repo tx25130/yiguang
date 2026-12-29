@@ -7,7 +7,7 @@ import { immersiveCapsuleMaterial } from './ImmersiveMaterial';
 const PREF_NAME: string = 'my_app_settings';
 
 export const KEY_SHEET_STYLE: string = 'sheetMaterialStyle';
-export const DEFAULT_SHEET_STYLE: string = 'regular';
+export const DEFAULT_SHEET_STYLE: string = 'thick';
 export const KEY_CONFIRM_DIALOG_STYLE: string = 'confirmDialogMaterialStyle';
 export const DEFAULT_CONFIRM_DIALOG_STYLE: string = 'thick';
 
@@ -51,7 +51,7 @@ export function popupMaterial(styleKey: string): uiMaterial.Material {
   return immersiveCapsuleMaterial(normalizeSheetStyle(styleKey), undefined, false);
 }
 
-/** 启动时加载弹窗材质档位到 AppStorage，缺省为「常规」。 */
+/** 启动时加载弹窗材质档位到 AppStorage，缺省为「厚」。 */
 export function loadSheetMaterialSetting(context: common.UIAbilityContext): string {
   let value: string = DEFAULT_SHEET_STYLE;
   try {

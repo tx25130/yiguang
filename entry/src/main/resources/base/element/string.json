@@ -62,7 +62,7 @@
     },
     {
       "name": "first_launch_letter_content",
-      "value": "你好，这是你收到的第一封信：驿光仍在成长，有些能力还没有做到最好。下面这些是我打算做的，或者没想好怎么做的。\n\n【首页】\n暂未接入按自定义时间地点主题导入\n\n【时光】\n邮箱设计：暂未找到精致或简约的邮箱设计\n语音功能：暂未在写信页接入语音功能\n回信处理方式：暂时没想好回信的处理方式\n信纸页分类：暂未想好信纸页的分类逻辑\n信件分享：暂未想好信件分享该如何实现\n代理通知功能：暂未实现代理通知功能\n\n【未分组】\n碰一碰分享邮件：暂未接入碰一碰分享邮件\n系统级扫一扫：暂未接入系统级扫一扫\n\n这些并不是终点。如果你有想法、建议或技术支持，欢迎在「我的 → 反馈建议」告诉我们，一起把驿光做成更完整的时间记录应用。"
+      "value": "你好，这是你收到的第一封信：驿光仍在成长，有些能力还没有做到最好。下面这些是我打算做的，或者没想好怎么做的。\n\n【时光】\n邮箱设计：暂未找到精致或简约的邮箱设计\n语音功能：暂未在写信页接入语音功能\n回信处理方式：暂时没想好回信的处理方式\n信纸页分类：暂未想好信纸页的分类逻辑\n信件分享：暂未想好信件分享该如何实现\n代理通知功能：暂未实现代理通知功能\n\n【未分组】\n碰一碰分享邮件：暂未接入碰一碰分享邮件\n系统级扫一扫：暂未接入系统级扫一扫\n\n这些并不是终点。如果你有想法、建议或技术支持，欢迎在「我的 → 反馈建议」告诉我们，一起把驿光做成更完整的时间记录应用。"
     },
     {
       "name": "home_multi_select",
@@ -137,12 +137,52 @@
       "value": "多功能"
     },
     {
+      "name": "home_custom_import",
+      "value": "自定义导入"
+    },
+    {
+      "name": "home_custom_import_hint",
+      "value": "先选归类方式，再指定目标分组。导入的照片只显示在所选分组中。"
+    },
+    {
+      "name": "home_custom_import_time_desc",
+      "value": "手动选择日期，照片只归入该日期分组"
+    },
+    {
+      "name": "home_custom_import_place_desc",
+      "value": "从已有地点分组中选择，照片只归入该分组"
+    },
+    {
+      "name": "home_custom_import_theme_desc",
+      "value": "从已有主题分组中选择，照片只归入该分组"
+    },
+    {
+      "name": "home_custom_import_choose_place",
+      "value": "选择地点分组"
+    },
+    {
+      "name": "home_custom_import_choose_theme",
+      "value": "选择主题分组"
+    },
+    {
+      "name": "home_custom_import_target_hint",
+      "value": "选中后从系统相册选择照片"
+    },
+    {
+      "name": "home_custom_import_group_count",
+      "value": "%d 张"
+    },
+    {
+      "name": "home_custom_import_no_groups",
+      "value": "暂无可用分组，可先用普通导入添加照片。"
+    },
+    {
       "name": "home_share",
       "value": "分享"
     },
     {
       "name": "home_share_text",
-      "value": "旅行影像库——把照片写成时光信纸的应用"
+      "value": "驿光｜旅行影像库与时光信箱\n\n按时间、地点和主题整理旅行照片，给未来的自己写封信，选个日子再打开。\n\n在华为应用市场下载\nhttps://appgallery.huawei.com/app/detail?id=com.tx.yiguang&channelId=SHARE&source=appshare"
     },
     {
       "name": "home_import_failed",
@@ -491,6 +531,14 @@
     {
       "name": "settings_reset_defaults_done",
       "value": "已恢复默认设置"
+    },
+    {
+      "name": "home_preview_long_take",
+      "value": "一镜到底动画"
+    },
+    {
+      "name": "home_preview_long_take_detail",
+      "value": "开启后，照片从缩略图展开，退出预览时缩回原位。"
     },
     {
       "name": "settings_preview_backdrop",
@@ -1046,14 +1094,6 @@
       "value": "已知"
     },
     {
-      "name": "settings_notes_issue_multi_select",
-      "value": "首页多选图片"
-    },
-    {
-      "name": "settings_notes_issue_multi_select_detail",
-      "value": "只实现了横滑多选，暂未实现华为图库同样的功能。"
-    },
-    {
       "name": "settings_notes_issue_hero_animation",
       "value": "一镜到底动画"
     },
@@ -1086,14 +1126,6 @@
       "value": "暂时未接入碰一碰分享邮件。"
     },
     {
-      "name": "settings_notes_issue_custom_import",
-      "value": "按自定义时间地点主题导入"
-    },
-    {
-      "name": "settings_notes_issue_custom_import_detail",
-      "value": "暂未接入按自定义时间地点主题导入。"
-    },
-    {
       "name": "settings_notes_issue_scan",
       "value": "系统级扫一扫"
     },
@@ -1108,10 +1140,6 @@
     {
       "name": "settings_notes_issue_voice_input_detail",
       "value": "暂未在写信页接入语音功能。"
-    },
-    {
-      "name": "settings_notes_group_home",
-      "value": "首页"
     },
     {
       "name": "settings_notes_group_discover",
@@ -1156,14 +1184,6 @@
     {
       "name": "settings_notes_issue_agent_notification_detail",
       "value": "暂未实现代理通知功能。"
-    },
-    {
-      "name": "settings_notes_issue_live_view_notification",
-      "value": "实况窗通知功能"
-    },
-    {
-      "name": "settings_notes_issue_live_view_notification_detail",
-      "value": "暂未接入实况窗通知功能（给时光页的日历日程用）。"
     },
     {
       "name": "settings_about_user",

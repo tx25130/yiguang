@@ -14,19 +14,6 @@ export interface KnownIssueGroup {
 }
 
 export function getKnownIssueGroups(): KnownIssueGroup[] {
-  const home: KnownIssue[] = [];
-  home.push({
-    key: 'multi_select',
-    title: $r('app.string.settings_notes_issue_multi_select'),
-    detail: $r('app.string.settings_notes_issue_multi_select_detail'),
-    fixed: false
-  });
-  home.push({
-    key: 'custom_import',
-    title: $r('app.string.settings_notes_issue_custom_import'),
-    detail: $r('app.string.settings_notes_issue_custom_import_detail'),
-    fixed: false
-  });
   const discover: KnownIssue[] = [];
   discover.push({
     key: 'hero_animation',
@@ -77,12 +64,6 @@ export function getKnownIssueGroups(): KnownIssueGroup[] {
     detail: $r('app.string.settings_notes_issue_agent_notification_detail'),
     fixed: false
   });
-  time.push({
-    key: 'live_view_notification',
-    title: $r('app.string.settings_notes_issue_live_view_notification'),
-    detail: $r('app.string.settings_notes_issue_live_view_notification_detail'),
-    fixed: false
-  });
   const ungrouped: KnownIssue[] = [];
   ungrouped.push({
     key: 'tap_share_mail',
@@ -97,7 +78,6 @@ export function getKnownIssueGroups(): KnownIssueGroup[] {
     fixed: false
   });
   const groups: KnownIssueGroup[] = [];
-  groups.push({ key: 'home', header: $r('app.string.settings_notes_group_home'), issues: home });
   groups.push({ key: 'discover', header: $r('app.string.settings_notes_group_discover'), issues: discover });
   groups.push({ key: 'time', header: $r('app.string.settings_notes_group_time'), issues: time });
   groups.push({ key: 'ungrouped', header: $r('app.string.settings_notes_group_ungrouped'), issues: ungrouped });

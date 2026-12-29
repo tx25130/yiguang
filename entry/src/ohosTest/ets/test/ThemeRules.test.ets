@@ -1,5 +1,8 @@
 import { describe, it, expect } from '@ohos/hypium';
-import { TravelPhoto, PhotoGroup } from '../../../main/ets/common/TravelLibrary';
+import {
+  TravelPhoto, PhotoGroup, PHOTO_DIM_TIME, PHOTO_DIM_PLACE, PHOTO_DIM_THEME
+} from '../../../main/ets/common/TravelLibrary';
+import { resolvePhotoGroups } from '../../../main/ets/common/PhotoGrouping';
 import {
   placeLabelOf,
   resolveThemeGroups,
@@ -29,6 +32,26 @@ function groupNames(groups: PhotoGroup[]): string[] {
 
 export default function themeRulesTest() {
   describe('ThemeRulesTest', () => {
+    it('limitsCustomImportsToTheirChosenGroup', 0, () => {
+      const timePhoto: TravelPhoto = makePhoto('time', '2026-10-01', '32.021,118.788');
+      timePhoto.importTarget = { dimension: PHOTO_DIM_TIME, name: '2025-05-04', basisId: '' };
+      const placePhoto: TravelPhoto = makePhoto('place', '2026-10-01', '32.021,118.788');
+      placePhoto.importTarget = { dimension: PHOTO_DIM_PLACE, name: '北京·东城区', basisId: '' };
+      const themePhoto: TravelPhoto = makePhoto('theme', '2026-10-01', '32.021,118.788');
+      themePhoto.importTarget = { dimension: PHOTO_DIM_THEME, name: '2026 春节', basisId: THEME_BASIS_HOLIDAY };
+      const photos: TravelPhoto[] = [timePhoto, placePhoto, themePhoto];
+
+      const time: PhotoGroup[] = resolvePhotoGroups(photos, PHOTO_DIM_TIME);
+      const place: PhotoGroup[] = resolvePhotoGroups(photos, PHOTO_DIM_PLACE);
+      const theme: PhotoGroup[] = resolvePhotoGroups(photos, PHOTO_DIM_THEME);
+      expect(time.length === 1 && time[0].name === '2025-05-04' && time[0].photos.length === 1 &&
+        time[0].photos[0].id === 'time').assertTrue();
+      expect(place.length === 1 && place[0].name === '北京·东城区' && place[0].photos.length === 1 &&
+        place[0].photos[0].id === 'place').assertTrue();
+      expect(theme.length === 1 && theme[0].basisId === THEME_BASIS_HOLIDAY && theme[0].name === '2026 春节' &&
+        theme[0].photos.length === 1 && theme[0].photos[0].id === 'theme').assertTrue();
+    })
+
     it('groupsByAllBasesAndAllowsDuplicatePhotos', 0, () => {
       const photos: TravelPhoto[] = [
         makePhoto('a', '2026-10-01', '31.821,117.227'),

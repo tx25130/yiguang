@@ -9,7 +9,7 @@ import { loadPhotos } from '../common/TravelLibrary';
 import { PhotoPreloader } from '../common/PhotoPreloader';
 import { loadDefaultTitleSetting } from '../common/DefaultTitle';
 import { loadHeroSwitchSetting } from '../common/HeroSwitchAnimation';
-import { loadPreviewBackdropSetting } from '../common/PreviewBackdrop';
+import { loadPreviewBackdropSetting, loadPreviewLongTakeSetting } from '../common/PreviewBackdrop';
 import { loadShowDiscoverTabSetting } from '../common/ShowDiscoverTab';
 import { loadMailboxNameSetting } from '../common/MailboxName';
 import { loadUserAccount, verifyHuaweiIdState } from '../common/UserAccount';
@@ -104,6 +104,7 @@ export default class EntryAbility extends UIAbility {
     loadHeroSwitchSetting(this.context);
     // 同步「图片预览背景」设置到 AppStorage，供首页与信件预览背景层读取
     loadPreviewBackdropSetting(this.context);
+    loadPreviewLongTakeSetting(this.context);
     // 同步「底部导航栏显示发现页」设置到 AppStorage，供 Index 决定是否渲染发现页签
     loadShowDiscoverTabSetting(this.context);
     // 同步信箱邮箱名称到 AppStorage，供时光页信箱封面读取

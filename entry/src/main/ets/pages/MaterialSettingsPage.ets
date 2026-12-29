@@ -1,4 +1,5 @@
 import { common } from '@kit.AbilityKit';
+import { HdsListItemCard, SuffixSwitch } from '@kit.UIDesignKit';
 import {
   DEFAULT_HDS_LEVEL, DEFAULT_STYLE, HDS_LEVEL_OPTIONS, IMMERSIVE_STYLE_OPTIONS,
   KEY_HDS_LEVEL, KEY_STYLE, MaterialLevelOption, saveBottomBarSetting
@@ -8,7 +9,8 @@ import {
 } from '../common/DefaultTitle';
 import {
   DEFAULT_PREVIEW_BACKDROP, KEY_PREVIEW_BACKDROP, getPreviewBackdropOptions,
-  savePreviewBackdropSetting, PreviewBackdropOption
+  savePreviewBackdropSetting, PreviewBackdropOption,
+  DEFAULT_PREVIEW_LONG_TAKE, KEY_PREVIEW_LONG_TAKE, savePreviewLongTakeSetting
 } from '../common/PreviewBackdrop';
 import {
   CONFIRM_DIALOG_STYLE_OPTIONS, DEFAULT_CONFIRM_DIALOG_STYLE, DEFAULT_SHEET_STYLE,
@@ -25,6 +27,7 @@ struct MaterialSettingsPage {
   @StorageLink(KEY_STYLE) styleKey: string = DEFAULT_STYLE;
   @StorageLink(KEY_DEFAULT_TITLE) defaultTitleKey: string = 'place';
   @StorageLink(KEY_PREVIEW_BACKDROP) previewBackdropKey: string = DEFAULT_PREVIEW_BACKDROP;
+  @StorageLink(KEY_PREVIEW_LONG_TAKE) previewLongTake: boolean = DEFAULT_PREVIEW_LONG_TAKE;
   @StorageLink(KEY_SHEET_STYLE) sheetStyleKey: string = DEFAULT_SHEET_STYLE;
   @StorageLink(KEY_CONFIRM_DIALOG_STYLE) confirmDialogStyleKey: string = DEFAULT_CONFIRM_DIALOG_STYLE;
   @State private settingType: string = '';
@@ -44,6 +47,10 @@ struct MaterialSettingsPage {
 
   private isPreviewBackdrop(): boolean {
     return this.settingType === KEY_PREVIEW_BACKDROP;
+  }
+
+  private isPreviewLongTake(): boolean {
+    return this.settingType === KEY_PREVIEW_LONG_TAKE;
   }
 
   private isSheetMaterial(): boolean {
@@ -177,6 +184,16 @@ struct MaterialSettingsPage {
     return this.isImmersiveStyle() ? this.styleKey : this.hdsLevel;
   }
 
+  private setPreviewLongTake(enabled: boolean): void {
+    if (enabled === this.previewLongTake) return;
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
+    if (context) {
+      savePreviewLongTakeSetting(context, enabled);
+    } else {
+      this.previewLongTake = enabled;
+    }
+  }
+
   @Builder
   materialOptions() {
     ListItem() {
@@ -188,18 +205,38 @@ struct MaterialSettingsPage {
     }
     ListItem() {
       Column() {
-        ForEach(this.getOptions(),
-          (option: MaterialLevelOption): void => {
-            this.optionRow(option)
-          }, (option: MaterialLevelOption): string => option.key)
+        if (this.isPreviewLongTake()) {
+          HdsListItemCard({
+            textItem: { primaryText: { text: $r('app.string.home_preview_long_take') } },
+            suffixItem: new SuffixSwitch({
+              isCheck: this.previewLongTake,
+              onChange: (enabled: boolean): void => this.setPreviewLongTake(enabled)
+            }),
+            cardHeight: 56,
+            cardBackgroundColor: Color.Transparent,
+            cardPrefixMargin: 0,
+            cardSuffixMargin: 0
+          })
+          .width('100%')
+        } else {
+          ForEach(this.getOptions(),
+            (option: MaterialLevelOption): void => {
+              this.optionRow(option)
+            }, (option: MaterialLevelOption): string => option.key)
+        }
       }
       .width('100%')
+      // 系统开关卡片自带 8vp 留白，补齐到普通选项行的 16vp。
+      .padding(this.isPreviewLongTake() ? { left: 8, right: 8 } : 0)
       .borderRadius($r('sys.float.corner_radius_level8'))
       .backgroundColor($r('app.color.floating_card_bg'))
     }
   }
 
   private getTitleDetail(): Resource {
+    if (this.isPreviewLongTake()) {
+      return $r('app.string.home_preview_long_take_detail');
+    }
     if (this.isDefaultTitle()) {
       return $r('app.string.settings_default_title_detail');
     }
@@ -248,6 +285,9 @@ struct MaterialSettingsPage {
   }
 
   private getTitle(): Resource {
+    if (this.isPreviewLongTake()) {
+      return $r('app.string.home_preview_long_take');
+    }
     if (this.isDefaultTitle()) {
       return $r('app.string.settings_default_title');
     }

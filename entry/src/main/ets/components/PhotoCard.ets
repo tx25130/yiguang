@@ -13,6 +13,7 @@ const PHOTO_SELECTION_INSET: number = 5;
 @Component
 export struct PhotoCard {
   @Prop photo: TravelPhoto;
+  @Prop geometryId: string = '';
   @Prop positionInGroup: number = 0;
   @Prop isSelected: boolean = false;
   @Prop isMultiSelecting: boolean = false;
@@ -25,6 +26,7 @@ export struct PhotoCard {
    */
   aboutToReuse(params: Record<string, ESObject>): void {
     this.photo = params.photo as TravelPhoto;
+    this.geometryId = params.geometryId as string;
     this.positionInGroup = params.positionInGroup as number;
     this.isSelected = params.isSelected as boolean;
     this.isMultiSelecting = params.isMultiSelecting as boolean;
@@ -51,6 +53,9 @@ export struct PhotoCard {
         .aspectRatio(1)
         .objectFit(ImageFit.Cover)
         .borderRadius(8)
+        .geometryTransition(this.geometryId, { follow: true })
+        // 原图异步解码时缩略图仍要承托画面，避免它先淡出而露出后面的网格。
+        .transition(this.geometryId ? TransitionEffect.opacity(0.99) : TransitionEffect.IDENTITY)
         .autoResize(true)
         .interpolation(ImageInterpolation.Medium)
         .alt($r('app.color.photo_placeholder_bg'))

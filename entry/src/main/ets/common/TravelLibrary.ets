@@ -6,6 +6,17 @@ import { preferences } from '@kit.ArkData';
 import { cryptoFramework } from '@kit.CryptoArchitectureKit';
 import { currentConfirmDialogMaterial } from './SheetMaterial';
 
+export const PHOTO_DIM_TIME: number = 0;
+export const PHOTO_DIM_PLACE: number = 1;
+export const PHOTO_DIM_THEME: number = 2;
+
+/** 自定义导入的唯一目标分组，与原始照片信息分别保存。 */
+export interface PhotoImportTarget {
+  dimension: number;
+  name: string;
+  basisId: string;
+}
+
 export interface TravelPhoto {
   id: string;
   path: string;
@@ -16,6 +27,11 @@ export interface TravelPhoto {
   hash?: string;
   /** 系统图库选择器返回的原始媒体 URI；用于再次打开选择器预选与精确跳过（旧数据可能缺省）。 */
   sourceUri?: string;
+  importTarget?: PhotoImportTarget;
+}
+
+export function belongsToPhotoDimension(photo: TravelPhoto, dimension: number): boolean {
+  return photo.importTarget === undefined || photo.importTarget.dimension === dimension;
 }
 
 /**
@@ -133,14 +149,22 @@ export async function requestMediaLocationPermission(context: common.UIAbilityCo
   }
 }
 
-/** 解析并校验影像库索引 JSON（兼容可选 hash/sourceUri 字段）。 */
+function isPhotoImportTarget(target: PhotoImportTarget): boolean {
+  return typeof target === 'object' && target !== null &&
+    typeof target.name === 'string' && target.name.trim().length > 0 &&
+    ((target.dimension === PHOTO_DIM_THEME && typeof target.basisId === 'string' && target.basisId !== '') ||
+      ((target.dimension === PHOTO_DIM_TIME || target.dimension === PHOTO_DIM_PLACE) && target.basisId === ''));
+}
+
+/** 解析并校验影像库索引 JSON，兼容缺少可选字段的旧照片记录。 */
 export function parsePhotoIndex(stored: string): TravelPhoto[] {
   const list: TravelPhoto[] = JSON.parse(stored) as TravelPhoto[];
   if (!Array.isArray(list) || !list.every((photo: TravelPhoto): boolean =>
     photo !== null && typeof photo.id === 'string' && typeof photo.path === 'string' &&
     typeof photo.takenDate === 'string' && typeof photo.place === 'string' && typeof photo.theme === 'string' &&
     (photo.hash === undefined || typeof photo.hash === 'string') &&
-    (photo.sourceUri === undefined || typeof photo.sourceUri === 'string'))) {
+    (photo.sourceUri === undefined || typeof photo.sourceUri === 'string') &&
+    (photo.importTarget === undefined || isPhotoImportTarget(photo.importTarget)))) {
     throw new Error('Invalid photo index');
   }
   return list;

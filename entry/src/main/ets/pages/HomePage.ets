@@ -32,6 +32,7 @@ import { immersiveCapsuleMaterial } from '../common/ImmersiveMaterial';
 import { PhotoPreloader } from '../common/PhotoPreloader';
 import { KEY_SHARE_IMPORT_TICK, takePendingSharedImportUris, requeueSharedImportUris } from '../common/ShareImport';
 import { isHomeImportShareHintShown, markHomeImportShareHintShown } from '../common/ImportShareHint';
+import { shareAppIntro } from '../common/AppShare';
 
 const CARD_GAP: number = 12;
 const PREVIEW_TRANSITION_MS: number = 350;
@@ -938,7 +939,7 @@ export struct HomePage {
     return groupName === '' ? datePart.trim() : `${groupName}${datePart}`;
   }
 
-  /** 通过系统分享面板分享应用介绍和下载链接。 */
+  /** 通过系统分享面板分享应用介绍和下载链接（多选态未选照片时使用）。 */
   private shareApp(): void {
     const ctx: common.UIAbilityContext | undefined = this.getUIContext().getHostContext() as
       common.UIAbilityContext | undefined;
@@ -946,17 +947,7 @@ export struct HomePage {
       this.getUIContext().getPromptAction().showToast({ message: $r('app.string.home_share_failed') });
       return;
     }
-    const record: systemShare.SharedRecord = {
-      utd: uniformTypeDescriptor.UniformDataType.PLAIN_TEXT,
-      content: ctx.resourceManager.getStringSync($r('app.string.home_share_text').id),
-      title: ctx.resourceManager.getStringSync($r('app.string.EntryAbility_label').id)
-    };
-    const shareData: systemShare.SharedData = new systemShare.SharedData(record);
-    const controller: systemShare.ShareController = new systemShare.ShareController(shareData);
-    controller.show(ctx, {
-      selectionMode: systemShare.SelectionMode.SINGLE,
-      previewMode: systemShare.SharePreviewMode.DEFAULT
-    }).catch((err: BusinessError) => {
+    shareAppIntro(ctx).catch((err: BusinessError) => {
       console.info(`[HomePage] shareApp failed: code=${err.code}, message=${err.message}`);
       this.getUIContext().getPromptAction().showToast({ message: $r('app.string.home_share_failed') });
     });
@@ -1090,15 +1081,6 @@ export struct HomePage {
     .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
   }
 
-  /** 有选中照片时分享照片，否则分享应用市场链接。 */
-  private onShareMenuAction(): void {
-    if (this.multiSelecting && this.selectedPhotoIds.size > 0) {
-      this.shareSelectedPhotos();
-    } else {
-      this.shareApp();
-    }
-  }
-
   /** 系统菜单项图标：按现有工具栏图标规格 20vp 统一大小。 */
   private menuIcon(symbol: Resource): SymbolGlyphModifier {
     const icon: SymbolGlyphModifier = new SymbolGlyphModifier(symbol);
@@ -1116,7 +1098,7 @@ export struct HomePage {
     });
   }
 
-  /** 首页右上角多功能按钮的系统菜单内容：首页设置与分享。 */
+  /** 首页右上角多功能按钮的系统菜单内容：首页设置与自定义导入。 */
   @Builder
   moreMenuContent() {
     Menu() {
@@ -1150,14 +1132,6 @@ export struct HomePage {
       })
         .contentFont({ size: 14 })
         .onClick((): void => this.chooseCustomImportDimension())
-      MenuItem({
-        content: $r('app.string.home_share'),
-        symbolStartIcon: this.menuIcon($r('sys.symbol.share'))
-      })
-        .contentFont({ size: 14 })
-        .onClick((): void => {
-          this.onShareMenuAction();
-        })
     }
   }
 
@@ -1197,6 +1171,29 @@ export struct HomePage {
     .opacity(!this.importingPhotos && !this.deletingPhotos ? 1 : 0.4)
     .accessibilityText(a11y)
     .onClick(cb)
+  }
+
+  /** 多选态分享按钮：有选中照片时分享选中照片，未选中时分享应用介绍和下载链接。 */
+  @Builder
+  selectionShareButton() {
+    Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.TEXTUAL }) {
+      SymbolGlyph($r('sys.symbol.share'))
+        .fontSize(HEADER_ICON_SIZE)
+        .fontColor([$r('sys.color.icon_emphasize')])
+    }
+    .width(40)
+    .height(40)
+    .padding(0)
+    .enabled(!this.importingPhotos && !this.deletingPhotos)
+    .opacity(!this.importingPhotos && !this.deletingPhotos ? 1 : 0.4)
+    .accessibilityText($r('app.string.home_share'))
+    .onClick((): void => {
+      if (this.selectedPhotoIds.size > 0) {
+        this.shareSelectedPhotos();
+      } else {
+        this.shareApp();
+      }
+    })
   }
 
   private applyTabIndex(index: number): void {
@@ -1261,8 +1258,12 @@ export struct HomePage {
           this.importPhotos();
         })
       }
-      // 右侧多功能按钮：系统菜单承载设置、自定义导入和分享。
-      this.moreButton()
+      // 右侧按钮：多选态为分享，非多选态为系统菜单（首页设置与自定义导入）。
+      if (this.multiSelecting) {
+        this.selectionShareButton()
+      } else {
+        this.moreButton()
+      }
     }
     .height('100%')
     .padding({ left: 0, right: 0 })

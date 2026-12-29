@@ -1215,7 +1215,7 @@
     },
     {
       "name": "mine_entry_features_subtitle",
-      "value": "了解首页、发现与时光的主要能力"
+      "value": "了解驿光的主要功能与特色"
     },
     {
       "name": "mine_entry_issues_subtitle",
@@ -1299,7 +1299,7 @@
     },
     {
       "name": "settings_about_features",
-      "value": "功能介绍"
+      "value": "功能特性"
     },
     {
       "name": "settings_about_feedback",
@@ -1323,31 +1323,31 @@
     },
     {
       "name": "settings_features_library_detail",
-      "value": "按时间、地点、主题整理相册照片，支持导入、多选、删除、系统分享与原图预览。"
-    },
-    {
-      "name": "settings_features_discover_title",
-      "value": "发现 · 附近与本城热门"
-    },
-    {
-      "name": "settings_features_discover_detail",
-      "value": "在「我的」的设置中开启发现页，查看附近和本城热门地点。点按卡片切换预览，再点已选卡片查看详情。"
+      "value": "从系统相册大批量分享导入，按指定时间/地点/主题自定义导入，一镜到底展开动画。"
     },
     {
       "name": "settings_features_time_title",
-      "value": "时光 · 信箱与信纸"
+      "value": "时光 · 时光信箱"
     },
     {
       "name": "settings_features_time_detail",
-      "value": "写信、封存与到期阅读。可按等待、已抵达和草稿筛选，也可收藏信件或按日历查看。"
+      "value": "新信抵达掉落开启动画，通过华为分享分享信件包（导入/导出）。"
+    },
+    {
+      "name": "settings_features_calendar_title",
+      "value": "时光 · 日历、收藏与足迹"
+    },
+    {
+      "name": "settings_features_calendar_detail",
+      "value": "桌面创建 1×2 卡片查看、创建日程（7 日内）。"
     },
     {
       "name": "settings_features_mine_title",
-      "value": "我的 · 个性化设置"
+      "value": "我的 · 数据与备份"
     },
     {
       "name": "settings_features_mine_detail",
-      "value": "切换跟随系统、深色或浅色主题。在设置中调整底栏材质、沉浸样式、首页默认页签和页面动画。"
+      "value": "支持本地备份导出与按类别恢复。"
     },
     {
       "name": "settings_feedback_channel_title",
@@ -1876,6 +1876,70 @@
     {
       "name": "time_photo_choose_gallery",
       "value": "从图库选择照片"
+    },
+    {
+      "name": "time_select_all_letters",
+      "value": "全选信件"
+    },
+    {
+      "name": "time_deselect_all_letters",
+      "value": "取消全选信件"
+    },
+    {
+      "name": "time_favorite_selected",
+      "value": "收藏所选信件"
+    },
+    {
+      "name": "time_unfavorite_selected",
+      "value": "取消收藏所选信件"
+    },
+    {
+      "name": "time_favorite_selected_done",
+      "value": "已收藏 %d 封信件"
+    },
+    {
+      "name": "time_unfavorite_selected_done",
+      "value": "已取消收藏 %d 封信件"
+    },
+    {
+      "name": "time_share_letters",
+      "value": "分享信件"
+    },
+    {
+      "name": "time_cancel_selection",
+      "value": "取消多选"
+    },
+    {
+      "name": "time_letter_share_title",
+      "value": "驿光信件"
+    },
+    {
+      "name": "time_letter_share_description",
+      "value": "共 %d 封信件"
+    },
+    {
+      "name": "time_letter_share_failed",
+      "value": "分享信件失败，请重试"
+    },
+    {
+      "name": "time_letter_import_success",
+      "value": "成功导入 %d 封信件"
+    },
+    {
+      "name": "time_letter_import_partial",
+      "value": "导入 %d 封，跳过重复 %d 封"
+    },
+    {
+      "name": "time_letter_import_duplicates",
+      "value": "所选信件均已存在"
+    },
+    {
+      "name": "time_letter_import_failed",
+      "value": "信件导入失败，请检查文件"
+    },
+    {
+      "name": "letter_share_file_type",
+      "value": "驿光信件文件"
     },
     {
       "name": "time_photo_dim_time",

@@ -10,9 +10,9 @@ struct FeatureSettingsPage {
       detail: $r('app.string.settings_features_library_detail')
     },
     {
-      key: 'discover',
-      title: $r('app.string.settings_features_discover_title'),
-      detail: $r('app.string.settings_features_discover_detail')
+      key: 'calendar',
+      title: $r('app.string.settings_features_calendar_title'),
+      detail: $r('app.string.settings_features_calendar_detail')
     },
     {
       key: 'time',

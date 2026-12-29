@@ -134,6 +134,7 @@ struct Index {
   @State private scrollTopRequests: number[] = [0, 0, 0, 0];
   @State private refreshRequests: number[] = [0, 0, 0];
   @State private homeMultiSelecting: boolean = false;
+  @State private timeMailboxSelecting: boolean = false;
   private hdsController: HdsTabsController = new HdsTabsController();
   private tabDoubleTapTimer: number = -1;
   private previewSessionTimer: number = -1;
@@ -201,6 +202,10 @@ struct Index {
   onBackPress(): boolean {
     if (this.currentIndex === 0 && this.homeMultiSelecting) {
       this.homeMultiSelecting = false;
+      return true;
+    }
+    if (this.currentIndex === this.timeTabIndex() && this.timeMailboxSelecting) {
+      this.timeMailboxSelecting = false;
       return true;
     }
     return false;
@@ -386,7 +391,8 @@ struct Index {
             bottomInset: TAB_BAR_HEIGHT + this.barBottomMargin + CONTENT_BOTTOM_GAP,
             scrollTopRequest: this.scrollTopRequests[this.timeTabIndex()],
             pageActive: this.currentIndex === this.timeTabIndex(),
-            routeResumeTick: this.routeResumeTick
+            routeResumeTick: this.routeResumeTick,
+            mailboxSelecting: $timeMailboxSelecting
           })
         }
         .tabBar(this.buildTabBar(this.tabList[2], 'time'))

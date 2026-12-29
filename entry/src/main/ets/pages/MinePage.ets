@@ -1,5 +1,8 @@
 import { photoAccessHelper } from '@kit.MediaLibraryKit';
 import { image } from '@kit.ImageKit';
+import { systemShare } from '@kit.ShareKit';
+import { uniformTypeDescriptor } from '@kit.ArkData';
+import { fileUri } from '@kit.CoreFileKit';
 import { PhotoGroup, TravelPhoto, loadPhotos, photoLabel } from '../common/TravelLibrary';
 import { PhotoPreloader } from '../common/PhotoPreloader';
 import {
@@ -28,7 +31,7 @@ import { RefreshableList } from '../components/RefreshableList';
 import { ScrollableTitleTabs, TitlePageTabs } from '../components/TitlePageTabs';
 import {
   TimeLetter, TimeMailboxStats, TimeMailboxFilter,
-  calculateMailboxStats, filterLetters, saveLetters,
+  calculateMailboxStats, filterLetters, saveLetters, saveLettersSnapshot,
   getStampPreview, getFootprintLetters, getLetterPhotoPaths, getLetterPhotoSourceIds,
   applyLetterPhotoSelection,
   TimeMood, getTimeMoods, formatCountdown, formatDateTime, createDraft, createReplyDraft, copyLetter, updateLetterArrival,
@@ -38,6 +41,10 @@ import {
   allocateLetterPhotoPath, cleanupLetterPhotoDir, copyPhotoToPath, copyUriToPath, deleteFileQuietly,
   loadLettersWithPhotoMigration, removeLetterPhotoDir
 } from '../common/LetterPhotoStore';
+import {
+  chooseAndImportLetterSharePackage, exportLetterSharePackage, LetterShareExportResult, LetterShareImportResult
+} from '../common/LetterShare';
+import { shareAppIntro } from '../common/AppShare';
 import { getAllPaperTemplates, TimePaperTemplate } from '../common/TimePaper';
 import { fullScreenFadeTransition } from '../common/TransitionTiming';
 import { syncLetterReminders } from '../common/LetterReminder';
@@ -109,6 +116,9 @@ export struct MinePage {
   @StorageLink(KEY_SHEET_STYLE) sheetStyleKey: string = DEFAULT_SHEET_STYLE;
   @State private mailboxNameSheetVisible: boolean = false;
   @State private mailboxNameDraft: string = '';
+  @Link @Watch('onMailboxSelectingChange') mailboxSelecting: boolean;
+  @State private selectedLetterIds: Set<string> = new Set<string>();
+  @State private mailboxBusy: boolean = false;
   /** 桌面卡片点击信号：切到日历栏，同一次请求只处理一次。 */
   @StorageLink(KEY_WIDGET_NAV_TICK) @Watch('onWidgetNavTickChange') widgetNavTick: number = 0;
   @State private panelKind: string = 'paper';
@@ -757,7 +767,7 @@ export struct MinePage {
 
   private canPlayReveal(): boolean {
     return this.ready && this.pageActive && this.currentColumnIndex === 0 &&
-      this.isTimePageOnTop() &&
+      this.isTimePageOnTop() && !this.mailboxSelecting &&
       this.mailboxFilter === 'arrived' && !this.visible && !this.sheet;
   }
 
@@ -1309,6 +1319,265 @@ export struct MinePage {
     .alignItems(HorizontalAlign.Start)
   }
 
+  /** 外部（如系统返回键）退出多选时，同步清理选择状态。 */
+  private onMailboxSelectingChange(): void {
+    if (this.mailboxSelecting) {
+      return;
+    }
+    this.selectedLetterIds = new Set<string>();
+    if (this.mailboxFilter === 'arrived') {
+      this.checkMailboxReveal();
+    }
+  }
+
+  /** 进入/退出信箱多选模式；多选期间不播放新信掉落动画，离开信箱栏时自动清空选择。 */
+  private enterMailboxSelection(): void {
+    if (this.mailboxBusy) return;
+    this.cancelRevealAnimation();
+    this.mailboxSelecting = true;
+    this.selectedLetterIds = new Set<string>();
+  }
+
+  private exitMailboxSelection(): void {
+    if (!this.mailboxSelecting) return;
+    this.mailboxSelecting = false;
+  }
+
+  /** 多选态分享：未选信件时分享应用介绍与下载链接，已选信件时打包分享。 */
+  private async shareMailboxAction(): Promise<void> {
+    if (this.mailboxBusy) return;
+    if (this.selectedLetterIds.size === 0) {
+      const ctx: common.UIAbilityContext = this.contextForLetters();
+      try {
+        await shareAppIntro(ctx);
+      } catch (err) {
+        console.info(`[MinePage] shareAppIntro failed: ${JSON.stringify(err)}`);
+        this.toast($r('app.string.home_share_failed'));
+      }
+      return;
+    }
+    await this.shareSelectedLetters();
+  }
+
+  private toggleMailboxSelection(letterId: string): void {
+    if (this.mailboxBusy) return;
+    const next: Set<string> = new Set<string>(this.selectedLetterIds);
+    if (next.has(letterId)) {
+      next.delete(letterId);
+    } else {
+      next.add(letterId);
+    }
+    this.selectedLetterIds = next;
+  }
+
+  private allFilteredLettersSelected(): boolean {
+    const ids: TimeLetter[] = this.getFilteredLetters();
+    return ids.length > 0 && ids.every((letter: TimeLetter): boolean => this.selectedLetterIds.has(letter.id));
+  }
+
+  private toggleSelectAllFilteredLetters(): void {
+    if (this.mailboxBusy) return;
+    const ids: string[] = this.getFilteredLetters().map((letter: TimeLetter): string => letter.id);
+    if (ids.length === 0) return;
+    const next: Set<string> = new Set<string>(this.selectedLetterIds);
+    const clear: boolean = ids.every((id: string): boolean => next.has(id));
+    for (const id of ids) {
+      if (clear) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+    }
+    this.selectedLetterIds = next;
+  }
+
+  /** 当前选中且可收藏的已抵达信件（等待中/草稿不支持收藏）。 */
+  private selectedArrivedForFavorite(): TimeLetter[] {
+    return this.letters.filter((letter: TimeLetter): boolean =>
+      this.selectedLetterIds.has(letter.id) && letter.status === 'arrived');
+  }
+
+  private canFavoriteSelectedLetters(): boolean {
+    return this.selectedArrivedForFavorite().length > 0;
+  }
+
+  private allSelectedArrivedFavorited(): boolean {
+    const targets: TimeLetter[] = this.selectedArrivedForFavorite();
+    return targets.length > 0 && targets.every((letter: TimeLetter): boolean => letter.isFavorited);
+  }
+
+  private async toggleSelectedLettersFavorite(): Promise<void> {
+    if (this.mailboxBusy || this.busy) return;
+    const targets: TimeLetter[] = this.selectedArrivedForFavorite();
+    if (targets.length === 0) return;
+    const unfavorite: boolean = targets.every((letter: TimeLetter): boolean => letter.isFavorited);
+    const targetIds: Set<string> = new Set<string>(targets.map((letter: TimeLetter): string => letter.id));
+    const nextLetters: TimeLetter[] = this.letters.map((letter: TimeLetter): TimeLetter => {
+      if (!targetIds.has(letter.id)) return letter;
+      const next: TimeLetter = copyLetter(letter);
+      next.isFavorited = !unfavorite;
+      return next;
+    });
+    this.mailboxBusy = true;
+    try {
+      const saved: TimeLetter[] | undefined = await saveLettersSnapshot(this.contextForLetters(), nextLetters);
+      if (!saved) {
+        this.toast($r('app.string.time_save_error'));
+        return;
+      }
+      if (this.detached) return;
+      this.letters = saved;
+      this.toast(unfavorite ?
+        $r('app.string.time_unfavorite_selected_done', targets.length) :
+        $r('app.string.time_favorite_selected_done', targets.length));
+    } finally {
+      this.mailboxBusy = false;
+    }
+  }
+
+  private async shareSelectedLetters(): Promise<void> {
+    if (this.mailboxBusy || this.selectedLetterIds.size === 0) return;
+    const selected: TimeLetter[] = this.letters.filter((letter: TimeLetter): boolean =>
+      this.selectedLetterIds.has(letter.id));
+    if (selected.length === 0) return;
+    this.mailboxBusy = true;
+    try {
+      const ctx: common.UIAbilityContext = this.contextForLetters();
+      const exported: LetterShareExportResult = await exportLetterSharePackage(ctx, selected);
+      const record: systemShare.SharedRecord = {
+        utd: uniformTypeDescriptor.UniformDataType.FILE,
+        uri: fileUri.getUriFromPath(exported.filePath),
+        title: ctx.resourceManager.getStringSync($r('app.string.time_letter_share_title').id),
+        description: ctx.resourceManager.getStringSync(
+          $r('app.string.time_letter_share_description').id, exported.manifest.letterCount)
+      };
+      const data: systemShare.SharedData = new systemShare.SharedData(record);
+      const controller: systemShare.ShareController = new systemShare.ShareController(data);
+      await controller.show(ctx, {
+        selectionMode: systemShare.SelectionMode.SINGLE,
+        previewMode: systemShare.SharePreviewMode.DEFAULT
+      });
+      this.exitMailboxSelection();
+    } catch (err) {
+      console.info(`[MinePage] shareSelectedLetters failed: ${JSON.stringify(err)}`);
+      this.toast($r('app.string.time_letter_share_failed'));
+    } finally {
+      this.mailboxBusy = false;
+    }
+  }
+
+  private async importSharedLetters(): Promise<void> {
+    if (this.mailboxBusy) return;
+    this.mailboxBusy = true;
+    try {
+      const ctx: common.UIAbilityContext = this.contextForLetters();
+      const result: LetterShareImportResult | undefined = await chooseAndImportLetterSharePackage(ctx);
+      if (result === undefined) {
+        return;
+      }
+      if (result.imported.length === 0) {
+        if (result.skipped > 0) {
+          this.toast($r('app.string.time_letter_import_duplicates'));
+        }
+        return;
+      }
+      this.cancelRevealAnimation();
+      this.letters = result.letters;
+      this.initRevealed();
+      this.syncPinnedHeight();
+      this.checkMailboxReveal();
+      if (result.skipped > 0) {
+        this.toast($r('app.string.time_letter_import_partial', result.imported.length, result.skipped));
+      } else {
+        this.toast($r('app.string.time_letter_import_success', result.imported.length));
+      }
+    } catch (err) {
+      console.info(`[MinePage] importSharedLetters failed: ${JSON.stringify(err)}`);
+      this.toast($r('app.string.time_letter_import_failed'));
+    } finally {
+      this.mailboxBusy = false;
+    }
+  }
+
+  /** 信箱栏右上角胶囊：普通态「多选 / 导入 / 更多」；多选态「全选 / 收藏 / 分享」。 */
+  @Builder
+  mailboxCapsuleActions() {
+    Row() {
+      if (this.mailboxSelecting) {
+        Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.TEXTUAL }) {
+          SymbolGlyph(this.allFilteredLettersSelected() ? $r('sys.symbol.checkmark_circle_fill') :
+            $r('sys.symbol.checkmark_square_on_square'))
+            .fontSize(20)
+            .fontColor([$r('sys.color.icon_emphasize')])
+        }
+        .width(40)
+        .height(40)
+        .padding(0)
+        .enabled(!this.mailboxBusy)
+        .accessibilityText(this.allFilteredLettersSelected() ?
+          $r('app.string.time_deselect_all_letters') : $r('app.string.time_select_all_letters'))
+        .onClick((): void => { this.toggleSelectAllFilteredLetters(); })
+
+        Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.TEXTUAL }) {
+          SymbolGlyph(this.allSelectedArrivedFavorited() ? $r('sys.symbol.star_fill') : $r('sys.symbol.star'))
+            .fontSize(20)
+            .fontColor([$r('sys.color.icon_emphasize')])
+        }
+        .width(40)
+        .height(40)
+        .padding(0)
+        .enabled(this.canFavoriteSelectedLetters() && !this.mailboxBusy)
+        .opacity(this.canFavoriteSelectedLetters() && !this.mailboxBusy ? 1 : 0.4)
+        .accessibilityText(this.allSelectedArrivedFavorited() ?
+          $r('app.string.time_unfavorite_selected') : $r('app.string.time_favorite_selected'))
+        .onClick((): void => { void this.toggleSelectedLettersFavorite(); })
+
+        Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.TEXTUAL }) {
+          SymbolGlyph($r('sys.symbol.share'))
+            .fontSize(20)
+            .fontColor([$r('sys.color.icon_emphasize')])
+        }
+        .width(40)
+        .height(40)
+        .padding(0)
+        .enabled(!this.mailboxBusy)
+        .opacity(this.mailboxBusy ? 0.4 : 1)
+        .accessibilityText($r('app.string.time_share_letters'))
+        .onClick((): void => { void this.shareMailboxAction(); })
+      } else {
+        Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.TEXTUAL }) {
+          SymbolGlyph($r('sys.symbol.checkmark_square'))
+            .fontSize(20)
+            .fontColor([$r('sys.color.icon_emphasize')])
+        }
+        .width(40)
+        .height(40)
+        .padding(0)
+        .enabled(!this.mailboxBusy)
+        .accessibilityText($r('app.string.home_multi_select'))
+        .onClick((): void => { this.enterMailboxSelection(); })
+
+        Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.TEXTUAL }) {
+          SymbolGlyph($r('sys.symbol.plus'))
+            .fontSize(20)
+            .fontColor([$r('sys.color.icon_emphasize')])
+        }
+        .width(40)
+        .height(40)
+        .padding(0)
+        .enabled(!this.mailboxBusy)
+        .opacity(this.mailboxBusy ? 0.4 : 1)
+        .accessibilityText($r('app.string.home_import_photos'))
+        .onClick((): void => { void this.importSharedLetters(); })
+
+        this.moreAction()
+      }
+    }
+    .height('100%')
+    .alignItems(VerticalAlign.Center)
+    .padding({ left: 0, right: 0 })
+  }
+
   /** 日历栏右上角胶囊内容：120×40 单胶囊内三个 40×40 按钮（今/新建日程/更多），无水平内边距，更多按钮中心距右边缘 20vp。 */
   @Builder
   calendarCapsuleActions() {
@@ -1400,6 +1669,10 @@ export struct MinePage {
   }
 
   private handleLetterClick(letter: TimeLetter): void {
+    if (this.mailboxSelecting) {
+      this.toggleMailboxSelection(letter.id);
+      return;
+    }
     if (letter.status === 'waiting') {
       this.toastDate(letter);
       return;
@@ -1409,6 +1682,9 @@ export struct MinePage {
   }
 
   private confirmDeleteLetter(letter: TimeLetter): void {
+    if (this.mailboxSelecting) {
+      return;
+    }
     this.getUIContext().showAlertDialog({
       message: $r('app.string.time_delete'),
       systemMaterial: currentConfirmDialogMaterial(),
@@ -1591,14 +1867,30 @@ export struct MinePage {
         }
         .layoutWeight(1)
         .alignItems(HorizontalAlign.Start)
-        // 右侧状态图标：待开启/已抵达=信封、等待=时钟、草稿=文档；未读抵达用强调色。
-        SymbolGlyph(this.letterStatusIcon(letter))
-          .fontSize(18)
-          .fontColor([this.letterStatusIconColor(letter)])
+        // 多选态显示勾选圈，否则显示信件状态图标。
+        if (this.mailboxSelecting) {
+          SymbolGlyph(this.selectedLetterIds.has(letter.id) ?
+            $r('sys.symbol.checkmark_circle_fill') : $r('sys.symbol.circle'))
+            .fontSize(20)
+            .fontColor([this.selectedLetterIds.has(letter.id) ?
+              $r('sys.color.icon_emphasize') : $r('sys.color.font_secondary')])
+        } else {
+          SymbolGlyph(this.letterStatusIcon(letter))
+            .fontSize(18)
+            .fontColor([this.letterStatusIconColor(letter)])
+        }
       }
       .layoutWeight(1)
-      .padding(12)
+      .height(MAILBOX_PINNED_CARD_HEIGHT)
+      .padding({ left: 12, right: 12 })
       .borderRadius(14)
+      .alignItems(VerticalAlign.Center)
+      // 固定边框宽度，选中只改变颜色，避免勾选时卡片高度变化推动下方信件。
+      .border({
+        width: 1.5,
+        color: this.mailboxSelecting && this.selectedLetterIds.has(letter.id) ?
+          $r('sys.color.icon_emphasize') : Color.Transparent
+      })
       .backgroundColor($r('app.color.floating_card_bg'))
     }
     .width('100%')
@@ -1841,15 +2133,28 @@ export struct MinePage {
       }
       .layoutWeight(1)
       .alignItems(HorizontalAlign.Start)
-      SymbolGlyph($r('sys.symbol.envelope_fill'))
-        .fontSize(18)
-        .fontColor([this.isUnreadArrived(letter) ? $r('sys.color.icon_emphasize') : $r('sys.color.font_secondary')])
+      if (this.mailboxSelecting) {
+        SymbolGlyph(this.selectedLetterIds.has(letter.id) ?
+          $r('sys.symbol.checkmark_circle_fill') : $r('sys.symbol.circle'))
+          .fontSize(20)
+          .fontColor([this.selectedLetterIds.has(letter.id) ?
+            $r('sys.color.icon_emphasize') : $r('sys.color.font_secondary')])
+      } else {
+        SymbolGlyph($r('sys.symbol.envelope_fill'))
+          .fontSize(18)
+          .fontColor([this.isUnreadArrived(letter) ? $r('sys.color.icon_emphasize') : $r('sys.color.font_secondary')])
+      }
     }
     .width('100%')
     .height(MAILBOX_PINNED_CARD_HEIGHT)
     .padding({ left: 12, right: 12 })
     .borderRadius(14)
-    .border({ width: this.isUnreadArrived(letter) ? 1.5 : 0, color: $r('sys.color.icon_emphasize') })
+    // 与普通列表行一致：固定边框宽度，选中只改变颜色，不改变卡片尺寸。
+    .border({
+      width: 1.5,
+      color: (this.mailboxSelecting && this.selectedLetterIds.has(letter.id)) || this.isUnreadArrived(letter) ?
+        $r('sys.color.icon_emphasize') : Color.Transparent
+    })
     .backgroundColor($r('app.color.floating_card_bg'))
     .onClick(() => { this.handleLetterClick(letter); })
     .gesture(LongPressGesture().onAction(() => { this.confirmDeleteLetter(letter); }))
@@ -3986,6 +4291,12 @@ export struct MinePage {
         capsuleHeight: 40,
         content: (): void => this.calendarCapsuleActions()
       })
+    } else if (this.currentColumnIndex === 0) {
+      GlassCapsule({
+        capsuleWidth: 120,
+        capsuleHeight: 40,
+        content: (): void => this.mailboxCapsuleActions()
+      })
     } else {
       GlassCapsule({
         capsuleWidth: 40,
@@ -4020,6 +4331,9 @@ export struct MinePage {
       onPageChange: (index: number): void => {
         const alreadySelected: boolean = this.currentColumnIndex === index;
         this.currentColumnIndex = index;
+        if (index !== 0 && this.mailboxSelecting) {
+          this.mailboxSelecting = false;
+        }
         if (alreadySelected) {
           return;
         }

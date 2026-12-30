@@ -2,6 +2,49 @@
 
 > 规则：每次构建 `.app` 复制到 `upload/` 时，文件名必须带版本号：`yiguang-release-signed-v<versionName>.app`（如 `yiguang-release-signed-v1.3.4.app`），保留各版本区分；并在文件顶部追加一节，说明本次相对**上一个 `.app`** 的变化。
 
+## v3.0.0（相对上一个 `.app`：v2.3.0）
+
+### 包信息
+
+| 项目 | 上一个 `.app`（v2.3.0） | 当前 `.app`（v3.0.0） |
+| :--- | :--- | :--- |
+| 文件 | `upload/yiguang-release-signed-v2.3.0.app` | `upload/yiguang-release-signed-v3.0.0.app` |
+| versionName / versionCode | `2.3.0` / `2003000` | `3.0.0` / `3000000` |
+| 大小 | 27,394,403 bytes | 27,426,457 bytes（+32,054 bytes，约 +0.12%） |
+| SHA-256 | `96176a7289cfbe4bfdea0bd89effb86152952c6075ab513fd13e8b028d85a13b` | `3bf8b9d7e041e24bd251a1ac2b0eee9065acdad839957828e89b0c4921fb50e5` |
+| 构建时间 | 2026-12-30 05:52 | 2026-12-31 04:27 |
+
+### 更新内容
+
+1. **文件关联与打开方式导入**
+   - 新增自定义文件类型 `com.tx.yiguang.archive`，关联 `.yiguangbackup`、`.yiguangletter` 与旧 `.yiguang`。
+   - 文件管理器「选择打开方式」列表显示驿光：`.yiguangletter` / 共享信件包直接导入信箱（校验、去重、状态归类、附图复制沿用既有规则）；`.yiguangbackup` 及旧 `.yiguang` 备份进入本地备份恢复选项页，误命名信件包则回退按信件导入；华为分享接收 `.yiguangletter` 后自动拉起驿光并导入。
+2. **碰一碰分享信件**
+   - 阅读已抵达信件或信箱多选选中信件时，通过 Share Kit 碰一碰（`knockShare`）向另一台 HarmonyOS 设备分享 `.yiguangletter` 信件包；后台预打包，离开内容、切页或退到后台自动注销监听。
+   - 接收端沿用自定义文件类型与打开方式自动导入；移除已知问题「碰一碰分享邮件」。
+3. **新导入已抵达信件默认置顶并播动画**
+   - 新导入信件中状态为「已抵达」的信件重新接入掉落动画并置顶到最上方；删除后同 ID 重新导入也会重新播放并置顶，含已抵达导入时自动切到已抵达筛选。
+4. **代理提醒总开关**
+   - 设置新增「提醒 → 代理提醒」开关（默认开启）；新增 `AgentReminderTask` 任务接口并由信件到达提醒接入，关闭时取消全部待开启信件提醒；一键恢复设置默认值包含该项。
+5. **收藏页默认视图**
+   - 时光页「更多 → 收藏页默认视图」进入二级设置页，可选「足迹 / 收藏信」（默认足迹），进入收藏栏时按所选视图展示。
+6. **我的页与文案**
+   - 「功能特性」独立成组「了解驿光」，分组顺序调整为 用户 → 了解驿光 → 帮助与反馈 → 关于。
+   - 精简已解决的已知问题（一镜到底动画、代理通知功能、碰一碰分享邮件及相关文案）；更新首次启动说明信正文与功能特性中时光信箱说明。
+7. **本地备份后缀调整**
+   - 本地备份导出后缀由 `.yiguang` 改为 `.yiguangbackup`；恢复文件过滤继续兼容旧 `.yiguang` 与 `.zip`；备份设置新增代理提醒开关与收藏页默认视图字段。
+8. **测试与版本升级**
+   - 新增 `MailboxReveal.test.ets`、`LetterKnockShare.test.ets` 并注册测试列表，`LocalBackup.test.ets` 同步备份文件名断言。
+   - `AppScope/app.json5` 升级为 `versionName: "3.0.0"`、`versionCode: 3000000`；`docs/ARCHITECTURE.md` 同步 3.0.0。
+
+### 权限与能力变化
+
+- 未新增权限声明、依赖或模块；`module.json5` 为 EntryAbility 新增 `ohos.want.action.viewData` + `scheme:file` + `type:com.tx.yiguang.archive` + `linkFeature:FileOpen` skill，新增自定义 UTD 资源 `rawfile/arkdata/utd/utd.json5`；碰一碰分享使用系统 Share Kit 现有能力。
+
+### 签署与兼容
+
+- 与上一个 `.app` 使用同一发布签名证书配置；包名仍为 `com.tx.yiguang`；SDK / modelVersion 仍为 `26.0.0`；预览图 `preview_image/` 按规则未更新。
+
 ## v2.3.0（相对上一个 `.app`：v2.1.1）
 
 ### 包信息

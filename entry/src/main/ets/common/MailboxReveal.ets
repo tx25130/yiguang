@@ -1,9 +1,29 @@
 import { common } from '@kit.AbilityKit';
 import { preferences } from '@kit.ArkData';
+import { TimeLetter } from './TimeLetter';
 
 const PREF_NAME: string = 'my_app_settings';
 const KEY_MAILBOX_REVEAL_SEEN: string = 'mailboxRevealSeen';
 const MAX_SEEN_COUNT: number = 300;
+
+/** 新导入信件中的已抵达信件 ID（按导入顺序去重）。 */
+export function arrivedImportedLetterIds(imported: TimeLetter[]): string[] {
+  const ids: string[] = [];
+  for (const letter of imported) {
+    if (letter.status === 'arrived' && letter.id.length > 0 && !ids.includes(letter.id)) {
+      ids.push(letter.id);
+    }
+  }
+  return ids;
+}
+
+/** 从 ID 列表中剔除指定 ID（保持原有顺序）。 */
+export function withoutLetterIds(ids: string[], removed: string[]): string[] {
+  if (removed.length === 0) {
+    return ids.slice();
+  }
+  return ids.filter((id: string): boolean => !removed.includes(id));
+}
 
 /** 读取已播放过「新信掉落」动画的信件 ID 列表。 */
 export function loadMailboxRevealSeen(context: common.UIAbilityContext): string[] {

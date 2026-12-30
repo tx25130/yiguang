@@ -105,6 +105,18 @@
                 "maxFileSupported": 500
               }
             ]
+          },
+          {
+            "actions": [
+              "ohos.want.action.viewData"
+            ],
+            "uris": [
+              {
+                "scheme": "file",
+                "type": "com.tx.yiguang.archive",
+                "linkFeature": "FileOpen"
+              }
+            ]
           }
         ]
       }

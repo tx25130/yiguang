@@ -18,6 +18,12 @@ import { loadLettersWithPhotoMigration } from '../common/LetterPhotoStore';
 import { refreshHomeCardForms } from '../common/HomeCard';
 import { syncSchedulesFromCalendar } from '../common/ScheduleStore';
 import { isTimeCalendarWidgetWant, notifyOpenTimeCalendar } from '../common/WidgetRoute';
+import { loadAgentReminderSetting, registerAgentReminderTask } from '../common/AgentReminder';
+import { letterAgentReminderTask } from '../common/LetterReminder';
+import { loadCollectionDefaultTab } from '../common/CollectionDefault';
+import {
+  enqueueOpenFileImport, OPEN_FILE_ACTION_VIEW_DATA, OPEN_FILE_CUSTOM_TYPE
+} from '../common/OpenFileImport';
 
 const DOMAIN = 0x0000;
 
@@ -31,15 +37,33 @@ export default class EntryAbility extends UIAbility {
     } catch (err) {
       hilog.error(DOMAIN, 'testTag', 'Failed to set colorMode. Cause: %{public}s', JSON.stringify(err));
     }
+    loadAgentReminderSetting(this.context);
+    registerAgentReminderTask(letterAgentReminderTask);
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onCreate');
     this.captureSharedImages(want);
+    this.handleOpenFileWant(want);
     this.handleWidgetWant(want);
   }
 
   /** 已运行时再次从图库/其他应用分享图片到驿光：解析 URI 入队，交给首页导入；同时处理卡片点击跳转。 */
   onNewWant(want: Want, launchParam: AbilityConstant.LaunchParam): void {
     this.captureSharedImages(want);
+    this.handleOpenFileWant(want);
     this.handleWidgetWant(want);
+  }
+
+  /** 文件管理器「打开方式」传入 .yiguangbackup / .yiguang / .yiguangletter：入队交给时光页导入或备份恢复。 */
+  private handleOpenFileWant(want: Want): void {
+    const uri: string = typeof want.uri === 'string' ? want.uri : '';
+    if (uri.length === 0) {
+      return;
+    }
+    const type: string = typeof want.type === 'string' ? want.type : '';
+    if (want.action !== OPEN_FILE_ACTION_VIEW_DATA && type !== OPEN_FILE_CUSTOM_TYPE) {
+      return;
+    }
+    hilog.info(DOMAIN, 'testTag', 'Open file request received: %{public}s', type);
+    enqueueOpenFileImport(uri, type);
   }
 
   /** 点击桌面卡片：通知 UI 切到时光页日历栏；若当前覆盖着二级页则返回首页根页面。 */
@@ -108,6 +132,8 @@ export default class EntryAbility extends UIAbility {
     loadShowDiscoverTabSetting(this.context);
     // 同步信箱邮箱名称到 AppStorage，供时光页信箱封面读取
     loadMailboxNameSetting(this.context);
+    // 加载收藏页默认视图（收藏信 / 足迹，默认足迹）
+    loadCollectionDefaultTab(this.context);
     // 加载华为账号登录态并静默校验，供「我的」页与用户页显示
     loadUserAccount(this.context);
     verifyHuaweiIdState(this.context).catch(() => {

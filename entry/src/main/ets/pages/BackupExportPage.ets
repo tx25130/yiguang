@@ -6,7 +6,7 @@ import {
 import { SettingsPageLayout } from '../components/SettingsPageLayout';
 
 /**
- * 「导出本地备份」二级页：勾选要写入 .yiguang 备份包的内容（设置 / 信件与附图 / 旅行影像库），
+ * 「导出本地备份」二级页：勾选要写入 .yiguangbackup 备份包的内容（设置 / 信件与附图 / 旅行影像库），
  * 再选择保存位置导出。信件与附图作为同一类别整体导出。
  */
 @Entry

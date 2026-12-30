@@ -17,6 +17,10 @@ import {
   KEY_CONFIRM_DIALOG_STYLE, KEY_SHEET_STYLE, SHEET_STYLE_OPTIONS,
   saveConfirmDialogMaterialSetting, saveSheetMaterialSetting
 } from '../common/SheetMaterial';
+import {
+  COLLECTION_TAB_FOOTPRINTS, COLLECTION_TAB_LETTERS, DEFAULT_COLLECTION_TAB,
+  KEY_COLLECTION_DEFAULT_TAB, saveCollectionDefaultTab
+} from '../common/CollectionDefault';
 import { SettingsPageLayout } from '../components/SettingsPageLayout';
 import type { MaterialSettingsRouteParams } from './SettingsPage';
 
@@ -30,6 +34,7 @@ struct MaterialSettingsPage {
   @StorageLink(KEY_PREVIEW_LONG_TAKE) previewLongTake: boolean = DEFAULT_PREVIEW_LONG_TAKE;
   @StorageLink(KEY_SHEET_STYLE) sheetStyleKey: string = DEFAULT_SHEET_STYLE;
   @StorageLink(KEY_CONFIRM_DIALOG_STYLE) confirmDialogStyleKey: string = DEFAULT_CONFIRM_DIALOG_STYLE;
+  @StorageLink(KEY_COLLECTION_DEFAULT_TAB) collectionDefaultTab: string = DEFAULT_COLLECTION_TAB;
   @State private settingType: string = '';
 
   aboutToAppear(): void {
@@ -61,6 +66,10 @@ struct MaterialSettingsPage {
     return this.settingType === KEY_CONFIRM_DIALOG_STYLE;
   }
 
+  private isCollectionDefaultTab(): boolean {
+    return this.settingType === KEY_COLLECTION_DEFAULT_TAB;
+  }
+
   private setValue(value: string): void {
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
     if (context) {
@@ -72,6 +81,8 @@ struct MaterialSettingsPage {
         saveSheetMaterialSetting(context, value);
       } else if (this.isConfirmDialogMaterial()) {
         saveConfirmDialogMaterialSetting(context, value);
+      } else if (this.isCollectionDefaultTab()) {
+        saveCollectionDefaultTab(context, value);
       } else {
         saveBottomBarSetting(context, this.isImmersiveStyle() ? KEY_STYLE : KEY_HDS_LEVEL, value);
       }
@@ -85,6 +96,8 @@ struct MaterialSettingsPage {
         targetKey = KEY_SHEET_STYLE;
       } else if (this.isConfirmDialogMaterial()) {
         targetKey = KEY_CONFIRM_DIALOG_STYLE;
+      } else if (this.isCollectionDefaultTab()) {
+        targetKey = KEY_COLLECTION_DEFAULT_TAB;
       } else if (this.isImmersiveStyle()) {
         targetKey = KEY_STYLE;
       }
@@ -93,6 +106,11 @@ struct MaterialSettingsPage {
   }
 
   private getOptionDescription(key: string): ResourceStr {
+    if (this.isCollectionDefaultTab()) {
+      return key === COLLECTION_TAB_FOOTPRINTS ?
+        $r('app.string.time_collection_default_footprints_desc') :
+        $r('app.string.time_collection_default_letters_desc');
+    }
     if (this.isPreviewBackdrop()) {
       const option: PreviewBackdropOption | undefined = getPreviewBackdropOptions().find(
         (item: PreviewBackdropOption): boolean => item.key === key);
@@ -181,6 +199,9 @@ struct MaterialSettingsPage {
     if (this.isConfirmDialogMaterial()) {
       return this.confirmDialogStyleKey;
     }
+    if (this.isCollectionDefaultTab()) {
+      return this.collectionDefaultTab;
+    }
     return this.isImmersiveStyle() ? this.styleKey : this.hdsLevel;
   }
 
@@ -249,11 +270,20 @@ struct MaterialSettingsPage {
     if (this.isConfirmDialogMaterial()) {
       return $r('app.string.settings_confirm_dialog_detail');
     }
+    if (this.isCollectionDefaultTab()) {
+      return $r('app.string.time_collection_default_view_detail');
+    }
     return this.isImmersiveStyle() ? $r('app.string.settings_immersive_style_detail') :
       $r('app.string.settings_bottom_bar_material_detail');
   }
 
   private getOptions(): MaterialLevelOption[] {
+    if (this.isCollectionDefaultTab()) {
+      return [
+        { key: COLLECTION_TAB_FOOTPRINTS, label: $r('app.string.time_collection_footprints') },
+        { key: COLLECTION_TAB_LETTERS, label: $r('app.string.time_album') }
+      ];
+    }
     if (this.isDefaultTitle()) {
       return DEFAULT_TITLE_OPTIONS.map((opt: DefaultTitleOption): MaterialLevelOption => {
         return { key: opt.key, label: opt.label };
@@ -285,6 +315,9 @@ struct MaterialSettingsPage {
   }
 
   private getTitle(): Resource {
+    if (this.isCollectionDefaultTab()) {
+      return $r('app.string.time_collection_default_view');
+    }
     if (this.isPreviewLongTake()) {
       return $r('app.string.home_preview_long_take');
     }

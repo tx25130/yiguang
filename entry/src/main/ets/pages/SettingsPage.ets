@@ -13,6 +13,9 @@ import {
   saveSheetMaterialSetting, SHEET_STYLE_OPTIONS
 } from '../common/SheetMaterial';
 import {
+  DEFAULT_AGENT_REMINDER_ENABLED, KEY_AGENT_REMINDER_ENABLED, saveAgentReminderSetting, syncAgentReminders
+} from '../common/AgentReminder';
+import {
   BackupPhase, BackupRestoreSession, backupPhaseLabel,
   chooseAndPrepareBackupRestore, clearPendingBackupRestoreSession,
   discardBackupRestore, setPendingBackupRestoreSession
@@ -32,6 +35,7 @@ struct SettingsPage {
   @StorageLink(KEY_SHEET_STYLE) sheetStyleKey: string = DEFAULT_SHEET_STYLE;
   @StorageLink(KEY_CONFIRM_DIALOG_STYLE) confirmDialogStyleKey: string = DEFAULT_CONFIRM_DIALOG_STYLE;
   @StorageLink(KEY_SHOW_DISCOVER_TAB) showDiscoverTab: boolean = DEFAULT_SHOW_DISCOVER_TAB;
+  @StorageLink(KEY_AGENT_REMINDER_ENABLED) agentReminderEnabled: boolean = DEFAULT_AGENT_REMINDER_ENABLED;
   @State private backupRunning: boolean = false;
   @State private backupPhase: Resource = $r('app.string.backup_phase_preparing');
 
@@ -44,6 +48,19 @@ struct SettingsPage {
     }
   }
 
+  private setAgentReminderEnabled(isOn: boolean): void {
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
+    this.agentReminderEnabled = isOn;
+    if (context) {
+      saveAgentReminderSetting(context, isOn);
+      syncAgentReminders(context, isOn).catch((err: Error): void => {
+        console.error('[SettingsPage] syncAgentReminders failed: ' + JSON.stringify(err));
+      });
+    } else {
+      AppStorage.setOrCreate(KEY_AGENT_REMINDER_ENABLED, isOn);
+    }
+  }
+
   /** 一键恢复设置页内选项的默认值（不影响主题、首页/时光设置、信件、照片与账号）。 */
   private resetSettingsDefaults(): void {
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
@@ -53,12 +70,17 @@ struct SettingsPage {
       saveSheetMaterialSetting(context, DEFAULT_SHEET_STYLE);
       saveConfirmDialogMaterialSetting(context, DEFAULT_CONFIRM_DIALOG_STYLE);
       saveShowDiscoverTabSetting(context, DEFAULT_SHOW_DISCOVER_TAB);
+      saveAgentReminderSetting(context, DEFAULT_AGENT_REMINDER_ENABLED);
+      syncAgentReminders(context, false).catch((err: Error): void => {
+        console.error('[SettingsPage] reset syncAgentReminders failed: ' + JSON.stringify(err));
+      });
     } else {
       AppStorage.setOrCreate(KEY_HDS_LEVEL, DEFAULT_HDS_LEVEL);
       AppStorage.setOrCreate(KEY_STYLE, DEFAULT_STYLE);
       AppStorage.setOrCreate(KEY_SHEET_STYLE, DEFAULT_SHEET_STYLE);
       AppStorage.setOrCreate(KEY_CONFIRM_DIALOG_STYLE, DEFAULT_CONFIRM_DIALOG_STYLE);
       AppStorage.setOrCreate(KEY_SHOW_DISCOVER_TAB, DEFAULT_SHOW_DISCOVER_TAB);
+      AppStorage.setOrCreate(KEY_AGENT_REMINDER_ENABLED, DEFAULT_AGENT_REMINDER_ENABLED);
     }
     this.toast($r('app.string.settings_reset_defaults_done'));
   }
@@ -234,6 +256,34 @@ struct SettingsPage {
   }
 
   @Builder
+  agentReminderEntry() {
+    ListItem() {
+      HdsListItemCard({
+        prefixItem: new PrefixCustomBuilder(() => {
+          this.entryIcon($r('sys.symbol.clock'));
+        }),
+        textItem: {
+          primaryText: { text: $r('app.string.settings_agent_reminder') },
+          secondaryText: { text: $r('app.string.settings_agent_reminder_detail') }
+        },
+        suffixItem: new SuffixSwitch({
+          isCheck: this.agentReminderEnabled,
+          onChange: (isOn: boolean): void => {
+            this.setAgentReminderEnabled(isOn);
+          }
+        }),
+        cardHeight: 68,
+        cardBorderRadius: $r('sys.float.corner_radius_level8'),
+        cardBackgroundColor: $r('app.color.floating_card_bg'),
+        cardPrefixMargin: 0,
+        cardSuffixMargin: 0
+      })
+      .width('100%')
+    }
+    .width('100%')
+  }
+
+  @Builder
   materialEntry(icon: Resource, title: Resource, settingKey: string) {
     ListItem() {
       HdsListItemCard({
@@ -350,6 +400,9 @@ struct SettingsPage {
     // 发现：底部导航栏显示发现页（首页预览/发现页图片切换动画已固定为方向滑入与上下浮动淡入）。
     this.groupHeader($r('app.string.settings_group_discover'))
     this.showDiscoverEntry()
+    // 提醒：代理提醒总开关（当前用于待开启信件抵达提醒，后续功能统一接入 AgentReminderTask）。
+    this.groupHeader($r('app.string.settings_group_reminders'))
+    this.agentReminderEntry()
     // 时光设置（邮箱名称）已移至时光页右上角更多菜单，设置页不再重复提供。
     // 数据：本地备份导出/恢复（备份包经系统文件选择器保存与读取）。
     this.groupHeader($r('app.string.settings_group_data'))

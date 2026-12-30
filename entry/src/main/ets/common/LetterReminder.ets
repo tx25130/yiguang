@@ -1,7 +1,8 @@
 import { reminderAgentManager } from '@kit.BackgroundTasksKit';
 import { notificationManager } from '@kit.NotificationKit';
 import { common } from '@kit.AbilityKit';
-import { TimeLetter } from './TimeLetter';
+import { TimeLetter, loadLetters } from './TimeLetter';
+import { AgentReminderTask, isAgentReminderEnabled } from './AgentReminder';
 
 const LETTER_REMINDER_GROUP_PREFIX: string = 'letter:';
 
@@ -79,10 +80,11 @@ async function ensureReminderSlot(): Promise<void> {
 async function syncLetterRemindersNow(context: common.UIAbilityContext, letters: TimeLetter[],
   requestPermission: boolean): Promise<void> {
   const now = Date.now();
-  const targets: TimeLetter[] = letters.filter((letter: TimeLetter): boolean =>
-    letter.status === 'waiting' && Number.isFinite(letter.arriveAt) && letter.arriveAt > now);
+  const enabled: boolean = isAgentReminderEnabled(context);
+  const targets: TimeLetter[] = enabled ? letters.filter((letter: TimeLetter): boolean =>
+    letter.status === 'waiting' && Number.isFinite(letter.arriveAt) && letter.arriveAt > now) : [];
 
-  if (!notificationManager.isNotificationEnabledSync()) {
+  if (enabled && !notificationManager.isNotificationEnabledSync()) {
     if (!requestPermission || targets.length === 0) return;
     try {
       await notificationManager.requestEnableNotification(context);
@@ -151,3 +153,23 @@ export function syncLetterReminders(context: common.UIAbilityContext, letters: T
     });
   return reminderSync;
 }
+
+class LetterAgentReminderTask implements AgentReminderTask {
+  key: string = 'letter-arrival';
+
+  async sync(context: common.UIAbilityContext, enabled: boolean, requestPermission: boolean): Promise<void> {
+    if (!enabled) {
+      await syncLetterReminders(context, [], requestPermission);
+      return;
+    }
+    try {
+      const letters: TimeLetter[] = await loadLetters(context);
+      await syncLetterReminders(context, letters, requestPermission);
+    } catch (err) {
+      console.error('[LetterReminder] load letters failed: ' + JSON.stringify(err));
+    }
+  }
+}
+
+/** 信件抵达提醒的代理提醒任务：接入总开关，关闭时取消全部信件提醒。 */
+export const letterAgentReminderTask: AgentReminderTask = new LetterAgentReminderTask();

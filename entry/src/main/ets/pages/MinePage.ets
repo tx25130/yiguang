@@ -10,8 +10,11 @@ import {
   resolvePhotoGroups, themeBasisTitle
 } from '../common/PhotoGrouping';
 import { KEY_HERO_SWITCH_ANIMATION, DEFAULT_HERO_SWITCH_ANIMATION, heroSwitchTransition } from '../common/HeroSwitchAnimation';
-import { loadMailboxRevealSeen, saveMailboxRevealSeen } from '../common/MailboxReveal';
+import {
+  arrivedImportedLetterIds, loadMailboxRevealSeen, saveMailboxRevealSeen, withoutLetterIds
+} from '../common/MailboxReveal';
 import { KEY_MAILBOX_NAME, MAILBOX_NAME_MAX_LENGTH, normalizeMailboxName, saveMailboxNameSetting } from '../common/MailboxName';
+import { DEFAULT_COLLECTION_TAB, KEY_COLLECTION_DEFAULT_TAB, normalizeCollectionDefaultTab } from '../common/CollectionDefault';
 import {
   currentConfirmDialogMaterial, currentPopupMaterial, DEFAULT_SHEET_STYLE, KEY_SHEET_STYLE, normalizeSheetStyle
 } from '../common/SheetMaterial';
@@ -42,9 +45,18 @@ import {
   loadLettersWithPhotoMigration, removeLetterPhotoDir
 } from '../common/LetterPhotoStore';
 import {
-  chooseAndImportLetterSharePackage, exportLetterSharePackage, LetterShareExportResult, LetterShareImportResult
+  chooseAndImportLetterSharePackage, exportLetterSharePackage, importLetterSharePackageFromUri,
+  LetterShareExportResult, LetterShareImportResult
 } from '../common/LetterShare';
 import { shareAppIntro } from '../common/AppShare';
+import { LetterKnockShareController, knockShareTargetKey } from '../common/LetterKnockShare';
+import {
+  BackupRestoreSession, clearPendingBackupRestoreSession, discardBackupRestore,
+  prepareBackupRestoreFromUri, setPendingBackupRestoreSession
+} from '../common/LocalBackup';
+import {
+  KEY_OPEN_FILE_IMPORT_TICK, PendingOpenFile, requeuePendingOpenFiles, takePendingOpenFiles
+} from '../common/OpenFileImport';
 import { getAllPaperTemplates, TimePaperTemplate } from '../common/TimePaper';
 import { fullScreenFadeTransition } from '../common/TransitionTiming';
 import { syncLetterReminders } from '../common/LetterReminder';
@@ -81,6 +93,8 @@ export struct MinePage {
   @Prop @Watch('scrollTop') scrollTopRequest: number = 0;
   @Prop @Watch('onTabActiveChange') pageActive: boolean = false;
   @Prop @Watch('onRouteResume') routeResumeTick: number = 0;
+  /** 页面处于前台（Ability 未退后台、未被二级页覆盖）；离开时注销碰一碰监听。 */
+  @Prop @Watch('onKnockShareStateChange') appVisible: boolean = true;
 
   @State private currentColumnIndex: number = 0;
   @State @Watch('onMailboxChange') private letters: TimeLetter[] = [];
@@ -113,11 +127,16 @@ export struct MinePage {
 
   @StorageLink(KEY_HERO_SWITCH_ANIMATION) motion: string = DEFAULT_HERO_SWITCH_ANIMATION;
   @StorageLink(KEY_MAILBOX_NAME) mailboxName: string = '';
+  @StorageLink(KEY_COLLECTION_DEFAULT_TAB) @Watch('onCollectionDefaultTabChange') collectionDefaultTab: string =
+    DEFAULT_COLLECTION_TAB;
+  @StorageLink(KEY_OPEN_FILE_IMPORT_TICK) @Watch('onOpenFileImportTickChange') openFileImportTick: number = 0;
+  private openFileRetryTimer: number = -1;
+  private openFileProcessing: boolean = false;
   @StorageLink(KEY_SHEET_STYLE) sheetStyleKey: string = DEFAULT_SHEET_STYLE;
   @State private mailboxNameSheetVisible: boolean = false;
   @State private mailboxNameDraft: string = '';
   @Link @Watch('onMailboxSelectingChange') mailboxSelecting: boolean;
-  @State private selectedLetterIds: Set<string> = new Set<string>();
+  @State @Watch('onKnockShareStateChange') private selectedLetterIds: Set<string> = new Set<string>();
   @State private mailboxBusy: boolean = false;
   /** 桌面卡片点击信号：切到日历栏，同一次请求只处理一次。 */
   @StorageLink(KEY_WIDGET_NAV_TICK) @Watch('onWidgetNavTickChange') widgetNavTick: number = 0;
@@ -134,12 +153,12 @@ export struct MinePage {
   @State private ready: boolean = false;
   @State private closing: boolean = false;
   @State private busy: boolean = false;
-  @State private visible: boolean = false;
+  @State @Watch('onKnockShareStateChange') private visible: boolean = false;
   @State private sheet: boolean = false;
   @State private calPicked: boolean = false;
-  @State private active: TimeLetter = createDraft('', '', 0, 'default', 'calm');
+  @State @Watch('onKnockShareStateChange') private active: TimeLetter = createDraft('', '', 0, 'default', 'calm');
   @State private favoriteIconScale: number = 1;
-  @State private collectionSubTab: string = 'letters';
+  @State private collectionSubTab: string = DEFAULT_COLLECTION_TAB;
   @State private photos: TravelPhoto[] = [];
   @State private photoDimension: number = PHOTO_DIM_TIME;
   @State private photoThumbsTick: number = 0;
@@ -188,6 +207,7 @@ export struct MinePage {
   private caretRevealTimer: number = -1;
   private keyboardWindow?: window.Window;
   private keyboardHeightListener?: (height: number) => void;
+  private knockShareController?: LetterKnockShareController;
 
   private contextForLetters(): common.UIAbilityContext {
     return this.getUIContext().getHostContext() as common.UIAbilityContext;
@@ -200,13 +220,52 @@ export struct MinePage {
   aboutToAppear(): void {
     this.detached = false;
     this.revealSeenIds = loadMailboxRevealSeen(this.contextForLetters());
+    this.collectionSubTab = normalizeCollectionDefaultTab(this.collectionDefaultTab);
+    this.knockShareController = new LetterKnockShareController(this.contextForLetters(), (): void => {
+      if (!this.detached) {
+        this.toast($r('app.string.time_letter_share_failed'));
+      }
+    });
     this.reload();
+    this.scheduleOpenFileConsume(0);
     this.handleWidgetOpenFromCard();
     this.loadStatusBarHeight();
     this.bindKeyboardHeight();
     this.loadWriteFabState();
     this.subscribeHoldingHand();
     this.clock = setInterval(() => this.tick(), 1000);
+  }
+
+  private onKnockShareStateChange(): void {
+    this.syncLetterKnockShare();
+  }
+
+  /** 同步碰一碰分享目标：优先阅读中的已抵达信件，其次信箱多选选中的信件。 */
+  private syncLetterKnockShare(): void {
+    const controller: LetterKnockShareController | undefined = this.knockShareController;
+    if (controller === undefined || this.detached) {
+      return;
+    }
+    const enabled: boolean = this.pageActive && this.appVisible && !this.closing;
+    controller.setEnabled(enabled);
+    if (!enabled) {
+      return;
+    }
+    if (this.visible && this.active.status === 'arrived') {
+      const letter: TimeLetter = copyLetter(this.active);
+      controller.updateTarget('single:' + letter.id, [letter]);
+      return;
+    }
+    if (!this.visible && this.mailboxSelecting && this.currentColumnIndex === 0 &&
+      this.selectedLetterIds.size > 0) {
+      const selected: TimeLetter[] = this.letters.filter((letter: TimeLetter): boolean =>
+        this.selectedLetterIds.has(letter.id));
+      if (selected.length > 0) {
+        controller.updateTarget('multi:' + knockShareTargetKey(selected), selected);
+        return;
+      }
+    }
+    controller.clearTarget();
   }
 
   private onWidgetNavTickChange(): void {
@@ -266,6 +325,11 @@ export struct MinePage {
       const win = await window.getLastWindow(context);
       if (this.detached) return;
       this.keyboardWindow = win;
+      try {
+        this.knockShareController?.setWindowId(win.getWindowProperties().id);
+      } catch {
+        // 取不到主窗口 ID 时退回无 capability 的碰一碰注册。
+      }
       const listener = (height: number): void => {
         const next: number = Number.isFinite(height) && height > 0 ? Math.round(height) : 0;
         if (this.keyboardHeightPx === next) return;
@@ -381,7 +445,13 @@ export struct MinePage {
     clearTimeout(this.autosave);
     clearTimeout(this.caretRevealTimer);
     this.caretRevealTimer = -1;
+    if (this.openFileRetryTimer !== -1) {
+      clearTimeout(this.openFileRetryTimer);
+      this.openFileRetryTimer = -1;
+    }
     this.clearRevealTimers();
+    this.knockShareController?.dispose();
+    this.knockShareController = undefined;
     this.unbindKeyboardHeight();
     this.unsubscribeHoldingHand();
     this.detached = true;
@@ -692,9 +762,11 @@ export struct MinePage {
   private onTabActiveChange(): void {
     if (!this.pageActive) {
       this.cancelRevealAnimation();
+      this.syncLetterKnockShare();
       return;
     }
     this.checkMailboxReveal();
+    this.syncLetterKnockShare();
     if (this.currentColumnIndex === 1) {
       this.syncSystemCalendarEvents(true).catch(() => {});
     }
@@ -702,6 +774,7 @@ export struct MinePage {
 
   private onRouteResume(): void {
     this.checkMailboxReveal();
+    this.syncLetterKnockShare();
     this.applyCreatedScheduleDay();
     if (this.pageActive && this.currentColumnIndex === 1) {
       this.syncSystemCalendarEvents(true).catch(() => {});
@@ -1210,6 +1283,158 @@ export struct MinePage {
     this.toast($r('app.string.settings_mailbox_name_saved'));
   }
 
+  /** 收藏页默认视图变更（从二级设置页返回或远程更新）时同步当前收藏子页。 */
+  private onCollectionDefaultTabChange(): void {
+    this.collectionSubTab = normalizeCollectionDefaultTab(this.collectionDefaultTab);
+  }
+
+  /** 系统打开方式传入文件：稍后消费待打开队列，由时光页完成导入或备份恢复准备。 */
+  private onOpenFileImportTickChange(): void {
+    this.scheduleOpenFileConsume(0);
+  }
+
+  private scheduleOpenFileConsume(delay: number): void {
+    if (this.openFileRetryTimer !== -1) {
+      return;
+    }
+    this.openFileRetryTimer = setTimeout((): void => {
+      this.openFileRetryTimer = -1;
+      this.consumePendingOpenFiles().catch((err: Error): void => {
+        console.info(`[MinePage] open file failed: ${JSON.stringify(err)}`);
+      });
+    }, delay);
+  }
+
+  private async consumePendingOpenFiles(): Promise<void> {
+    if (this.openFileProcessing) {
+      return;
+    }
+    if (!this.ready || this.mailboxBusy || this.busy) {
+      this.scheduleOpenFileConsume(250);
+      return;
+    }
+    const files: PendingOpenFile[] = takePendingOpenFiles();
+    if (files.length === 0) {
+      return;
+    }
+    this.openFileProcessing = true;
+    try {
+      for (let i = 0; i < files.length; i++) {
+        if (!this.ready || this.mailboxBusy || this.busy) {
+          requeuePendingOpenFiles(files.slice(i));
+          this.scheduleOpenFileConsume(250);
+          return;
+        }
+        await this.handleOpenedFile(files[i]);
+      }
+    } finally {
+      this.openFileProcessing = false;
+    }
+  }
+
+  private isLikelyBackupFileUri(uri: string): boolean {
+    let clean: string = uri;
+    try {
+      clean = decodeURIComponent(uri);
+    } catch {
+      // 保持原始 URI。
+    }
+    const query: number = clean.indexOf('?');
+    if (query >= 0) clean = clean.substring(0, query);
+    const lower: string = clean.toLowerCase();
+    return lower.endsWith('.yiguangbackup') ||
+      (lower.endsWith('.yiguang') && !lower.endsWith('.yiguangletter'));
+  }
+
+  private openBackupRestorePage(session: BackupRestoreSession): void {
+    setPendingBackupRestoreSession(session);
+    this.getUIContext().getRouter().pushUrl({ url: 'pages/BackupRestorePage' }).catch((): void => {
+      clearPendingBackupRestoreSession();
+      discardBackupRestore(session).catch((): void => {});
+      this.toast($r('app.string.backup_restore_invalid'));
+    });
+  }
+
+  private async handleOpenedFile(file: PendingOpenFile): Promise<void> {
+    const context: common.UIAbilityContext = this.contextForLetters();
+    if (this.isLikelyBackupFileUri(file.uri)) {
+      try {
+        const session: BackupRestoreSession = await prepareBackupRestoreFromUri(context, file.uri);
+        this.openBackupRestorePage(session);
+        return;
+      } catch (backupErr) {
+        console.info(`[MinePage] open as backup failed: ${JSON.stringify(backupErr)}`);
+      }
+    }
+    try {
+      const result: LetterShareImportResult = await importLetterSharePackageFromUri(context, file.uri);
+      this.applyLetterImportResult(result, true);
+      return;
+    } catch (letterErr) {
+      console.info(`[MinePage] open as letter package failed: ${JSON.stringify(letterErr)}`);
+    }
+    if (!this.isLikelyBackupFileUri(file.uri)) {
+      try {
+        const session: BackupRestoreSession = await prepareBackupRestoreFromUri(context, file.uri);
+        this.openBackupRestorePage(session);
+        return;
+      } catch (backupErr) {
+        console.info(`[MinePage] open as backup fallback failed: ${JSON.stringify(backupErr)}`);
+      }
+    }
+    this.toast($r('app.string.time_letter_import_failed'));
+  }
+
+  private applyLetterImportResult(result: LetterShareImportResult, switchToMailbox: boolean): void {
+    if (result.imported.length === 0) {
+      if (result.skipped > 0) {
+        this.toast($r('app.string.time_letter_import_duplicates'));
+      }
+      return;
+    }
+    const importedArrivedIds: string[] = arrivedImportedLetterIds(result.imported);
+    this.cancelRevealAnimation();
+    if (importedArrivedIds.length > 0) {
+      // 新导入的已抵达信件按新信处理：清除历史已播/置顶记录，重新掉落并置顶到最上方。
+      const nextSeen: string[] = withoutLetterIds(this.revealSeenIds, importedArrivedIds);
+      if (nextSeen.length !== this.revealSeenIds.length) {
+        this.revealSeenIds = nextSeen;
+        saveMailboxRevealSeen(this.contextForLetters(), this.revealSeenIds);
+      }
+      this.revealedIds = withoutLetterIds(this.revealedIds, importedArrivedIds);
+    }
+    this.letters = result.letters;
+    this.initRevealed();
+    this.syncPinnedHeight();
+    if (switchToMailbox) {
+      this.currentColumnIndex = 0;
+      try {
+        this.pageTabsController.changeIndex(0);
+      } catch {
+        // controller 尚未绑定：currentColumnIndex 已置为 0，首帧即显示信箱。
+      }
+    }
+    if (importedArrivedIds.length > 0 && this.mailboxFilter !== 'arrived') {
+      this.mailboxFilter = 'arrived';
+    }
+    this.checkMailboxReveal();
+    if (result.skipped > 0) {
+      this.toast($r('app.string.time_letter_import_partial', result.imported.length, result.skipped));
+    } else {
+      this.toast($r('app.string.time_letter_import_success', result.imported.length));
+    }
+  }
+
+  /** 更多菜单中的「收藏页默认视图」：打开与首页默认页签同款的二级设置页。 */
+  private openCollectionDefaultViewSetting(): void {
+    this.getUIContext().getRouter().pushUrl({
+      url: 'pages/MaterialSettingsPage',
+      params: { settingKey: KEY_COLLECTION_DEFAULT_TAB }
+    }).catch((err: BusinessError): void => {
+      console.info(`[MinePage] openCollectionDefaultViewSetting failed: code=${err.code}, message=${err.message}`);
+    });
+  }
+
   /** 系统菜单项图标：与首页更多菜单统一为 20vp。 */
   private menuIcon(symbol: Resource): SymbolGlyphModifier {
     const icon: SymbolGlyphModifier = new SymbolGlyphModifier(symbol);
@@ -1217,7 +1442,7 @@ export struct MinePage {
     return icon;
   }
 
-  /** 时光页右上角更多菜单：承载原设置页的「时光」设置（邮箱名称）。 */
+  /** 时光页右上角更多菜单：承载「时光」设置（邮箱名称、收藏页默认视图）。 */
   @Builder
   moreMenuContent() {
     Menu() {
@@ -1228,6 +1453,14 @@ export struct MinePage {
         .contentFont({ size: 14 })
         .onClick((): void => {
           this.openMailboxNameEditor();
+        })
+      MenuItem({
+        content: $r('app.string.time_collection_default_view'),
+        symbolStartIcon: this.menuIcon($r('sys.symbol.star'))
+      })
+        .contentFont({ size: 14 })
+        .onClick((): void => {
+          this.openCollectionDefaultViewSetting();
         })
     }
   }
@@ -1322,9 +1555,11 @@ export struct MinePage {
   /** 外部（如系统返回键）退出多选时，同步清理选择状态。 */
   private onMailboxSelectingChange(): void {
     if (this.mailboxSelecting) {
+      this.syncLetterKnockShare();
       return;
     }
     this.selectedLetterIds = new Set<string>();
+    this.syncLetterKnockShare();
     if (this.mailboxFilter === 'arrived') {
       this.checkMailboxReveal();
     }
@@ -1475,22 +1710,7 @@ export struct MinePage {
       if (result === undefined) {
         return;
       }
-      if (result.imported.length === 0) {
-        if (result.skipped > 0) {
-          this.toast($r('app.string.time_letter_import_duplicates'));
-        }
-        return;
-      }
-      this.cancelRevealAnimation();
-      this.letters = result.letters;
-      this.initRevealed();
-      this.syncPinnedHeight();
-      this.checkMailboxReveal();
-      if (result.skipped > 0) {
-        this.toast($r('app.string.time_letter_import_partial', result.imported.length, result.skipped));
-      } else {
-        this.toast($r('app.string.time_letter_import_success', result.imported.length));
-      }
+      this.applyLetterImportResult(result, false);
     } catch (err) {
       console.info(`[MinePage] importSharedLetters failed: ${JSON.stringify(err)}`);
       this.toast($r('app.string.time_letter_import_failed'));
@@ -4337,6 +4557,9 @@ export struct MinePage {
         if (alreadySelected) {
           return;
         }
+        if (index === 2) {
+          this.collectionSubTab = normalizeCollectionDefaultTab(this.collectionDefaultTab);
+        }
         if (index === 0) {
           this.checkMailboxReveal();
         } else {
@@ -4345,6 +4568,7 @@ export struct MinePage {
             this.syncSystemCalendarEvents(true).catch(() => {});
           }
         }
+        this.syncLetterKnockShare();
       }
     })
   }

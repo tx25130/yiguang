@@ -62,7 +62,7 @@
     },
     {
       "name": "first_launch_letter_content",
-      "value": "你好，这是你收到的第一封信：驿光仍在成长，有些能力还没有做到最好，下面这些是我打算做但没想好怎么做的。\n\n【时光】\n邮箱设计：暂未找到精致或简约的邮箱设计\n回信处理方式：暂时没想好回信的处理方式\n信纸页分类：暂未想好信纸页的分类逻辑\n信件分享：暂未想好信件分享该如何实现\n\n【未分组】\n碰一碰分享邮件：暂未接入碰一碰分享邮件，感觉用处不大(目前来说)\n系统级扫一扫：暂未接入系统级扫一扫，感觉用处不大(目前来说)\n\n如果你有想法、建议或技术支持，欢迎在「我的 → 反馈建议」告诉我们，一起把驿光做成更完整的时间记录应用。"
+      "value": "你好，这是你收到的第一封信：驿光仍在成长，有些能力还没有做到最好，下面这些是我打算做但没想好怎么做的。\n\n【时光】\n邮箱设计：暂未找到精致或简约的邮箱设计\n回信处理方式：暂时没想好回信的处理方式\n信纸页分类：暂未想好信纸页的分类逻辑\n信件分享：暂未想好信件分享该如何实现\n\n【未分组】\n系统级扫一扫：暂未接入系统级扫一扫，感觉用处不大(目前来说)\n\n如果你有想法、建议或技术支持，欢迎在「我的 → 反馈建议」告诉我们，一起把驿光做成更完整的时间记录应用。"
     },
     {
       "name": "home_multi_select",
@@ -479,6 +479,18 @@
     {
       "name": "settings_show_discover_tab_detail",
       "value": "开启后在底部导航栏显示发现页签"
+    },
+    {
+      "name": "settings_group_reminders",
+      "value": "提醒"
+    },
+    {
+      "name": "settings_agent_reminder",
+      "value": "代理提醒"
+    },
+    {
+      "name": "settings_agent_reminder_detail",
+      "value": "控制应用代理提醒总开关，当前用于待开启信件抵达提醒"
     },
     {
       "name": "settings_immersive_style",
@@ -1094,14 +1106,6 @@
       "value": "已知"
     },
     {
-      "name": "settings_notes_issue_hero_animation",
-      "value": "一镜到底动画"
-    },
-    {
-      "name": "settings_notes_issue_hero_animation_detail",
-      "value": "暂未接入官方的一镜到底动画。"
-    },
-    {
       "name": "settings_notes_issue_discover_map",
       "value": "发现页"
     },
@@ -1116,14 +1120,6 @@
     {
       "name": "settings_notes_issue_mailbox_design_detail",
       "value": "暂时未找到精致或简约的邮箱设计。"
-    },
-    {
-      "name": "settings_notes_issue_tap_share_mail",
-      "value": "碰一碰分享邮件"
-    },
-    {
-      "name": "settings_notes_issue_tap_share_mail_detail",
-      "value": "暂时未接入碰一碰分享邮件。"
     },
     {
       "name": "settings_notes_issue_scan",
@@ -1178,14 +1174,6 @@
       "value": "暂未想好信件分享功能该如何实现。"
     },
     {
-      "name": "settings_notes_issue_agent_notification",
-      "value": "代理通知功能"
-    },
-    {
-      "name": "settings_notes_issue_agent_notification_detail",
-      "value": "暂未实现代理通知功能。"
-    },
-    {
       "name": "settings_about_user",
       "value": "用户"
     },
@@ -1208,6 +1196,10 @@
     {
       "name": "mine_user_logged_in_subtitle",
       "value": "已通过华为账号登录 · 数据仅保存在本机"
+    },
+    {
+      "name": "mine_group_features",
+      "value": "了解驿光"
     },
     {
       "name": "mine_group_help",
@@ -1331,7 +1323,7 @@
     },
     {
       "name": "settings_features_time_detail",
-      "value": "新信抵达掉落开启动画，通过华为分享分享信件包（导入/导出）。"
+      "value": "新信抵达掉落开启动画，通过华为分享或碰一碰分享信件包（导入/导出）。"
     },
     {
       "name": "settings_features_calendar_title",
@@ -1910,6 +1902,22 @@
       "value": "取消多选"
     },
     {
+      "name": "time_collection_default_view",
+      "value": "收藏页默认视图"
+    },
+    {
+      "name": "time_collection_default_view_detail",
+      "value": "设置进入收藏栏时默认显示的页签"
+    },
+    {
+      "name": "time_collection_default_footprints_desc",
+      "value": "进入收藏栏时默认查看已读信件的足迹时间轴"
+    },
+    {
+      "name": "time_collection_default_letters_desc",
+      "value": "进入收藏栏时默认查看收藏信与集邮"
+    },
+    {
       "name": "time_letter_share_title",
       "value": "驿光信件"
     },
@@ -1920,6 +1928,18 @@
     {
       "name": "time_letter_share_failed",
       "value": "分享信件失败，请重试"
+    },
+    {
+      "name": "time_letter_knock_preparing",
+      "value": "正在准备分享内容，请稍后再试"
+    },
+    {
+      "name": "time_letter_knock_failed",
+      "value": "无法分享这封信件，请稍后重试"
+    },
+    {
+      "name": "time_letter_knock_unavailable",
+      "value": "请打开或选择一封信件后再碰一碰"
     },
     {
       "name": "time_letter_import_success",

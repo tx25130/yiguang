@@ -22,6 +22,8 @@ import mailboxNameTest from './MailboxName.test'
 import scheduleOptionsTest from './ScheduleOptions.test'
 import firstLaunchLetterTest from './FirstLaunchLetter.test'
 import letterShareTest from './LetterShare.test'
+import mailboxRevealTest from './MailboxReveal.test'
+import letterKnockShareTest from './LetterKnockShare.test'
 
 export default function testsuite() {
   abilityTest()
@@ -48,4 +50,6 @@ export default function testsuite() {
   scheduleOptionsTest()
   firstLaunchLetterTest()
   letterShareTest()
+  mailboxRevealTest()
+  letterKnockShareTest()
 }

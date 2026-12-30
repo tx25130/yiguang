@@ -7,6 +7,7 @@ import {
 } from '../common/ShowDiscoverTab';
 import { TAB_PAGE_ANIMATION_DURATION } from '../components/TitlePageTabs';
 import { KEY_SHARE_IMPORT_TICK } from '../common/ShareImport';
+import { KEY_OPEN_FILE_IMPORT_TICK } from '../common/OpenFileImport';
 import { KEY_WIDGET_NAV_TICK, KEY_WIDGET_TIME_HANDLED_TICK } from '../common/WidgetRoute';
 import { consumeOpenFirstLaunchLetter } from '../common/FirstLaunchLetter';
 import { HomePage } from './HomePage';
@@ -54,6 +55,8 @@ struct Index {
   @State barBottomMargin: number = TAB_BAR_BOTTOM_MARGIN;
   // 从设置等二级页面返回首页时递增，供 MinePage 重新检查是否有待播放的新信掉落动画。
   @State private routeResumeTick: number = 0;
+  /** 页面处于前台；退后台或二级页覆盖时关闭碰一碰分享监听。 */
+  @State private appPageVisible: boolean = true;
   // 导航指示区高度（组件树 provider：MinePage/RefreshableList @Consume 消费）。
   @Provide navigationIndicatorHeight: number = 0;
   // 图片预览会话标记（AppStorage）：PhotoPreview 打开时递增置位，关闭复位 0。
@@ -61,6 +64,8 @@ struct Index {
   @StorageLink(KEY_PREVIEW_SESSION) @Watch('onPreviewSessionChange') previewSession: number = 0;
   /** 系统分享图片到达时切回首页，方便看到导入结果。 */
   @StorageLink(KEY_SHARE_IMPORT_TICK) @Watch('onShareImportTickChange') shareImportTick: number = 0;
+  /** 文件管理器「打开方式」传入驿光文件时切到时光页，由 MinePage 消费导入/恢复。 */
+  @StorageLink(KEY_OPEN_FILE_IMPORT_TICK) @Watch('onOpenFileImportTickChange') openFileImportTick: number = 0;
   /** 桌面卡片点击信号：切到时光页签，MinePage 再切到日历栏。 */
   @StorageLink(KEY_WIDGET_NAV_TICK) @Watch('onWidgetNavTickChange') widgetNavTick: number = 0;
 
@@ -72,6 +77,19 @@ struct Index {
       } catch (err) {
         console.info(`[Index] switch home for shared images failed: ${JSON.stringify(err)}`);
       }
+    }
+  }
+
+  private onOpenFileImportTickChange(): void {
+    const target: number = this.timeTabIndex();
+    this.clearTabDoubleTapTimer();
+    if (this.currentIndex !== target) {
+      this.currentIndex = target;
+    }
+    try {
+      this.hdsController.changeIndex(target);
+    } catch (err) {
+      console.info(`[Index] switch time for opened file failed: ${JSON.stringify(err)}`);
     }
   }
 
@@ -103,8 +121,13 @@ struct Index {
   }
 
   onPageShow(): void {
+    this.appPageVisible = true;
     this.routeResumeTick++;
     this.handleWidgetOpenFromCard();
+  }
+
+  onPageHide(): void {
+    this.appPageVisible = false;
   }
 
   private onPreviewSessionChange(_propName: string): void {
@@ -165,6 +188,9 @@ struct Index {
   aboutToAppear(): void {
     this.handleFirstLaunchOpenMailbox();
     this.handleWidgetOpenFromCard();
+    if (this.openFileImportTick > 0) {
+      this.onOpenFileImportTickChange();
+    }
     this.initWindow();
   }
 
@@ -392,6 +418,7 @@ struct Index {
             scrollTopRequest: this.scrollTopRequests[this.timeTabIndex()],
             pageActive: this.currentIndex === this.timeTabIndex(),
             routeResumeTick: this.routeResumeTick,
+            appVisible: this.appPageVisible,
             mailboxSelecting: $timeMailboxSelecting
           })
         }

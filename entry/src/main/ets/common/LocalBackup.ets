@@ -10,6 +10,8 @@ import { TravelPhoto, loadPhotos, parsePhotoIndex } from './TravelLibrary';
 import { loadLettersWithPhotoMigration, sanitizeLetterDirName } from './LetterPhotoStore';
 import { KEY_MAILBOX_NAME } from './MailboxName';
 import { KEY_PREVIEW_LONG_TAKE } from './PreviewBackdrop';
+import { KEY_AGENT_REMINDER_ENABLED } from './AgentReminder';
+import { KEY_COLLECTION_DEFAULT_TAB, normalizeCollectionDefaultTab } from './CollectionDefault';
 
 const PREF_NAME: string = 'my_app_settings';
 const KEY_TIME_LETTERS: string = 'time_letters';
@@ -31,7 +33,7 @@ const KEY_WRITE_FAB_LEFT: string = 'mailboxWriteFabLeft';
 const KEY_WRITE_FAB_BOTTOM: string = 'mailboxWriteFabBottom';
 
 export const BACKUP_FORMAT_VERSION: number = 1;
-export const BACKUP_EXTENSION: string = '.yiguang';
+export const BACKUP_EXTENSION: string = '.yiguangbackup';
 export const BACKUP_MANIFEST_FILE: string = 'manifest.json';
 export const BACKUP_PREFERENCES_FILE: string = 'preferences.json';
 export const BACKUP_TRAVEL_DIR: string = 'travel_photos';
@@ -147,6 +149,8 @@ export interface BackupSettings {
   mailboxWriteFabLeft?: number;
   mailboxWriteFabBottom?: number;
   mailboxName?: string;
+  agentReminderEnabled?: boolean;
+  collectionDefaultTab?: string;
 }
 
 export interface BackupPreferences {
@@ -269,6 +273,10 @@ function normalizeSettings(raw: BackupSettings): BackupSettings {
   if (raw.mailboxWriteFabLeft !== undefined) settings.mailboxWriteFabLeft = raw.mailboxWriteFabLeft;
   if (raw.mailboxWriteFabBottom !== undefined) settings.mailboxWriteFabBottom = raw.mailboxWriteFabBottom;
   if (raw.mailboxName !== undefined) settings.mailboxName = raw.mailboxName;
+  if (raw.agentReminderEnabled !== undefined) settings.agentReminderEnabled = raw.agentReminderEnabled;
+  if (raw.collectionDefaultTab !== undefined) {
+    settings.collectionDefaultTab = normalizeCollectionDefaultTab(raw.collectionDefaultTab);
+  }
   return settings;
 }
 
@@ -328,6 +336,12 @@ function validateSettings(settings: BackupSettings): BackupSettings {
     throw new Error('Invalid backup settings');
   }
   if (settings.mailboxName !== undefined && typeof settings.mailboxName !== 'string') {
+    throw new Error('Invalid backup settings');
+  }
+  if (settings.agentReminderEnabled !== undefined && typeof settings.agentReminderEnabled !== 'boolean') {
+    throw new Error('Invalid backup settings');
+  }
+  if (settings.collectionDefaultTab !== undefined && typeof settings.collectionDefaultTab !== 'string') {
     throw new Error('Invalid backup settings');
   }
   return normalizeSettings(settings);
@@ -651,6 +665,10 @@ function readBackupSettings(pref: preferences.Preferences): BackupSettings {
   if (writeFabBottom !== undefined && writeFabBottom >= 0) settings.mailboxWriteFabBottom = writeFabBottom;
   const mailboxName: string | undefined = readStringValue(pref, KEY_MAILBOX_NAME);
   if (mailboxName !== undefined) settings.mailboxName = mailboxName;
+  const agentReminderEnabled: boolean | undefined = readBooleanValue(pref, KEY_AGENT_REMINDER_ENABLED);
+  if (agentReminderEnabled !== undefined) settings.agentReminderEnabled = agentReminderEnabled;
+  const collectionDefaultTab: string | undefined = readStringValue(pref, KEY_COLLECTION_DEFAULT_TAB);
+  if (collectionDefaultTab !== undefined) settings.collectionDefaultTab = collectionDefaultTab;
   return settings;
 }
 
@@ -695,6 +713,8 @@ function writeBackupSettings(pref: preferences.Preferences, settings: BackupSett
   writeOptionalNumber(pref, KEY_WRITE_FAB_LEFT, settings.mailboxWriteFabLeft);
   writeOptionalNumber(pref, KEY_WRITE_FAB_BOTTOM, settings.mailboxWriteFabBottom);
   writeOptionalString(pref, KEY_MAILBOX_NAME, settings.mailboxName);
+  writeOptionalBoolean(pref, KEY_AGENT_REMINDER_ENABLED, settings.agentReminderEnabled);
+  writeOptionalString(pref, KEY_COLLECTION_DEFAULT_TAB, settings.collectionDefaultTab);
 }
 
 function capturePrefSnapshot(pref: preferences.Preferences): RestorePrefSnapshot {
@@ -859,7 +879,8 @@ async function rollbackIncrementalCreatedFiles(createdFiles: string[], createdDi
 }
 
 function backupFileFilter(context: common.UIAbilityContext, withZip: boolean): string {
-  const suffixes: string = withZip ? BACKUP_EXTENSION + ',.zip' : BACKUP_EXTENSION;
+  // 恢复时兼容旧版 .yiguang 备份包与 .zip；导出只使用新后缀 .yiguangbackup。
+  const suffixes: string = withZip ? BACKUP_EXTENSION + ',.yiguang,.zip' : BACKUP_EXTENSION;
   try {
     const desc: string = context.resourceManager.getStringSync($r('app.string.backup_file_type').id);
     return desc.length > 0 ? desc + '|' + suffixes : suffixes;
@@ -1074,24 +1095,9 @@ async function verifyExtractedFiles(rootDir: string, files: BackupFileEntry[]): 
   }
 }
 
-/**
- * 选择并校验本地备份文件：复制到缓存、解压、解析 manifest/preferences 并校验文件完整性。
- * 用户取消选择返回 undefined；校验失败抛出异常并清理临时目录。
- */
-export async function chooseAndPrepareBackupRestore(context: common.UIAbilityContext,
-  onProgress?: BackupProgressCallback): Promise<BackupRestoreSession | undefined> {
-  const options: picker.DocumentSelectOptions = new picker.DocumentSelectOptions();
-  options.maxSelectNumber = 1;
-  options.fileSuffixFilters = [backupFileFilter(context, true)];
-  let uris: string[] = [];
-  try {
-    uris = await new picker.DocumentViewPicker(context).select(options);
-  } catch {
-    return undefined;
-  }
-  if (uris.length === 0) {
-    return undefined;
-  }
+/** 按指定 URI 复制、解压并校验本地备份，返回可交给恢复选项页的会话（不修改当前数据）。 */
+export async function prepareBackupRestoreFromUri(context: common.UIAbilityContext, uri: string,
+  onProgress?: BackupProgressCallback): Promise<BackupRestoreSession> {
   const stamp: number = Date.now();
   const workspaceDir: string = context.cacheDir + '/backup_restore_' + stamp.toString();
   const zipPath: string = workspaceDir + '/backup.zip';
@@ -1099,7 +1105,7 @@ export async function chooseAndPrepareBackupRestore(context: common.UIAbilityCon
   try {
     onProgress?.('reading');
     await ensureDir(workspaceDir);
-    await copyFileToUri(uris[0], zipPath);
+    await copyFileToUri(uri, zipPath);
     onProgress?.('verifying');
     await ensureDir(extractDir);
     await zlib.decompressFile(zipPath, extractDir);
@@ -1124,6 +1130,27 @@ export async function chooseAndPrepareBackupRestore(context: common.UIAbilityCon
     await removePathQuietly(workspaceDir);
     throw new Error('Backup verification failed');
   }
+}
+
+/**
+ * 选择并校验本地备份文件：复制到缓存、解压、解析 manifest/preferences 并校验文件完整性。
+ * 用户取消选择返回 undefined；校验失败抛出异常并清理临时目录。
+ */
+export async function chooseAndPrepareBackupRestore(context: common.UIAbilityContext,
+  onProgress?: BackupProgressCallback): Promise<BackupRestoreSession | undefined> {
+  const options: picker.DocumentSelectOptions = new picker.DocumentSelectOptions();
+  options.maxSelectNumber = 1;
+  options.fileSuffixFilters = [backupFileFilter(context, true)];
+  let uris: string[] = [];
+  try {
+    uris = await new picker.DocumentViewPicker(context).select(options);
+  } catch {
+    return undefined;
+  }
+  if (uris.length === 0) {
+    return undefined;
+  }
+  return prepareBackupRestoreFromUri(context, uris[0], onProgress);
 }
 
 async function applyRestore(context: common.UIAbilityContext, session: BackupRestoreSession,

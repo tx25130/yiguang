@@ -350,7 +350,7 @@ export default function localBackupTest() {
       expect(isSafeBackupRelativePath('travel_photos//a.jpg')).assertFalse();
       expect(isSafeBackupRelativePath('travel_photos/a\\b.jpg')).assertFalse();
       const name: string = buildBackupFileName(new Date(2026, 11, 26, 9, 5, 7));
-      expect(name === 'yiguang_backup_20261226_090507.yiguang').assertTrue();
+      expect(name === 'yiguang_backup_20261226_090507.yiguangbackup').assertTrue();
     })
   })
 }

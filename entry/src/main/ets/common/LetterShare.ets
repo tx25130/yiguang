@@ -474,6 +474,27 @@ async function uniqueImportDestination(filesDir: string, relativePath: string): 
   }
 }
 
+/**
+ * 选择并导入分享来的信件包：选择文件后复用 importLetterSharePackageFromUri。
+ * 用户取消选择返回 undefined。
+ */
+export async function chooseAndImportLetterSharePackage(context: common.UIAbilityContext,
+  now: number = Date.now()): Promise<LetterShareImportResult | undefined> {
+  const options: picker.DocumentSelectOptions = new picker.DocumentSelectOptions();
+  options.maxSelectNumber = 1;
+  options.fileSuffixFilters = [letterShareFileFilter(context)];
+  let uris: string[] = [];
+  try {
+    uris = await new picker.DocumentViewPicker(context).select(options);
+  } catch {
+    return undefined;
+  }
+  if (uris.length === 0) {
+    return undefined;
+  }
+  return importLetterSharePackageFromUri(context, uris[0], now);
+}
+
 function letterShareFileFilter(context: common.UIAbilityContext): string {
   const suffixes: string = LETTER_SHARE_EXTENSION + ',.zip';
   try {
@@ -568,23 +589,12 @@ export async function exportLetterSharePackage(context: common.UIAbilityContext,
 }
 
 /**
- * 选择并导入分享来的信件包：校验压缩包与信件/附图，跳过重复 ID，
+ * 按指定 URI 导入信件分享包：校验压缩包与信件/附图，跳过重复 ID，
  * 按开启时间确定等待中/已抵达（未读待开启）/草稿，复制附图并一次写入信箱。
+ * 供文件选择器与系统「打开方式」直接传入 URI 复用。
  */
-export async function chooseAndImportLetterSharePackage(context: common.UIAbilityContext,
-  now: number = Date.now()): Promise<LetterShareImportResult | undefined> {
-  const options: picker.DocumentSelectOptions = new picker.DocumentSelectOptions();
-  options.maxSelectNumber = 1;
-  options.fileSuffixFilters = [letterShareFileFilter(context)];
-  let uris: string[] = [];
-  try {
-    uris = await new picker.DocumentViewPicker(context).select(options);
-  } catch {
-    return undefined;
-  }
-  if (uris.length === 0) {
-    return undefined;
-  }
+export async function importLetterSharePackageFromUri(context: common.UIAbilityContext, uri: string,
+  now: number = Date.now()): Promise<LetterShareImportResult> {
   const stamp: number = Date.now();
   const workspaceDir: string = context.cacheDir + '/letter_share_import_' + stamp.toString();
   const zipPath: string = workspaceDir + '/package.zip';
@@ -592,7 +602,7 @@ export async function chooseAndImportLetterSharePackage(context: common.UIAbilit
   try {
     await ensureDir(workspaceDir);
     await ensureDir(extractDir);
-    await copyFileFromUri(uris[0], zipPath);
+    await copyFileFromUri(uri, zipPath);
     await zlib.decompressFile(zipPath, extractDir);
     const rootDir: string = await resolveExtractedRoot(extractDir);
     const manifestPath: string = rootDir + '/' + LETTER_SHARE_MANIFEST_FILE;

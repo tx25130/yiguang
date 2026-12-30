@@ -1,0 +1,12 @@
+{
+  "UniformDataTypeDeclarations": [
+    {
+      "TypeId": "com.tx.yiguang.archive",
+      "BelongingToTypes": ["general.file"],
+      "FilenameExtensions": [".yiguangbackup", ".yiguangletter", ".yiguang"],
+      "MIMETypes": ["application/x-yiguang"],
+      "Description": "驿光信件分享包或本地备份文件",
+      "ReferenceURL": ""
+    }
+  ]
+}

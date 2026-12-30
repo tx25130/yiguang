@@ -16,12 +16,6 @@ export interface KnownIssueGroup {
 export function getKnownIssueGroups(): KnownIssueGroup[] {
   const discover: KnownIssue[] = [];
   discover.push({
-    key: 'hero_animation',
-    title: $r('app.string.settings_notes_issue_hero_animation'),
-    detail: $r('app.string.settings_notes_issue_hero_animation_detail'),
-    fixed: false
-  });
-  discover.push({
     key: 'discover_map',
     title: $r('app.string.settings_notes_issue_discover_map'),
     detail: $r('app.string.settings_notes_issue_discover_map_detail'),
@@ -58,19 +52,7 @@ export function getKnownIssueGroups(): KnownIssueGroup[] {
     detail: $r('app.string.settings_notes_issue_letter_share_detail'),
     fixed: false
   });
-  time.push({
-    key: 'agent_notification',
-    title: $r('app.string.settings_notes_issue_agent_notification'),
-    detail: $r('app.string.settings_notes_issue_agent_notification_detail'),
-    fixed: false
-  });
   const ungrouped: KnownIssue[] = [];
-  ungrouped.push({
-    key: 'tap_share_mail',
-    title: $r('app.string.settings_notes_issue_tap_share_mail'),
-    detail: $r('app.string.settings_notes_issue_tap_share_mail_detail'),
-    fixed: false
-  });
   ungrouped.push({
     key: 'scan',
     title: $r('app.string.settings_notes_issue_scan'),

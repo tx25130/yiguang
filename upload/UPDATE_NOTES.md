@@ -2,6 +2,45 @@
 
 > 规则：每次构建 `.app` 复制到 `upload/` 时，文件名必须带版本号：`yiguang-release-signed-v<versionName>.app`（如 `yiguang-release-signed-v1.3.4.app`），保留各版本区分；并在文件顶部追加一节，说明本次相对**上一个 `.app`** 的变化。
 
+## v3.0.1（相对上一个 `.app`：v3.0.0）
+
+### 包信息
+
+| 项目 | 上一个 `.app`（v3.0.0） | 当前 `.app`（v3.0.1） |
+| :--- | :--- | :--- |
+| 文件 | `upload/yiguang-release-signed-v3.0.0.app` | `upload/yiguang-release-signed-v3.0.1.app` |
+| versionName / versionCode | `3.0.0` / `3000000` | `3.0.1` / `3000001` |
+| 大小 | 27,426,457 bytes | 27,454,770 bytes（+28,313 bytes，约 +0.10%） |
+| SHA-256 | `3bf8b9d7e041e24bd251a1ac2b0eee9065acdad839957828e89b0c4921fb50e5` | `4c997a06c1a939d83de28a218b937692d977c95891fa534368e3b28e5d8fa3eb` |
+| 构建时间 | 2026-12-31 04:27 | 2027-01-01 03:14 |
+
+### 更新内容
+
+1. **系统日历全量读取接入**
+   - 新增声明受限权限 `ohos.permission.READ_WHOLE_CALENDAR`，授权后可读取驿光与系统/其他应用创建的日程并在应用内「时光 → 日历」显示。
+   - 桌面卡片缓存同步所有可读日历的只读日程，按 `calendarId + eventId + 实例开始时间` 去重，兼容旧缓存；创建/删除日程仍只操作驿光账户。
+2. **节假日日程过滤**
+   - 新增统一节假日日历识别（`type=holiday` / `CN + 常用节假日`）：桌面日程卡片与应用内「时光 → 日历」均不再展示「元旦」等常用节假日日程；个人/其他系统日历与驿光日程保留。
+3. **卡片刷新自动同步系统日历**
+   - `YiguangFormAbility` 在 `onAddForm` / `onCastToNormalForm` / `onUpdateForm` 中异步同步系统日历并刷新所有已注册卡片；不打开驿光时也可随卡片下一次定时刷新收录系统日历新建日程。
+4. **新增 1×2 单色锁屏卡片**
+   - 新增 `home_card_lock_1x2`（`renderingMode: singleColor`、`1*2`、透明单色风格），复用桌面 1×2 的日程/今日信件数据与点击进入「时光 → 日历」动作；桌面两张卡片保持不变。
+5. **信件到达代理提醒优化**
+   - 移除通知底部「知道了」关闭按钮及对应文案，仅保留标题与正文。
+   - 点击代理通知直接打开驿光并定位到「时光 → 信箱」（支持冷启动与热启动）。
+6. **测试与版本升级**
+   - `HomeCardTest` 扩充至 11 用例（跨日历缓存解析/去重、节假日日历识别、通知信箱跳转参数）。
+   - `AppScope/app.json5` 升级为 `versionName: "3.0.1"`、`versionCode: 3000001`；`docs/ARCHITECTURE.md` 同步 3.0.1。
+
+### 权限与能力变化
+
+- 新增权限声明：`ohos.permission.READ_WHOLE_CALENDAR`（受限 ACL，需 AGC 审批并使签名 Profile 包含对应 ACL）。
+- 新增锁屏卡片 form 配置（`renderingMode: singleColor`）；未新增依赖或模块。
+
+### 签署与兼容
+
+- 与上一个 `.app` 使用同一发布签名证书配置（使用包含日历全量读取 ACL 的新发布 Profile）；包名仍为 `com.tx.yiguang`；SDK / modelVersion 仍为 `26.0.0`；预览图 `preview_image/` 按规则未更新。
+
 ## v3.0.0（相对上一个 `.app`：v2.3.0）
 
 ### 包信息

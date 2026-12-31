@@ -1,5 +1,6 @@
 import { abilityAccessCtrl, bundleManager, common, Permissions } from '@kit.AbilityKit';
 import { calendarManager } from '@kit.CalendarKit';
+import { isHolidayCalendar } from './HolidayCalendar';
 
 // 普通权限 READ_CALENDAR 仅能读取本应用创建的日程；读取系统日历/其他应用创建的日程需要受限权限
 // READ_WHOLE_CALENDAR（system_basic，需 AGC ACL 审批并写入签名 Profile）。
@@ -45,7 +46,7 @@ export interface SystemCalendarEvent {
   location: string;
 }
 
-function hasPermission(context: common.UIAbilityContext, permission: Permissions): boolean {
+function hasPermission(context: common.Context, permission: Permissions): boolean {
   try {
     const bundleInfo = bundleManager.getBundleInfoForSelfSync(
       bundleManager.BundleFlag.GET_BUNDLE_INFO_WITH_APPLICATION
@@ -59,16 +60,16 @@ function hasPermission(context: common.UIAbilityContext, permission: Permissions
   }
 }
 
-export function hasWholeCalendarReadPermission(context: common.UIAbilityContext): boolean {
+export function hasWholeCalendarReadPermission(context: common.Context): boolean {
   return hasPermission(context, CALENDAR_READ_WHOLE_PERMISSION);
 }
 
-export function isCalendarReadPermissionGranted(context: common.UIAbilityContext): boolean {
+export function isCalendarReadPermissionGranted(context: common.Context): boolean {
   return hasPermission(context, CALENDAR_READ_WHOLE_PERMISSION) ||
     hasPermission(context, CALENDAR_READ_PERMISSION);
 }
 
-export function isCalendarWritePermissionGranted(context: common.UIAbilityContext): boolean {
+export function isCalendarWritePermissionGranted(context: common.Context): boolean {
   return hasPermission(context, CALENDAR_WRITE_PERMISSION);
 }
 
@@ -141,6 +142,9 @@ export async function loadSystemCalendarEvents(context: common.UIAbilityContext,
     try {
       const account: calendarManager.CalendarAccount = calendar.getAccount();
       const accountName: string = typeof account.name === 'string' ? account.name : '';
+      if (isHolidayCalendar(accountName, String(account.type), account.displayName ?? '')) {
+        continue;
+      }
       const calendarName: string = account.displayName !== undefined && account.displayName.length > 0 ?
         account.displayName : accountName;
       const events: calendarManager.Event[] = await calendar.queryEventInstances(startTime, endTime);

@@ -2186,10 +2186,6 @@
       "value": "你封存的信件已到开启时间，点击查看"
     },
     {
-      "name": "letter_reminder_close",
-      "value": "知道了"
-    },
-    {
       "name": "reason_write_calendar",
       "value": "用于在驿光中创建日程并写入系统日历"
     },
@@ -2208,6 +2204,10 @@
     {
       "name": "widget_display_name_1x2_glass",
       "value": "驿光日程与信件（1×2 玻璃）"
+    },
+    {
+      "name": "widget_lock_display_name_1x2",
+      "value": "驿光日程与信件（锁屏 1×2）"
     },
     {
       "name": "card_schedule_empty",

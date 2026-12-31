@@ -5,24 +5,34 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import {
   YIGUANG_CALENDAR_ACCOUNT_NAME,
   deleteYiguangSystemCalendarEvent,
+  hasWholeCalendarReadPermission,
   isCalendarReadPermissionGranted,
   normalizeAllDayEventRange
 } from './SystemCalendar';
+import { isHolidayCalendar } from './HolidayCalendar';
 
 const DOMAIN: number = 0x0000;
 const TAG: string = 'ScheduleStore';
 const PREF_NAME: string = 'my_app_settings';
 const KEY_SCHEDULES: string = 'yiguangSchedules';
 const CALENDAR_DISPLAY_NAME: string = '驿光';
-const SYNC_FUTURE_DAYS: number = 730;
+/** 卡片只展示今日与未来 7 个自然日内的日程，同步查询覆盖到第 8 天零点。 */
+const SYNC_FUTURE_DAYS: number = 8;
 
-/** 驿光创建的本地日程缓存项（真实数据同时写入系统日历）。 */
+/** 桌面日程卡片缓存项（驿光账户日程或其他可读日历的只读日程）。 */
 export interface YiguangSchedule {
   id: number;
+  /** 来源系统日历 ID；跨日历同日历事件 ID 可能相同，用于去重与删除兜底隔离。 */
+  calendarId?: number;
   title: string;
   startTime: number;
   endTime: number;
   isAllDay: boolean;
+}
+
+/** 单个日程实例的缓存去重键：日历 + 事件 + 本次实例开始时间。 */
+export function scheduleCacheKey(calendarId: number, eventId: number, startTime: number): string {
+  return calendarId.toString() + ':' + eventId.toString() + ':' + startTime.toString();
 }
 
 /** 日程提醒选项 key，对应系统日历「添加提醒」预设（好记且便于持久化/测试）。 */
@@ -127,12 +137,15 @@ function sortSchedules(list: YiguangSchedule[]): YiguangSchedule[] {
     if (a.endTime !== b.endTime) {
       return a.endTime - b.endTime;
     }
-    return a.id - b.id;
+    if (a.id !== b.id) {
+      return a.id - b.id;
+    }
+    return (a.calendarId ?? 0) - (b.calendarId ?? 0);
   });
   return result;
 }
 
-/** 解析本地日程缓存；非法/损坏数据返回空列表。 */
+/** 解析本地日程缓存；非法/损坏数据返回空列表（兼容旧版无 calendarId 的缓存项）。 */
 export function parseScheduleList(raw: string): YiguangSchedule[] {
   try {
     const parsed: YiguangSchedule[] = JSON.parse(raw) as YiguangSchedule[];
@@ -144,16 +157,22 @@ export function parseScheduleList(raw: string): YiguangSchedule[] {
       if (!item || typeof item !== 'object' || typeof item.id !== 'number' || !Number.isFinite(item.id) ||
         typeof item.title !== 'string' || typeof item.startTime !== 'number' || !Number.isFinite(item.startTime) ||
         typeof item.endTime !== 'number' || !Number.isFinite(item.endTime) ||
-        typeof item.isAllDay !== 'boolean') {
+        typeof item.isAllDay !== 'boolean' ||
+        (item.calendarId !== undefined &&
+          (typeof item.calendarId !== 'number' || !Number.isFinite(item.calendarId)))) {
         continue;
       }
-      result.push({
+      const entry: YiguangSchedule = {
         id: item.id,
         title: item.title,
         startTime: item.startTime,
         endTime: item.endTime > item.startTime ? item.endTime : item.startTime + 1,
         isAllDay: item.isAllDay
-      });
+      };
+      if (typeof item.calendarId === 'number') {
+        entry.calendarId = item.calendarId;
+      }
+      result.push(entry);
     }
     return sortSchedules(result);
   } catch {
@@ -228,46 +247,75 @@ function startOfDay(now: number): number {
 }
 
 /**
- * 从系统日历同步本应用创建的日程到本地缓存（供桌面卡片读取）。
- * 未授予 READ_CALENDAR 时返回 false 且不改动缓存。
+ * 从系统日历同步日程到本地缓存（供桌面卡片读取）：
+ * 已授予 READ_WHOLE_CALENDAR 时收录全部可读日历的只读日程；否则仅收录驿光账户日程。
+ * 未授予任何日历读权限时返回 false 且不改动缓存。
  */
-export async function syncSchedulesFromCalendar(context: common.UIAbilityContext): Promise<boolean> {
+export async function syncSchedulesFromCalendar(context: common.Context): Promise<boolean> {
   if (!isCalendarReadPermissionGranted(context)) {
     return false;
   }
   try {
-    const calendar: calendarManager.Calendar | undefined = await findYiguangCalendar(context);
-    if (calendar === undefined) {
-      saveCachedSchedules(context, []);
-      return true;
-    }
-    const now: number = Date.now();
-    const events: calendarManager.Event[] = await calendar.queryEventInstances(startOfDay(now), scheduleRangeEnd(now));
-    const list: YiguangSchedule[] = [];
-    for (const event of events) {
-      if (event.id === undefined || !Number.isFinite(event.startTime) || !Number.isFinite(event.endTime)) {
-        continue;
-      }
-      const isAllDay: boolean = event.isAllDay === true;
-      let startTime: number = typeof event.instanceStartTime === 'number' ? event.instanceStartTime : event.startTime;
-      let endTime: number = typeof event.instanceEndTime === 'number' ? event.instanceEndTime : event.endTime;
-      if (!Number.isFinite(startTime) || !Number.isFinite(endTime)) {
-        continue;
-      }
-      if (isAllDay) {
-        const normalized: number[] = normalizeAllDayEventRange(startTime, endTime);
-        startTime = normalized[0];
-        endTime = normalized[1];
-      } else if (endTime <= startTime) {
-        endTime = startTime + 1;
-      }
-      list.push({
-        id: event.id,
-        title: typeof event.title === 'string' ? event.title.trim() : '',
-        startTime: startTime,
-        endTime: endTime,
-        isAllDay: isAllDay
+    const manager: calendarManager.CalendarManager = calendarManager.getCalendarManager(context);
+    const allCalendars: calendarManager.Calendar[] = await manager.getAllCalendars();
+    const readAll: boolean = hasWholeCalendarReadPermission(context);
+    const calendars: calendarManager.Calendar[] = readAll ? allCalendars : allCalendars.filter(
+      (calendar: calendarManager.Calendar): boolean => {
+        try {
+          return calendar.getAccount().name === YIGUANG_CALENDAR_ACCOUNT_NAME;
+        } catch {
+          return false;
+        }
       });
+    const now: number = Date.now();
+    const start: number = startOfDay(now);
+    const end: number = scheduleRangeEnd(now);
+    const list: YiguangSchedule[] = [];
+    const seen: Set<string> = new Set<string>();
+    for (const calendar of calendars) {
+      try {
+        const account: calendarManager.CalendarAccount = calendar.getAccount();
+        if (isHolidayCalendar(account.name, String(account.type), account.displayName ?? '')) {
+          continue;
+        }
+        const events: calendarManager.Event[] = await calendar.queryEventInstances(start, end);
+        for (const event of events) {
+          if (event.id === undefined || !Number.isFinite(event.startTime) || !Number.isFinite(event.endTime)) {
+            continue;
+          }
+          const isAllDay: boolean = event.isAllDay === true;
+          let startTime: number = typeof event.instanceStartTime === 'number' ?
+            event.instanceStartTime : event.startTime;
+          let endTime: number = typeof event.instanceEndTime === 'number' ?
+            event.instanceEndTime : event.endTime;
+          if (!Number.isFinite(startTime) || !Number.isFinite(endTime)) {
+            continue;
+          }
+          if (isAllDay) {
+            const normalized: number[] = normalizeAllDayEventRange(startTime, endTime);
+            startTime = normalized[0];
+            endTime = normalized[1];
+          } else if (endTime <= startTime) {
+            endTime = startTime + 1;
+          }
+          const key: string = scheduleCacheKey(calendar.id, event.id, startTime);
+          if (seen.has(key)) {
+            continue;
+          }
+          seen.add(key);
+          list.push({
+            id: event.id,
+            calendarId: calendar.id,
+            title: typeof event.title === 'string' ? event.title.trim() : '',
+            startTime: startTime,
+            endTime: endTime,
+            isAllDay: isAllDay
+          });
+        }
+      } catch (err) {
+        // 单个日历不可读时跳过，不影响其它日历同步。
+        console.info(`[ScheduleStore] skip unreadable calendar ${calendar.id}: ${JSON.stringify(err)}`);
+      }
     }
     saveCachedSchedules(context, list);
     return true;
@@ -310,6 +358,7 @@ export async function createScheduleEvent(context: common.UIAbilityContext,
   }
   const created: YiguangSchedule = {
     id: eventId,
+    calendarId: calendar.id,
     title: title,
     startTime: input.startTime,
     endTime: input.endTime,
@@ -338,7 +387,8 @@ export async function deleteYiguangSchedule(context: common.UIAbilityContext, ca
   if (!synced) {
     const current: YiguangSchedule[] = loadCachedSchedules(context);
     const remaining: YiguangSchedule[] = current.filter(
-      (item: YiguangSchedule): boolean => item.id !== eventId);
+      (item: YiguangSchedule): boolean => !(item.id === eventId &&
+        (item.calendarId === undefined || item.calendarId === calendarId)));
     if (remaining.length !== current.length) {
       saveCachedSchedules(context, remaining);
     }

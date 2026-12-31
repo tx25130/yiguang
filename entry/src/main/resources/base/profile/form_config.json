@@ -42,6 +42,24 @@
       "supportDimensions": [
         "1*2"
       ]
+    },
+    {
+      "name": "home_card_lock_1x2",
+      "displayName": "$string:widget_lock_display_name_1x2",
+      "description": "$string:widget_desc",
+      "src": "./ets/widget/pages/YiguangLockScreenCard.ets",
+      "uiSyntax": "arkts",
+      "isDynamic": true,
+      "isDefault": false,
+      "colorMode": "auto",
+      "updateEnabled": true,
+      "multiScheduledUpdateTime": "00:00,08:00,12:00,14:00,16:00,18:00,22:00",
+      "updateDuration": 1,
+      "renderingMode": "singleColor",
+      "defaultDimension": "1*2",
+      "supportDimensions": [
+        "1*2"
+      ]
     }
   ]
 }

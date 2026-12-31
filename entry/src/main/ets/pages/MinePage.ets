@@ -77,6 +77,7 @@ import {
 } from '../common/ScheduleStore';
 import { refreshHomeCardForms } from '../common/HomeCard';
 import { KEY_WIDGET_NAV_TICK, KEY_WIDGET_CALENDAR_HANDLED_TICK } from '../common/WidgetRoute';
+import { KEY_REMINDER_MAILBOX_NAV_TICK, KEY_REMINDER_MAILBOX_HANDLED_TICK } from '../common/ReminderRoute';
 
 const INACTIVE_TITLE_OPACITY: number = 0.58;
 const MAILBOX_COVER_ASPECT_RATIO: number = 16 / 9;
@@ -140,6 +141,9 @@ export struct MinePage {
   @State private mailboxBusy: boolean = false;
   /** 桌面卡片点击信号：切到日历栏，同一次请求只处理一次。 */
   @StorageLink(KEY_WIDGET_NAV_TICK) @Watch('onWidgetNavTickChange') widgetNavTick: number = 0;
+  /** 代理通知点击信号：切到信箱栏，同一次请求只处理一次。 */
+  @StorageLink(KEY_REMINDER_MAILBOX_NAV_TICK) @Watch('onReminderMailboxNavTickChange')
+  reminderMailboxNavTick: number = 0;
   @State private panelKind: string = 'paper';
   @State private statusBarHeight: number = 0;
   @State private now: number = Date.now();
@@ -229,6 +233,7 @@ export struct MinePage {
     this.reload();
     this.scheduleOpenFileConsume(0);
     this.handleWidgetOpenFromCard();
+    this.handleOpenReminderMailbox();
     this.loadStatusBarHeight();
     this.bindKeyboardHeight();
     this.loadWriteFabState();
@@ -270,6 +275,39 @@ export struct MinePage {
 
   private onWidgetNavTickChange(): void {
     this.handleWidgetOpenFromCard();
+  }
+
+  private onReminderMailboxNavTickChange(): void {
+    this.handleOpenReminderMailbox();
+  }
+
+  /** 点击代理通知后切到信箱栏（column 0）；若首次构建前触发则同步 currentColumnIndex 使首帧生效。 */
+  private handleOpenReminderMailbox(): void {
+    if (this.reminderMailboxNavTick <= 0) {
+      return;
+    }
+    const handled: number = AppStorage.get<number>(KEY_REMINDER_MAILBOX_HANDLED_TICK) ?? 0;
+    if (this.reminderMailboxNavTick <= handled) {
+      return;
+    }
+    AppStorage.setOrCreate<number>(KEY_REMINDER_MAILBOX_HANDLED_TICK, this.reminderMailboxNavTick);
+    this.selectMailboxColumn();
+  }
+
+  private selectMailboxColumn(): void {
+    const target: number = 0;
+    const changed: boolean = this.currentColumnIndex !== target;
+    this.currentColumnIndex = target;
+    if (changed) {
+      try {
+        this.pageTabsController.changeIndex(target);
+      } catch {
+        // 首次构建前 controller 尚未绑定：currentColumnIndex 已置为信箱栏，initialIndex 使首帧即显示信箱。
+      }
+    }
+    if (this.pageActive && this.ready) {
+      this.checkMailboxReveal();
+    }
   }
 
   /** 桌面卡片点击后切到日历栏；若首次构建前触发则同步 currentColumnIndex 供 initialIndex 首帧生效。 */
@@ -776,6 +814,7 @@ export struct MinePage {
     this.checkMailboxReveal();
     this.syncLetterKnockShare();
     this.applyCreatedScheduleDay();
+    this.handleOpenReminderMailbox();
     if (this.pageActive && this.currentColumnIndex === 1) {
       this.syncSystemCalendarEvents(true).catch(() => {});
     }

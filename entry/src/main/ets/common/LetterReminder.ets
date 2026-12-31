@@ -3,6 +3,9 @@ import { notificationManager } from '@kit.NotificationKit';
 import { common } from '@kit.AbilityKit';
 import { TimeLetter, loadLetters } from './TimeLetter';
 import { AgentReminderTask, isAgentReminderEnabled } from './AgentReminder';
+import {
+  REMINDER_ROUTE_TIME_MAILBOX
+} from './ReminderRoute';
 
 const LETTER_REMINDER_GROUP_PREFIX: string = 'letter:';
 
@@ -49,13 +52,10 @@ function buildReminderRequest(context: common.UIAbilityContext,
       minute: target.getMinutes(),
       second: target.getSeconds()
     },
-    actionButton: [{
-      title: context.resourceManager.getStringSync($r('app.string.letter_reminder_close').id),
-      type: reminderAgentManager.ActionButtonType.ACTION_BUTTON_TYPE_CLOSE
-    }],
     wantAgent: {
       pkgName: context.abilityInfo.bundleName,
-      abilityName: context.abilityInfo.name
+      abilityName: context.abilityInfo.name,
+      parameters: { target: REMINDER_ROUTE_TIME_MAILBOX }
     },
     ringDuration: 0,
     title: context.resourceManager.getStringSync($r('app.string.letter_reminder_title').id),

@@ -7,8 +7,10 @@ import {
   selectHomeCardSchedules,
   todayArrivedLetters
 } from '../../../main/ets/common/HomeCard';
-import { parseScheduleList, YiguangSchedule } from '../../../main/ets/common/ScheduleStore';
+import { isHolidayCalendar } from '../../../main/ets/common/HolidayCalendar';
+import { parseScheduleList, scheduleCacheKey, YiguangSchedule } from '../../../main/ets/common/ScheduleStore';
 import { TimeLetter } from '../../../main/ets/common/TimeLetter';
+import { isTimeMailboxReminderTarget } from '../../../main/ets/common/ReminderRoute';
 import { isTimeCalendarWidgetTarget } from '../../../main/ets/common/WidgetRoute';
 
 function schedule(id: number, title: string, start: Date, end: Date, allDay: boolean = false): YiguangSchedule {
@@ -127,6 +129,27 @@ export default function homeCardTest() {
       expect(parseScheduleList('not-json').length === 0).assertTrue();
     })
 
+    it('keepsCrossCalendarScheduleIdsAndDedupesByCalendar', 0, () => {
+      const raw: string = '[' +
+        '{"id":7,"calendarId":10,"title":"系统日程","startTime":100,"endTime":200,"isAllDay":false},' +
+        '{"id":7,"calendarId":20,"title":"驿光日程","startTime":100,"endTime":200,"isAllDay":false},' +
+        '{"id":7,"calendarId":"bad","title":"坏数据","startTime":100,"endTime":200,"isAllDay":false}' +
+        ']';
+      const list: YiguangSchedule[] = parseScheduleList(raw);
+      expect(list.length === 2).assertTrue();
+      expect(list[0].calendarId === 10 && list[1].calendarId === 20).assertTrue();
+      expect(scheduleCacheKey(10, 7, 100) !== scheduleCacheKey(20, 7, 100)).assertTrue();
+      expect(scheduleCacheKey(10, 7, 100)).assertEqual('10:7:100');
+    })
+
+    it('recognizesHolidayCalendarAccounts', 0, () => {
+      expect(isHolidayCalendar('CN', 'holiday', '常用节假日')).assertTrue();
+      expect(isHolidayCalendar('CN', 'HOLIDAY', '')).assertTrue();
+      expect(isHolidayCalendar('CN', 'local', '常用节假日')).assertTrue();
+      expect(isHolidayCalendar('phone', 'local', 'Phone')).assertFalse();
+      expect(isHolidayCalendar('CN', 'local', '个人日历')).assertFalse();
+    })
+
     it('computesCompactMaxCharsFromActualCardWidth', 0, () => {
       expect(computeCompactMaxChars(150, true) === 8).assertTrue();
       expect(computeCompactMaxChars(150, false) === 11).assertTrue();
@@ -152,6 +175,14 @@ export default function homeCardTest() {
       expect(isTimeCalendarWidgetTarget(match)).assertTrue();
       expect(isTimeCalendarWidgetTarget(other)).assertFalse();
       expect(isTimeCalendarWidgetTarget(undefined)).assertFalse();
+    })
+
+    it('recognizesReminderMailboxTarget', 0, () => {
+      const match: Record<string, Object> = JSON.parse('{"target":"time_mailbox"}') as Record<string, Object>;
+      const other: Record<string, Object> = JSON.parse('{"target":"time_calendar"}') as Record<string, Object>;
+      expect(isTimeMailboxReminderTarget(match)).assertTrue();
+      expect(isTimeMailboxReminderTarget(other)).assertFalse();
+      expect(isTimeMailboxReminderTarget(undefined)).assertFalse();
     })
   })
 }

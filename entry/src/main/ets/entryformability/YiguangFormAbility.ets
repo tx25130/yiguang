@@ -2,15 +2,36 @@ import { FormExtensionAbility, formBindingData, formInfo, formProvider } from '@
 import { Want } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import {
-  buildHomeCardBindingData, loadHomeCardWidth, registerHomeCardFormId, removeHomeCardFormId,
-  saveHomeCardWidth
+  buildHomeCardBindingData, loadHomeCardWidth, refreshHomeCardForms, registerHomeCardFormId,
+  removeHomeCardFormId, saveHomeCardWidth
 } from '../common/HomeCard';
+import { syncSchedulesFromCalendar } from '../common/ScheduleStore';
 
 const DOMAIN: number = 0x0000;
 const TAG: string = 'YiguangFormAbility';
 
 /** 桌面卡片「驿光日程与信件」提供方：创建/刷新/删除卡片生命周期。 */
 export default class YiguangFormAbility extends FormExtensionAbility {
+  private calendarSyncing: boolean = false;
+
+  /** 卡片定时刷新时先同步系统日历缓存，再重绘所有已注册卡片；不打开驿光也能收录系统日历新建日程。 */
+  private syncCalendarAndRefreshForms(): void {
+    if (this.calendarSyncing) {
+      return;
+    }
+    this.calendarSyncing = true;
+    syncSchedulesFromCalendar(this.context).then((synced: boolean): Promise<void> | void => {
+      if (!synced) {
+        return;
+      }
+      hilog.info(DOMAIN, TAG, 'calendar synced for forms');
+      return refreshHomeCardForms(this.context);
+    }).catch((err: Error) => {
+      hilog.warn(DOMAIN, TAG, 'calendar sync for forms failed: %{public}s', JSON.stringify(err));
+    }).finally(() => {
+      this.calendarSyncing = false;
+    });
+  }
   private updateWithWidth(formId: string, widthVp: number): void {
     try {
       saveHomeCardWidth(this.context, formId, widthVp);
@@ -58,12 +79,14 @@ export default class YiguangFormAbility extends FormExtensionAbility {
     }
     const widthVp: number = loadHomeCardWidth(this.context, formId);
     this.refreshWithRect(formId);
+    this.syncCalendarAndRefreshForms();
     return buildHomeCardBindingData(this.context, widthVp);
   }
 
   onCastToNormalForm(formId: string): void {
     registerHomeCardFormId(this.context, formId);
     this.refreshWithRect(formId);
+    this.syncCalendarAndRefreshForms();
   }
 
   onUpdateForm(formId: string): void {
@@ -75,6 +98,7 @@ export default class YiguangFormAbility extends FormExtensionAbility {
         hilog.error(DOMAIN, TAG, 'updateForm failed: %{public}s', JSON.stringify(err));
       });
       this.refreshWithRect(formId);
+      this.syncCalendarAndRefreshForms();
     } catch (err) {
       hilog.error(DOMAIN, TAG, 'onUpdateForm failed: %{public}s', JSON.stringify(err));
     }

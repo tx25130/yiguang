@@ -9,6 +9,7 @@ import { TAB_PAGE_ANIMATION_DURATION } from '../components/TitlePageTabs';
 import { KEY_SHARE_IMPORT_TICK } from '../common/ShareImport';
 import { KEY_OPEN_FILE_IMPORT_TICK } from '../common/OpenFileImport';
 import { KEY_WIDGET_NAV_TICK, KEY_WIDGET_TIME_HANDLED_TICK } from '../common/WidgetRoute';
+import { KEY_REMINDER_MAILBOX_NAV_TICK, KEY_REMINDER_TIME_HANDLED_TICK } from '../common/ReminderRoute';
 import { consumeOpenFirstLaunchLetter } from '../common/FirstLaunchLetter';
 import { HomePage } from './HomePage';
 import { DiscoverPage } from './DiscoverPage';
@@ -68,6 +69,9 @@ struct Index {
   @StorageLink(KEY_OPEN_FILE_IMPORT_TICK) @Watch('onOpenFileImportTickChange') openFileImportTick: number = 0;
   /** 桌面卡片点击信号：切到时光页签，MinePage 再切到日历栏。 */
   @StorageLink(KEY_WIDGET_NAV_TICK) @Watch('onWidgetNavTickChange') widgetNavTick: number = 0;
+  /** 信件到达代理通知点击信号：切到时光页签，MinePage 再切到信箱栏。 */
+  @StorageLink(KEY_REMINDER_MAILBOX_NAV_TICK) @Watch('onReminderMailboxNavTickChange')
+  reminderMailboxNavTick: number = 0;
 
   onShareImportTickChange(): void {
     if (this.currentIndex !== 0) {
@@ -97,6 +101,33 @@ struct Index {
     this.handleWidgetOpenFromCard();
   }
 
+  private onReminderMailboxNavTickChange(): void {
+    this.handleOpenReminderMailbox();
+  }
+
+  /** 点击信件到达代理通知后切到时光页签；同一次请求只处理一次。 */
+  private handleOpenReminderMailbox(): void {
+    if (this.reminderMailboxNavTick <= 0) {
+      return;
+    }
+    const handled: number = AppStorage.get<number>(KEY_REMINDER_TIME_HANDLED_TICK) ?? 0;
+    if (this.reminderMailboxNavTick <= handled) {
+      return;
+    }
+    AppStorage.setOrCreate<number>(KEY_REMINDER_TIME_HANDLED_TICK, this.reminderMailboxNavTick);
+    const target: number = this.timeTabIndex();
+    this.clearTabDoubleTapTimer();
+    if (this.currentIndex !== target) {
+      this.currentIndex = target;
+    }
+    try {
+      this.hdsController.changeIndex(target);
+    } catch (err) {
+      // 首次构建前 controller 尚未绑定：currentIndex 已置为目标页签，首帧即显示时光页。
+      console.info(`[Index] switch time for reminder failed: ${JSON.stringify(err)}`);
+    }
+  }
+
   /** 点击桌面卡片后切到时光页签；同一次请求只处理一次。 */
   private handleWidgetOpenFromCard(): void {
     if (this.widgetNavTick <= 0) {
@@ -124,6 +155,7 @@ struct Index {
     this.appPageVisible = true;
     this.routeResumeTick++;
     this.handleWidgetOpenFromCard();
+    this.handleOpenReminderMailbox();
   }
 
   onPageHide(): void {
@@ -188,6 +220,7 @@ struct Index {
   aboutToAppear(): void {
     this.handleFirstLaunchOpenMailbox();
     this.handleWidgetOpenFromCard();
+    this.handleOpenReminderMailbox();
     if (this.openFileImportTick > 0) {
       this.onOpenFileImportTickChange();
     }

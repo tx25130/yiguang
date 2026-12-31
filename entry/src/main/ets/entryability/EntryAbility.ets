@@ -18,6 +18,7 @@ import { loadLettersWithPhotoMigration } from '../common/LetterPhotoStore';
 import { refreshHomeCardForms } from '../common/HomeCard';
 import { syncSchedulesFromCalendar } from '../common/ScheduleStore';
 import { isTimeCalendarWidgetWant, notifyOpenTimeCalendar } from '../common/WidgetRoute';
+import { isTimeMailboxReminderWant, notifyOpenTimeMailbox } from '../common/ReminderRoute';
 import { loadAgentReminderSetting, registerAgentReminderTask } from '../common/AgentReminder';
 import { letterAgentReminderTask } from '../common/LetterReminder';
 import { loadCollectionDefaultTab } from '../common/CollectionDefault';
@@ -43,6 +44,7 @@ export default class EntryAbility extends UIAbility {
     this.captureSharedImages(want);
     this.handleOpenFileWant(want);
     this.handleWidgetWant(want);
+    this.handleReminderWant(want);
   }
 
   /** 已运行时再次从图库/其他应用分享图片到驿光：解析 URI 入队，交给首页导入；同时处理卡片点击跳转。 */
@@ -50,6 +52,7 @@ export default class EntryAbility extends UIAbility {
     this.captureSharedImages(want);
     this.handleOpenFileWant(want);
     this.handleWidgetWant(want);
+    this.handleReminderWant(want);
   }
 
   /** 文件管理器「打开方式」传入 .yiguangbackup / .yiguang / .yiguangletter：入队交给时光页导入或备份恢复。 */
@@ -72,6 +75,16 @@ export default class EntryAbility extends UIAbility {
       return;
     }
     notifyOpenTimeCalendar();
+    this.returnToIndexRoot();
+  }
+
+  /** 点击信件到达代理通知：切到「时光 → 信箱」；若当前覆盖着二级页则返回首页根页面。 */
+  private handleReminderWant(want: Want): void {
+    if (!isTimeMailboxReminderWant(want)) {
+      return;
+    }
+    hilog.info(DOMAIN, 'testTag', 'Reminder notification clicked, open mailbox');
+    notifyOpenTimeMailbox();
     this.returnToIndexRoot();
   }
 

@@ -57,12 +57,68 @@
       "value": "开始使用"
     },
     {
+      "name": "guide_features_title",
+      "value": "功能特性介绍"
+    },
+    {
+      "name": "guide_features_subtitle",
+      "value": "首次使用驿光，先了解这些实用能力"
+    },
+    {
+      "name": "guide_features_next",
+      "value": "下一步"
+    },
+    {
+      "name": "guide_features_indicator",
+      "value": "%1$d / %2$d"
+    },
+    {
+      "name": "guide_features_home",
+      "value": "首页"
+    },
+    {
+      "name": "guide_features_time",
+      "value": "时光页"
+    },
+    {
+      "name": "guide_features_import_title",
+      "value": "分享导入图片"
+    },
+    {
+      "name": "guide_features_import_detail",
+      "value": "首次使用导入图片或需要大批量导入图片时，建议在图库中选中并分享到驿光（已支持自动分组导入和自定义导入）。"
+    },
+    {
+      "name": "guide_features_letter_title",
+      "value": "分享信件给好友"
+    },
+    {
+      "name": "guide_features_letter_detail",
+      "value": "已支持把写好的信件通过华为远程分享、华为分享、碰一碰分享发送给好友，对方接收到后会直接导入信箱。"
+    },
+    {
+      "name": "guide_features_schedule_title",
+      "value": "日程同步"
+    },
+    {
+      "name": "guide_features_schedule_detail",
+      "value": "应用日程已支持和系统日程同步。"
+    },
+    {
+      "name": "guide_features_card_title",
+      "value": "桌面与锁屏卡片"
+    },
+    {
+      "name": "guide_features_card_detail",
+      "value": "支持桌面卡片和锁屏卡片。"
+    },
+    {
       "name": "first_launch_letter_title",
       "value": "已知问题与计划(长按删除)"
     },
     {
       "name": "first_launch_letter_content",
-      "value": "你好，这是你收到的第一封信：驿光仍在成长，有些能力还没有做到最好，下面这些是我打算做但没想好怎么做的。\n\n【时光】\n邮箱设计：暂未找到精致或简约的邮箱设计\n回信处理方式：暂时没想好回信的处理方式\n信纸页分类：暂未想好信纸页的分类逻辑\n信件分享：暂未想好信件分享该如何实现\n\n【未分组】\n系统级扫一扫：暂未接入系统级扫一扫，感觉用处不大(目前来说)\n\n如果你有想法、建议或技术支持，欢迎在「我的 → 反馈建议」告诉我们，一起把驿光做成更完整的时间记录应用。"
+      "value": "你好，这是你收到的第一封信：驿光仍在成长，有些能力还没有做到最好，下面这些是我打算做但没想好怎么做的。\n\n【时光】\n邮箱设计：暂未找到精致或简约的邮箱设计\n回信处理方式：暂时没想好回信的处理方式\n信纸页分类：暂未想好信纸页的分类逻辑\n\n【未分组】\n系统级扫一扫：暂未想好接入系统级扫一扫做什么用\n\n如果你有想法、建议或技术支持，欢迎在「我的 → 反馈建议」告诉我们，一起把驿光做成更完整的时间记录应用"
     },
     {
       "name": "home_multi_select",
@@ -202,7 +258,7 @@
     },
     {
       "name": "home_custom_import_theme_desc",
-      "value": "按行程、城市景点或节日节气选择分组"
+      "value": "选择行程、城市景点、节日节气或自定义分组"
     },
     {
       "name": "home_custom_import_choose_place",
@@ -223,6 +279,26 @@
     {
       "name": "home_theme_choose_trip",
       "value": "选择行程"
+    },
+    {
+      "name": "home_theme_choose_custom",
+      "value": "选择自定义分组"
+    },
+    {
+      "name": "home_theme_create_custom",
+      "value": "新建分组"
+    },
+    {
+      "name": "home_theme_custom_hint",
+      "value": "输入分组名称，同名自定义分组会合并"
+    },
+    {
+      "name": "home_theme_custom_placeholder",
+      "value": "输入分组名称"
+    },
+    {
+      "name": "home_theme_custom_invalid_name",
+      "value": "请换一个分组名称，不能使用「未分组」"
     },
     {
       "name": "home_theme_choose_spot",
@@ -489,6 +565,10 @@
       "value": "按节假日·节气"
     },
     {
+      "name": "home_theme_basis_custom",
+      "value": "自定义"
+    },
+    {
       "name": "home_theme_ungrouped",
       "value": "未分组"
     },
@@ -601,10 +681,6 @@
       "value": "去信箱"
     },
     {
-      "name": "time_collection_actions_message",
-      "value": "取消收藏后，信件仍会保留在信箱。"
-    },
-    {
       "name": "time_footprint_timeline_title",
       "value": "来信足迹"
     },
@@ -619,10 +695,6 @@
     {
       "name": "time_footprint_empty_hint",
       "value": "读过的信会按抵达时间在这里串联成时光轴。"
-    },
-    {
-      "name": "time_unfavorite_done",
-      "value": "已取消收藏"
     },
     {
       "name": "time_refresh_failed",
@@ -1446,16 +1518,8 @@
       "value": "已通过华为账号登录 · 数据仅保存在本机"
     },
     {
-      "name": "mine_group_features",
-      "value": "了解驿光"
-    },
-    {
       "name": "mine_group_help",
       "value": "帮助与反馈"
-    },
-    {
-      "name": "mine_entry_features_subtitle",
-      "value": "了解驿光的主要功能与特色"
     },
     {
       "name": "mine_entry_issues_subtitle",
@@ -1464,10 +1528,6 @@
     {
       "name": "mine_entry_feedback_subtitle",
       "value": "通过邮箱反馈问题与建议"
-    },
-    {
-      "name": "mine_entry_author_subtitle",
-      "value": "关于作者与开发目标"
     },
     {
       "name": "mine_entry_thanks_subtitle",
@@ -1538,16 +1598,8 @@
       "value": "查看版本说明与下载附件"
     },
     {
-      "name": "settings_about_features",
-      "value": "功能特性"
-    },
-    {
       "name": "settings_about_feedback",
       "value": "反馈建议"
-    },
-    {
-      "name": "settings_about_project",
-      "value": "作者说明"
     },
     {
       "name": "settings_about_thanks",
@@ -1556,38 +1608,6 @@
 {
       "name": "settings_about_version_unknown",
       "value": "未知"
-    },
-    {
-      "name": "settings_features_library_title",
-      "value": "首页 · 旅行影像库"
-    },
-    {
-      "name": "settings_features_library_detail",
-      "value": "从系统相册大批量分享导入，按指定时间/地点/主题自定义导入，一镜到底展开动画。"
-    },
-    {
-      "name": "settings_features_time_title",
-      "value": "时光 · 时光信箱"
-    },
-    {
-      "name": "settings_features_time_detail",
-      "value": "新信抵达掉落开启动画，通过华为分享或碰一碰分享信件包（导入/导出）。"
-    },
-    {
-      "name": "settings_features_calendar_title",
-      "value": "时光 · 日历、收藏与足迹"
-    },
-    {
-      "name": "settings_features_calendar_detail",
-      "value": "桌面创建 1×2 卡片查看、创建日程（7 日内）。"
-    },
-    {
-      "name": "settings_features_mine_title",
-      "value": "我的 · 数据与备份"
-    },
-    {
-      "name": "settings_features_mine_detail",
-      "value": "支持本地备份导出与按类别恢复。"
     },
     {
       "name": "settings_feedback_channel_title",
@@ -1624,14 +1644,6 @@
     {
       "name": "settings_feedback_email_copy_failed",
       "value": "复制失败，请重试"
-    },
-    {
-      "name": "settings_project_author_title",
-      "value": "作者说明"
-    },
-    {
-      "name": "settings_project_author_detail",
-      "value": "基于作者想法和AI大人发力开发的应用，应用的首要目标是原生开发、鸿蒙特色功能接入。\n\n欢迎各位提出想法和建议及技术支持（包括鸿蒙特性接入、功能及UI建议，以及我未实现的已知问题解决方案等），都会加入特别鸣谢。\n\n目标————加入所有的鸿蒙特性！！！"
     },
     {
       "name": "settings_thanks_use_title",
@@ -2600,6 +2612,134 @@
     {
       "name": "schedule_repeat_yearly",
       "value": "每年"
+    },
+    {
+      "name": "home_custom_filter",
+      "value": "自定义筛选"
+    },
+    {
+      "name": "home_custom_filter_hint",
+      "value": "从已有分组中选择筛选条件，只显示符合条件的照片。"
+    },
+    {
+      "name": "home_custom_filter_time_desc",
+      "value": "按年、月、日选择已有日期分组"
+    },
+    {
+      "name": "home_custom_filter_place_desc",
+      "value": "按城市和区县选择已有地点分组"
+    },
+    {
+      "name": "home_custom_filter_theme_desc",
+      "value": "按行程、城市景点或节假日节气选择已有主题分组"
+    },
+    {
+      "name": "home_custom_filter_choose_year",
+      "value": "选择年份"
+    },
+    {
+      "name": "home_custom_filter_choose_month",
+      "value": "选择月份"
+    },
+    {
+      "name": "home_custom_filter_choose_day",
+      "value": "选择日期"
+    },
+    {
+      "name": "home_custom_filter_choose_year_hint",
+      "value": "选择年份后继续选择月份和日期。"
+    },
+    {
+      "name": "home_custom_filter_choose_month_hint",
+      "value": "选择月份后继续选择日期。"
+    },
+    {
+      "name": "home_custom_filter_target_hint",
+      "value": "选中后将按该分组筛选照片"
+    },
+    {
+      "name": "home_custom_filter_place_city_hint",
+      "value": "先选城市，再选区县或全市；仅显示已有地点分组。"
+    },
+    {
+      "name": "home_custom_filter_place_district_hint",
+      "value": "当前城市：%1$s；选择区县或全市后筛选照片。"
+    },
+    {
+      "name": "home_custom_filter_search_year",
+      "value": "搜索年份"
+    },
+    {
+      "name": "home_custom_filter_search_month",
+      "value": "搜索月份"
+    },
+    {
+      "name": "home_custom_filter_search_day",
+      "value": "搜索日期"
+    },
+    {
+      "name": "home_custom_filter_no_groups",
+      "value": "暂无可筛选的分组。"
+    },
+    {
+      "name": "home_custom_filter_empty",
+      "value": "当前筛选下没有照片，可在「更多」中清除筛选。"
+    },
+    {
+      "name": "home_custom_filter_clear",
+      "value": "清除筛选"
+    },
+    {
+      "name": "home_custom_filter_cleared",
+      "value": "已清除筛选"
+    },
+    {
+      "name": "home_custom_filter_applied",
+      "value": "已按「%1$s」筛选照片，可在「更多」中清除筛选。"
+    },
+    {
+      "name": "home_custom_filter_no_match",
+      "value": "没有符合筛选条件的照片。"
+    },
+    {
+      "name": "home_share_import_choose_mode",
+      "value": "选择导入方式"
+    },
+    {
+      "name": "home_share_import_mode_hint",
+      "value": "已从图库分享 %d 张图片，请选择自动分组导入或自定义导入。"
+    },
+    {
+      "name": "home_share_import_auto",
+      "value": "自动分组导入"
+    },
+    {
+      "name": "home_share_import_auto_desc",
+      "value": "按照片的日期和地点自动分到时间、地点、主题分组"
+    },
+    {
+      "name": "home_share_import_custom",
+      "value": "自定义导入"
+    },
+    {
+      "name": "home_share_import_custom_desc",
+      "value": "自选时间、地点或主题目标分组，照片只归入所选分组"
+    },
+    {
+      "name": "home_share_import_dimension_hint",
+      "value": "已从图库分享 %d 张图片，先选归类方式，再指定目标分组。"
+    },
+    {
+      "name": "home_share_import_place_city_hint",
+      "value": "先选城市，再选区县或全市；选择后将导入分享照片。"
+    },
+    {
+      "name": "home_share_import_place_district_hint",
+      "value": "当前城市：%1$s；选择区县或全市后将导入分享照片。"
+    },
+    {
+      "name": "home_share_import_target_hint",
+      "value": "选中后将把这批分享照片导入该分组"
     },
     {
       "name": "schedule_save",

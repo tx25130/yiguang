@@ -13,9 +13,7 @@ import { loadUserAvatarPixelMap } from '../common/UserAvatar';
 
 /**
  * 「我的」页（底栏第 4 页签）：右上角玻璃胶囊（主题三态循环 + 设置入口，自时光页原样迁移）；
- * 正文顶部为「用户」入口（未登录或显示华为账号昵称/头像），下方分「了解驿光」「帮助与反馈」「关于」三组
- * （功能特性/已知问题/反馈建议/作者说明/感谢，均为只读二级页）；主题三态循环也只在本页右上角胶囊，
- * 其余设置项全部在设置页（SettingsPage，四组六入口：外观/首页/发现/时光），两页不重复。
+ * 正文顶部为「用户」入口（未登录或显示华为账号昵称/头像），下方分「帮助与反馈」「关于」两组。
  * 与 HomePage/MinePage 同为普通 @Component（非 @Entry，不登记 main_pages.json），由 Index 作为 TabContent 使用。
  */
 @Component
@@ -239,14 +237,6 @@ export struct MineTabPage {
     .width('100%')
   }
 
-  /** 了解驿光组：功能特性独立成组。 */
-  @Builder
-  featureEntries() {
-    this.groupHeader($r('app.string.mine_group_features'))
-    this.entryRow($r('sys.symbol.lightbulb'), $r('app.string.settings_about_features'),
-      $r('app.string.mine_entry_features_subtitle'), 'pages/FeatureSettingsPage')
-  }
-
   /** 帮助与反馈组：已知问题 / 反馈建议。 */
   @Builder
   helpEntries() {
@@ -257,19 +247,17 @@ export struct MineTabPage {
       $r('app.string.mine_entry_feedback_subtitle'), 'pages/FeedbackSettingsPage')
   }
 
-  /** 关于组：关于应用 / 作者说明 / 感谢。 */
+  /** 关于组：关于应用 / 感谢。 */
   @Builder
   aboutEntries() {
     this.groupHeader($r('app.string.settings_group_about'))
     this.entryRow($r('sys.symbol.info_circle'), $r('app.string.settings_about_app'),
       $r('app.string.mine_entry_about_app_subtitle'), 'pages/AboutAppPage')
-    this.entryRow($r('sys.symbol.person'), $r('app.string.settings_about_project'),
-      $r('app.string.mine_entry_author_subtitle'), 'pages/ProjectSettingsPage')
     this.entryRow($r('sys.symbol.heart'), $r('app.string.settings_about_thanks'),
       $r('app.string.mine_entry_thanks_subtitle'), 'pages/ThanksSettingsPage')
   }
 
-  /** 正文：顶部用户占位入口 + 关于组列表。宽度上限/横向留白/滚动绑定渐变模糊与 SettingsPageLayout 同款；
+  /** 正文：用户入口、帮助与反馈、关于。宽度上限/横向留白/滚动绑定渐变模糊与 SettingsPageLayout 同款；
    *  必须抽成 @Builder 方法引用，不可在 pageContent 箭头函数里内联组件链——
    *  BlurredTitlePage 的 pageContent 是 @BuilderParam，内联组件链会 jscrash
    *  （TypeError: Cannot read property width of undefined，实机归因）。 */
@@ -277,7 +265,6 @@ export struct MineTabPage {
   pageBody() {
     List({ space: 12, scroller: this.pageScroller }) {
       this.userEntries()
-      this.featureEntries()
       this.helpEntries()
       this.aboutEntries()
     }

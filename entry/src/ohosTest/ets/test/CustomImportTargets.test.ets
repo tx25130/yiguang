@@ -1,17 +1,18 @@
 import { describe, it, expect } from '@ohos/hypium';
 import {
-  TravelPhoto, PhotoGroup, PHOTO_DIM_PLACE, PHOTO_DIM_THEME
+  TravelPhoto, PhotoGroup, PhotoImportTarget, PHOTO_DIM_PLACE, PHOTO_DIM_THEME, parsePhotoIndex
 } from '../../../main/ets/common/TravelLibrary';
 import {
   resolvePhotoGroups, resolveCustomImportTargets, resolvePlaceCityTargets, resolvePlaceFallbackTargets,
   themeImportLevel, themeLeafLabel, themeInputName, themeParentLevel,
+  resolveThemeFilterTargets, themeFilterLevel, resolveFilterTargetPhotos,
   validPlaceInput, districtGroups, reclassifyPhotos, visibleGroupPhotos,
   placeDistrictLabel, PlaceCityTarget, PlaceDistrictTarget,
   PLACE_GROUP_OTHER, PLACE_GROUP_UNKNOWN
 } from '../../../main/ets/common/PhotoGrouping';
 import {
   syncTripTargets, builtinPlaceLabels, builtinSpotLabels, builtinHolidayLabels,
-  THEME_BASIS_TRIP, THEME_BASIS_CITY, THEME_BASIS_HOLIDAY
+  THEME_BASIS_TRIP, THEME_BASIS_CITY, THEME_BASIS_HOLIDAY, THEME_BASIS_CUSTOM
 } from '../../../main/ets/common/ThemeRules';
 
 function makePhoto(id: string, takenDate: string, place: string): TravelPhoto {
@@ -35,7 +36,7 @@ export default function customImportTargetsTest() {
     it('navigatesThemeBasesWithoutDroppingBuiltinTargets', 0, () => {
       const targets = resolveCustomImportTargets([], PHOTO_DIM_THEME);
       const bases = themeImportLevel(targets, '', '');
-      expect(bases.map((row: PhotoGroup): string => row.basisId).join(',') === 'trip,city,holiday').assertTrue();
+      expect(bases.map((row: PhotoGroup): string => row.basisId).join(',') === 'trip,city,holiday,custom').assertTrue();
       const cities = themeImportLevel(targets, THEME_BASIS_CITY, '');
       const years = themeImportLevel(targets, THEME_BASIS_HOLIDAY, '');
       expect(cities.length === 60 && years.length === 7).assertTrue();
@@ -50,6 +51,36 @@ export default function customImportTargetsTest() {
         }
       }
       expect(seen.size === 311).assertTrue();
+    })
+
+    it('reopensFreeformThemeGroupsWithoutMixingBuiltinNames', 0, () => {
+      const custom = THEME_BASIS_CUSTOM;
+      const name = themeInputName(custom, '', ' 北京·故宫 ');
+      expect(name === '北京·故宫').assertTrue();
+      expect(themeInputName(custom, '', '  ') === '').assertTrue();
+      expect(themeInputName(custom, '', '未分组') === '').assertTrue();
+      expect(themeParentLevel(custom, '')).assertFalse();
+      expect(themeImportLevel(resolveCustomImportTargets([], PHOTO_DIM_THEME), custom, '').length === 0).assertTrue();
+
+      const target: PhotoImportTarget = { dimension: PHOTO_DIM_THEME, basisId: custom, name };
+      const first = makePhoto('customA', '2026-03-01', '');
+      const second = makePhoto('customB', '2026-04-01', '');
+      const builtIn = makePhoto('city', '2026-03-01', '');
+      first.importTarget = target;
+      second.importTarget = target;
+      builtIn.importTarget = { dimension: PHOTO_DIM_THEME, basisId: THEME_BASIS_CITY, name };
+      const saved = parsePhotoIndex(JSON.stringify([first, second, builtIn]));
+
+      const home = resolvePhotoGroups(saved, PHOTO_DIM_THEME);
+      expect(findTarget(home, custom, name)?.photos.length === 2).assertTrue();
+      expect(findTarget(home, custom, name)?.showBasisHeader === true).assertTrue();
+      expect(findTarget(home, THEME_BASIS_CITY, name)?.photos.length === 1).assertTrue();
+      const rows = themeImportLevel(resolveCustomImportTargets(saved, PHOTO_DIM_THEME), custom, '');
+      expect(rows.length === 1 && rows[0].name === name && rows[0].photos.length === 2).assertTrue();
+      const filters = themeFilterLevel(resolveThemeFilterTargets(saved), '', '');
+      expect(findTarget(filters, custom, custom)?.photos.length === 2).assertTrue();
+      expect(resolveFilterTargetPhotos(saved, target).map((photo: TravelPhoto): string => photo.id).join(',') ===
+        'customA,customB').assertTrue();
     })
 
     it('countsPhotosOncePerBranchAndPreservesLeafNames', 0, () => {

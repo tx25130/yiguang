@@ -19,11 +19,13 @@ import { CHINA_REGION_LINES } from './ChinaRegions';
  *   行程主导地点仍取城市级标签（景点用「城市·景点」，非景点只用城市名）。
  * - holiday（节假日/节气）：内置 2024-2030 农历节日假期表（春节 8 天、端午/中秋 3 天）、
  *   公历固定假期（元旦 3 天、劳动节 5 天、国庆节 7 天）+ 24 节气天文公式（纯本地计算）。
+ * - custom（自定义）：只使用用户导入时指定的分组名。
  */
 
 export const THEME_BASIS_TRIP: string = 'trip';
 export const THEME_BASIS_CITY: string = 'city';
 export const THEME_BASIS_HOLIDAY: string = 'holiday';
+export const THEME_BASIS_CUSTOM: string = 'custom';
 export const UNGROUPED_LABEL: string = '未分组';
 
 const TRIP_MAX_GAP_DAYS: number = 2;
@@ -38,7 +40,7 @@ export interface Coordinates {
   lon: number;
 }
 
-interface DateParts {
+export interface DateParts {
   year: number;
   month: number;
   day: number;
@@ -286,7 +288,7 @@ export function parseCoordinates(place: string): Coordinates | null {
   return { lat, lon };
 }
 
-function parseDate(dateStr: string): DateParts | null {
+export function parseDate(dateStr: string): DateParts | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
     return null;
   }
@@ -720,7 +722,9 @@ const THEME_BASES: ThemeBasis[] = [
   {
     id: THEME_BASIS_HOLIDAY,
     resolveAll: (photos: TravelPhoto[]): Map<string, string[]> => resolveHolidayBasis(photos)
-  }
+  },
+  // 自定义分组仅接收显式指定导入目标的照片。
+  { id: THEME_BASIS_CUSTOM, resolveAll: (): Map<string, string[]> => new Map<string, string[]>() }
 ];
 
 export function compareThemeLabels(left: string, right: string): number {

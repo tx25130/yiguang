@@ -4,9 +4,9 @@ import {
   PhotoImportTarget, copyTravelPhotoRecord
 } from './TravelLibrary';
 import {
-  parseCoordinates, placeLabelOf, resolveThemeGroups, syncTripTargets, customTripLabel,
+  parseCoordinates, placeLabelOf, parseDate, DateParts, resolveThemeGroups, syncTripTargets, customTripLabel,
   builtinHolidayLabels, builtinPlaceLabels, builtinSpotLabels, compareThemeLabels,
-  THEME_BASIS_CITY, THEME_BASIS_HOLIDAY, THEME_BASIS_TRIP, UNGROUPED_LABEL
+  THEME_BASIS_CITY, THEME_BASIS_HOLIDAY, THEME_BASIS_TRIP, THEME_BASIS_CUSTOM, UNGROUPED_LABEL
 } from './ThemeRules';
 
 export { PHOTO_DIM_TIME, PHOTO_DIM_PLACE, PHOTO_DIM_THEME } from './TravelLibrary';
@@ -255,8 +255,8 @@ export function reclassifyPhotos(current: TravelPhoto[], ids: Set<string>,
 /**
  * 自定义导入的目标分组：已有分组（含照片数与照片）＋ 规则内置的全量分组。
  * - 地点：全部内置地点标签 + 「其他地点 / 未标注地点」兜底分组，并保留已有分组（含旧手动归类）。
- * - 主题：按行程（仅已有分组，非内置）、城市/景点（POIS 全量）、节假日/节气（内置表覆盖年份）顺序输出，
- *   同时保留已有分组（如超出内置年份范围的历史手动分组）。
+ * - 主题：按行程、城市/景点、节假日/节气、自定义顺序输出。行程和自定义仅含已有分组，
+ *   城市/景点和节假日/节气同时提供内置标签和已有分组。
  * - 没有照片的内置分组 photos 为空数组，选中导入后由 importTarget 生成分组。
  * 与 resolvePhotoGroups 共用排序规则，保证目标列表顺序与首页分组一致。
  */
@@ -294,7 +294,9 @@ function resolvePlaceImportTargets(photos: TravelPhoto[]): PhotoGroup[] {
   return groups;
 }
 
-const THEME_IMPORT_BASES: string[] = [THEME_BASIS_TRIP, THEME_BASIS_CITY, THEME_BASIS_HOLIDAY];
+const THEME_IMPORT_BASES: string[] = [
+  THEME_BASIS_TRIP, THEME_BASIS_CITY, THEME_BASIS_HOLIDAY, THEME_BASIS_CUSTOM
+];
 
 function resolveThemeImportTargets(photos: TravelPhoto[]): PhotoGroup[] {
   const existing: PhotoGroup[] = resolvePhotoGroups(photos, PHOTO_DIM_THEME);
@@ -353,7 +355,7 @@ export function themeImportLevel(targets: PhotoGroup[], basis: string, parent: s
     });
   }
   const matching = targets.filter((group: PhotoGroup): boolean => group.basisId === basis);
-  if (basis === THEME_BASIS_TRIP) return matching;
+  if (basis === THEME_BASIS_TRIP || basis === THEME_BASIS_CUSTOM) return matching;
   if (parent !== '') {
     return matching.filter((group: PhotoGroup): boolean => themeParentName(group) === parent);
   }
@@ -378,11 +380,12 @@ export function themeLeafLabel(group: PhotoGroup, parent: string): string {
   return group.name.startsWith(prefix) ? group.name.slice(prefix.length) : group.name;
 }
 
-/** 手动输入与内置规则使用相同键，重名时合并，不创建新的主题依据。 */
+/** 同一主题依据下使用完整名称作为分组键，重名时合并。 */
 export function themeInputName(basis: string, parent: string, input: string,
   startDate: string = '', endDate: string = ''): string {
   const value = input.trim();
   if (!value || value === UNGROUPED_LABEL) return '';
+  if (basis === THEME_BASIS_CUSTOM) return value;
   if (basis === THEME_BASIS_TRIP) return customTripLabel(startDate, endDate, value);
   if (basis === THEME_BASIS_CITY) {
     if (!validPlaceInput(value)) return '';
@@ -402,6 +405,9 @@ export function themeBasisTitle(basisId: string): ResourceStr {
   }
   if (basisId === THEME_BASIS_HOLIDAY) {
     return $r('app.string.home_theme_basis_holiday');
+  }
+  if (basisId === THEME_BASIS_CUSTOM) {
+    return $r('app.string.home_theme_basis_custom');
   }
   return '';
 }
@@ -432,4 +438,191 @@ export function photoGroupA11yName(group: PhotoGroup, dim: number,
 
 export function photoGroupKey(group: PhotoGroup, index: number): string {
   return `${group.basisId}:${group.name}:${index}`;
+}
+
+/** 自定义筛选目标：复用导入目标类型，但只指向已有分组。 */
+export type PhotoFilterTarget = PhotoImportTarget;
+
+function twoDigit(value: number): string {
+  return value < 10 ? '0' + value.toString() : value.toString();
+}
+
+/** 时间一级（年）：从已有时间分组聚合；非日期格式的既有分组（如「未知日期」）作为根层叶子保留。 */
+export function resolveTimeFilterYears(photos: TravelPhoto[]): PhotoGroup[] {
+  const years: Map<string, Map<string, TravelPhoto>> = new Map<string, Map<string, TravelPhoto>>();
+  const others: Map<string, TravelPhoto[]> = new Map<string, TravelPhoto[]>();
+  for (const group of resolvePhotoGroups(photos, PHOTO_DIM_TIME)) {
+    const date: DateParts | null = parseDate(group.name);
+    if (date === null) {
+      let list: TravelPhoto[] | undefined = others.get(group.name);
+      if (list === undefined) {
+        list = [];
+        others.set(group.name, list);
+      }
+      for (const photo of group.photos) list.push(photo);
+      continue;
+    }
+    const year: string = date.year.toString();
+    let byId: Map<string, TravelPhoto> | undefined = years.get(year);
+    if (byId === undefined) {
+      byId = new Map<string, TravelPhoto>();
+      years.set(year, byId);
+    }
+    for (const photo of group.photos) byId.set(photo.id, photo);
+  }
+  const result: PhotoGroup[] = [];
+  const yearNames: string[] = Array.from(years.keys());
+  yearNames.sort((left: string, right: string): number => right.localeCompare(left));
+  for (const year of yearNames) {
+    const byId: Map<string, TravelPhoto> | undefined = years.get(year);
+    if (byId === undefined) continue;
+    result.push({ name: year, photos: Array.from(byId.values()), basisId: '', showBasisHeader: false });
+  }
+  const otherNames: string[] = Array.from(others.keys());
+  otherNames.sort((left: string, right: string): number => left.localeCompare(right));
+  for (const name of otherNames) {
+    const list: TravelPhoto[] | undefined = others.get(name);
+    if (list === undefined) continue;
+    result.push({ name, photos: list, basisId: '', showBasisHeader: false });
+  }
+  return result;
+}
+
+/** 时间层级行：四位年份行继续下钻到月，非日期既有分组直接作为叶子筛选。 */
+export function isTimeFilterYearRow(name: string): boolean {
+  return /^[0-9]{4}$/.test(name);
+}
+
+/** 时间二级（月）：某一年下已有时间分组的月份聚合。 */
+export function resolveTimeFilterMonths(photos: TravelPhoto[], year: string): PhotoGroup[] {
+  const months: Map<string, Map<string, TravelPhoto>> = new Map<string, Map<string, TravelPhoto>>();
+  for (const group of resolvePhotoGroups(photos, PHOTO_DIM_TIME)) {
+    const date: DateParts | null = parseDate(group.name);
+    if (date === null || date.year.toString() !== year) continue;
+    const month: string = year + '-' + twoDigit(date.month);
+    let byId: Map<string, TravelPhoto> | undefined = months.get(month);
+    if (byId === undefined) {
+      byId = new Map<string, TravelPhoto>();
+      months.set(month, byId);
+    }
+    for (const photo of group.photos) byId.set(photo.id, photo);
+  }
+  const names: string[] = Array.from(months.keys());
+  names.sort((left: string, right: string): number => right.localeCompare(left));
+  const result: PhotoGroup[] = [];
+  for (const name of names) {
+    const byId: Map<string, TravelPhoto> | undefined = months.get(name);
+    if (byId === undefined) continue;
+    result.push({ name, photos: Array.from(byId.values()), basisId: '', showBasisHeader: false });
+  }
+  return result;
+}
+
+/** 时间三级（日）：某年某月下已有的日期分组，保持原有分组名与照片。 */
+export function resolveTimeFilterDays(photos: TravelPhoto[], year: string, month: string): PhotoGroup[] {
+  const result: PhotoGroup[] = [];
+  for (const group of resolvePhotoGroups(photos, PHOTO_DIM_TIME)) {
+    const date: DateParts | null = parseDate(group.name);
+    if (date === null || date.year.toString() !== year) continue;
+    if (year + '-' + twoDigit(date.month) !== month) continue;
+    result.push({ name: group.name, photos: group.photos, basisId: '', showBasisHeader: false });
+  }
+  result.sort((left: PhotoGroup, right: PhotoGroup): number => right.name.localeCompare(left.name));
+  return result;
+}
+
+/** 地点一级筛选目标：复用导入目标解析，只保留已有照片的城市与区县。 */
+export function resolvePlaceFilterCities(photos: TravelPhoto[]): PlaceCityTarget[] {
+  const result: PlaceCityTarget[] = [];
+  for (const city of resolvePlaceCityTargets(photos)) {
+    const districts: PlaceDistrictTarget[] = [];
+    let photoCount: number = 0;
+    for (const district of city.districts) {
+      if (district.photos.length === 0) continue;
+      districts.push(district);
+      photoCount += district.photos.length;
+    }
+    if (districts.length === 0) continue;
+    result.push({ city: city.city, districts: districts, photoCount: photoCount });
+  }
+  return result;
+}
+
+/** 地点兜底筛选目标：只保留已有照片的其他地点/未标注地点。 */
+export function resolvePlaceFilterFallbacks(photos: TravelPhoto[]): PhotoGroup[] {
+  const result: PhotoGroup[] = [];
+  for (const group of resolvePlaceFallbackTargets(photos)) {
+    if (group.photos.length > 0) result.push(group);
+  }
+  return result;
+}
+
+/** 地点二级筛选：城市级行聚合该城市全部已有照片，区县行只保留已有分组；复用 districtGroups。 */
+export function placeFilterDistrictGroups(city: string, cities: PlaceCityTarget[]): PhotoGroup[] {
+  const existing: PlaceCityTarget | undefined = cities.find((item: PlaceCityTarget): boolean => item.city === city);
+  if (existing === undefined) return [];
+  const base: PhotoGroup[] = districtGroups(city, cities);
+  const childGroups: PhotoGroup[] = existing.districts.map((district: PlaceDistrictTarget): PhotoGroup => ({
+    name: district.name,
+    photos: district.photos,
+    basisId: '',
+    showBasisHeader: false
+  }));
+  const allPhotos: TravelPhoto[] = visibleGroupPhotos(childGroups);
+  const result: PhotoGroup[] = [];
+  for (const group of base) {
+    if (group.name === city) {
+      result.push({ name: city, photos: allPhotos, basisId: '', showBasisHeader: false });
+    } else if (group.photos.length > 0) {
+      result.push(group);
+    }
+  }
+  return result;
+}
+
+/** 主题筛选目标：复用导入目标解析，只保留照片数大于 0 的已有主题分组。 */
+export function resolveThemeFilterTargets(photos: TravelPhoto[]): PhotoGroup[] {
+  const result: PhotoGroup[] = [];
+  for (const group of resolveCustomImportTargets(photos, PHOTO_DIM_THEME)) {
+    if (group.photos.length > 0) result.push(group);
+  }
+  return result;
+}
+
+/** 主题筛选层级：沿用 themeImportLevel 的分类/父子规则，去掉没有照片的层级。 */
+export function themeFilterLevel(targets: PhotoGroup[], basis: string, parent: string): PhotoGroup[] {
+  const result: PhotoGroup[] = [];
+  for (const group of themeImportLevel(targets, basis, parent)) {
+    if (group.photos.length > 0) result.push(group);
+  }
+  return result;
+}
+
+/** 把筛选条件解析为已有分组中的照片：地点城市级聚合该城市全部区县目标。 */
+export function resolveFilterTargetPhotos(photos: TravelPhoto[], target: PhotoFilterTarget): TravelPhoto[] {
+  if (target.dimension === PHOTO_DIM_TIME) {
+    const group: PhotoGroup | undefined = resolvePhotoGroups(photos, PHOTO_DIM_TIME)
+      .find((item: PhotoGroup): boolean => item.name === target.name);
+    return group === undefined ? [] : group.photos.slice();
+  }
+  if (target.dimension === PHOTO_DIM_PLACE) {
+    const matched: Map<string, TravelPhoto> = new Map<string, TravelPhoto>();
+    for (const group of resolvePhotoGroups(photos, PHOTO_DIM_PLACE)) {
+      if (group.name === target.name || group.name.startsWith(target.name + PLACE_LABEL_SEPARATOR)) {
+        for (const photo of group.photos) matched.set(photo.id, photo);
+      }
+    }
+    return Array.from(matched.values());
+  }
+  if (target.dimension === PHOTO_DIM_THEME) {
+    const group: PhotoGroup | undefined = resolvePhotoGroups(photos, PHOTO_DIM_THEME)
+      .find((item: PhotoGroup): boolean => item.basisId === target.basisId && item.name === target.name);
+    return group === undefined ? [] : group.photos.slice();
+  }
+  return [];
+}
+
+/** 筛选目标校验：必须能在当前已有分组中匹配到至少一张照片。 */
+export function isValidFilterTarget(photos: TravelPhoto[], target: PhotoFilterTarget): boolean {
+  return resolveFilterTargetPhotos(photos, target).length > 0;
 }

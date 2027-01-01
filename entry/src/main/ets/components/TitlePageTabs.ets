@@ -9,8 +9,6 @@ const INACTIVE_TITLE_OPACITY: number = 0.58;
 @Component
 export struct ScrollableTitleTabs {
   labels: ResourceStr[] = [];
-  /** 四按钮操作栏下缩小标题留白，保持字号和按钮热区不变。 */
-  @Prop compact: boolean = false;
   @Prop @Watch('scrollToActive') activeIndex: number = 0;
   @BuilderParam actions: () => void;
   onSelect: (index: number) => void = () => {};
@@ -36,8 +34,8 @@ export struct ScrollableTitleTabs {
                 .opacity(this.activeIndex === index ? 1 : INACTIVE_TITLE_OPACITY)
             }
             .height('100%')
-            .constraintSize({ minWidth: this.compact ? 48 : 62 })
-            .padding({ left: this.compact ? 8 : 10, right: this.compact ? 8 : 10 })
+            .constraintSize({ minWidth: 62 })
+            .padding({ left: 10, right: 10 })
             .justifyContent(FlexAlign.Center)
             .accessibilitySelected(this.activeIndex === index)
             .onClick(() => {

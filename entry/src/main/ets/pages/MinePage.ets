@@ -2226,7 +2226,8 @@ export struct MinePage {
     .borderRadius(14)
     .backgroundColor($r('app.color.floating_card_bg'))
     .onClick(() => { this.handleLetterClick(letter); })
-    .gesture(LongPressGesture().onAction(() => { this.showCollectionLetterActions(letter); }))
+    // 识别长按以拦截抬手产生的单击，不绑定长按动作。
+    .priorityGesture(LongPressGesture())
   }
 
   /** 双列卡片行：收藏页集邮小卡共用（末项单卡时补占位保持等宽）。 */
@@ -2983,39 +2984,6 @@ export struct MinePage {
     const month = (d.getMonth() + 1).toString().padStart(2, '0');
     const day = d.getDate().toString().padStart(2, '0');
     return `${d.getFullYear()}.${month}.${day}`;
-  }
-
-  private async unfavoriteLetter(letter: TimeLetter): Promise<void> {
-    if (this.busy) return;
-    const item = copyLetter(letter);
-    item.isFavorited = false;
-    const saved = await this.persist(item);
-    if (saved && !this.detached) {
-      this.toast($r('app.string.time_unfavorite_done'));
-    }
-  }
-
-  private showCollectionLetterActions(letter: TimeLetter): void {
-    try {
-      this.getUIContext().showActionSheet({
-        title: letter.title || $r('app.string.time_untitled'),
-        message: $r('app.string.time_collection_actions_message'),
-        autoCancel: true,
-        systemMaterial: currentPopupMaterial(),
-        sheets: [
-          {
-            title: $r('app.string.time_undo'),
-            action: () => { this.unfavoriteLetter(letter).catch(() => {}); }
-          },
-          {
-            title: $r('app.string.time_remove'),
-            action: () => { this.confirmDeleteLetter(letter); }
-          }
-        ]
-      });
-    } catch (err) {
-      this.confirmDeleteLetter(letter);
-    }
   }
 
   @Builder
@@ -4595,9 +4563,6 @@ export struct MinePage {
         }
         if (alreadySelected) {
           return;
-        }
-        if (index === 2) {
-          this.collectionSubTab = normalizeCollectionDefaultTab(this.collectionDefaultTab);
         }
         if (index === 0) {
           this.checkMailboxReveal();

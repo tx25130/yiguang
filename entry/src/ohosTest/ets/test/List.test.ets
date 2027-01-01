@@ -25,6 +25,7 @@ import letterShareTest from './LetterShare.test'
 import mailboxRevealTest from './MailboxReveal.test'
 import letterKnockShareTest from './LetterKnockShare.test'
 import customImportTargetsTest from './CustomImportTargets.test'
+import customFilterTest from './CustomFilter.test'
 
 export default function testsuite() {
   abilityTest()
@@ -54,4 +55,5 @@ export default function testsuite() {
   mailboxRevealTest()
   letterKnockShareTest()
   customImportTargetsTest()
+  customFilterTest()
 }

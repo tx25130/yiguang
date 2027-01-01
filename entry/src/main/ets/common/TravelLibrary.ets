@@ -15,6 +15,8 @@ export interface PhotoImportTarget {
   dimension: number;
   name: string;
   basisId: string;
+  /** 行程随自动照片变动时跟随该成员，名称保留为失联时的回退。 */
+  tripAnchorId?: string;
 }
 
 export interface TravelPhoto {
@@ -28,6 +30,27 @@ export interface TravelPhoto {
   /** 系统图库选择器返回的原始媒体 URI；用于再次打开选择器预选与精确跳过（旧数据可能缺省）。 */
   sourceUri?: string;
   importTarget?: PhotoImportTarget;
+}
+
+export function copyTravelPhotoRecord(photo: TravelPhoto, path: string = photo.path): TravelPhoto {
+  const copy: TravelPhoto = {
+    id: photo.id,
+    path: path,
+    takenDate: photo.takenDate,
+    place: photo.place,
+    theme: photo.theme
+  };
+  if (photo.hash !== undefined) copy.hash = photo.hash;
+  if (photo.sourceUri !== undefined) copy.sourceUri = photo.sourceUri;
+  if (photo.importTarget !== undefined) {
+    copy.importTarget = {
+      dimension: photo.importTarget.dimension,
+      name: photo.importTarget.name,
+      basisId: photo.importTarget.basisId,
+      tripAnchorId: photo.importTarget.tripAnchorId
+    };
+  }
+  return copy;
 }
 
 export function belongsToPhotoDimension(photo: TravelPhoto, dimension: number): boolean {
@@ -105,6 +128,19 @@ export function buildImportPickerPreset(photos: TravelPhoto[]): ImportPickerPres
   return { uris: selected, maxSelectNumber: maxSelectNumber };
 }
 
+/** 预选原样返回不计入本次统计，主动选中的旧 URI 计为重复。 */
+export interface ImportSelection {
+  newUris: string[];
+  duplicates: number;
+}
+
+export function resolveImportSelection(uris: string[], photos: TravelPhoto[], preset: string[]): ImportSelection {
+  const preselected: Set<string> = new Set<string>(preset);
+  const chosen: string[] = uris.filter((uri: string): boolean => !preselected.has(uri));
+  const newUris: string[] = filterNewImportUris(chosen, photos);
+  return { newUris, duplicates: chosen.length - newUris.length };
+}
+
 export function formatDateSec(sec: number): string {
   const date: Date = new Date(sec * 1000);
   if (!Number.isFinite(date.getTime())) {
@@ -152,6 +188,8 @@ export async function requestMediaLocationPermission(context: common.UIAbilityCo
 function isPhotoImportTarget(target: PhotoImportTarget): boolean {
   return typeof target === 'object' && target !== null &&
     typeof target.name === 'string' && target.name.trim().length > 0 &&
+    (target.tripAnchorId === undefined || (target.dimension === PHOTO_DIM_THEME && target.basisId === 'trip' &&
+      typeof target.tripAnchorId === 'string' && target.tripAnchorId.length > 0)) &&
     ((target.dimension === PHOTO_DIM_THEME && typeof target.basisId === 'string' && target.basisId !== '') ||
       ((target.dimension === PHOTO_DIM_TIME || target.dimension === PHOTO_DIM_PLACE) && target.basisId === ''));
 }
@@ -275,7 +313,7 @@ function parseGps(value: string): number | null {
   return components[0] + components[1] / 60 + components[2] / 3600;
 }
 
-async function readGpsProperty(source: image.ImageSource, key: image.PropertyKey): Promise<string> {
+async function readExifProperty(source: image.ImageSource, key: image.PropertyKey): Promise<string> {
   try {
     return await source.getImageProperty(key, { index: 0, defaultValue: '' });
   } catch {
@@ -283,22 +321,31 @@ async function readGpsProperty(source: image.ImageSource, key: image.PropertyKey
   }
 }
 
-/** 读取 EXIF 拍摄时间（YYYY:MM:DD HH:MM:SS），返回 YYYY-MM-DD；缺失或非法时返回空串。 */
-async function readTakenDate(path: string): Promise<string> {
+/** 拒绝日期溢出（如 2 月 30 日），交由原有文件时间逻辑兜底。 */
+export function parseExifDate(value: string): string {
+  const match: RegExpMatchArray | null = value.trim().match(/^(\d{4}):(\d{2}):(\d{2})(?:\s|$)/);
+  if (match === null) return '';
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return '';
+  return match[1] + '-' + match[2] + '-' + match[3];
+}
+
+/** 校验可解码性和尺寸，缺少 EXIF 本身不是导入错误。 */
+async function validatedTakenDate(path: string): Promise<string> {
+  const source = image.createImageSource(path);
   try {
-    const source: image.ImageSource = image.createImageSource(path);
-    try {
-      const value: string = await readGpsProperty(source, image.PropertyKey.DATE_TIME_ORIGINAL);
-      const match: RegExpMatchArray | null = value.trim().match(/^(\d{4}):(\d{2}):(\d{2})/);
-      if (match === null) {
-        return '';
-      }
-      return match[1] + '-' + match[2] + '-' + match[3];
-    } finally {
-      await source.release();
-    }
-  } catch {
-    return '';
+    const size = (await source.getImageInfo()).size;
+    if (size.width <= 0 || size.height <= 0) throw new Error('Invalid image dimensions');
+    const sample = await source.createPixelMap({ desiredSize: {
+      width: Math.min(32, size.width), height: Math.min(32, size.height)
+    } });
+    await sample.release();
+    return parseExifDate(await readExifProperty(source, image.PropertyKey.DATE_TIME_ORIGINAL));
+  } finally {
+    await source.release();
   }
 }
 
@@ -306,10 +353,10 @@ async function readPlace(path: string): Promise<string> {
   try {
     const source: image.ImageSource = image.createImageSource(path);
     try {
-      const latitude: number | null = parseGps(await readGpsProperty(source, image.PropertyKey.GPS_LATITUDE));
-      const longitude: number | null = parseGps(await readGpsProperty(source, image.PropertyKey.GPS_LONGITUDE));
-      const latRef: string = (await readGpsProperty(source, image.PropertyKey.GPS_LATITUDE_REF)).trim().toUpperCase();
-      const lonRef: string = (await readGpsProperty(source, image.PropertyKey.GPS_LONGITUDE_REF)).trim().toUpperCase();
+      const latitude: number | null = parseGps(await readExifProperty(source, image.PropertyKey.GPS_LATITUDE));
+      const longitude: number | null = parseGps(await readExifProperty(source, image.PropertyKey.GPS_LONGITUDE));
+      const latRef: string = (await readExifProperty(source, image.PropertyKey.GPS_LATITUDE_REF)).trim().toUpperCase();
+      const lonRef: string = (await readExifProperty(source, image.PropertyKey.GPS_LONGITUDE_REF)).trim().toUpperCase();
       if (latitude === null || longitude === null || latitude > 90 || longitude > 180) {
         return UNKNOWN_PLACE;
       }
@@ -404,7 +451,12 @@ export function showImportResult(ui: UIContext, ctx: common.UIAbilityContext, ou
  */
 export async function importFromUris(context: common.UIAbilityContext, uris: string[],
   existing: TravelPhoto[]): Promise<ImportOutcome> {
-  const dir: string = context.filesDir + '/' + DIR_NAME;
+  return importIntoDirectory(context.filesDir + '/' + DIR_NAME, uris, existing);
+}
+
+/** 文件导入与索引提交分开，允许在独立的测试缓存目录验证复制、去重与失败清理。 */
+export async function importIntoDirectory(dir: string, uris: string[],
+  existing: TravelPhoto[]): Promise<ImportOutcome> {
   if (!(await fileIo.access(dir))) {
     await fileIo.mkdir(dir, true);
   }
@@ -458,6 +510,7 @@ export async function importFromUris(context: common.UIAbilityContext, uris: str
     const ext: string = /^[a-zA-Z0-9]+$/.test(suffix) ? suffix : 'jpg';
     const id: string = Date.now().toString() + '_' + idx;
     const dest: string = dir + '/' + id + '.' + ext;
+    let takenDate: string = '';
     try {
       const src: fileIo.File = await fileIo.open(uri, fileIo.OpenMode.READ_ONLY);
       try {
@@ -465,6 +518,7 @@ export async function importFromUris(context: common.UIAbilityContext, uris: str
       } finally {
         await fileIo.close(src);
       }
+      takenDate = await validatedTakenDate(dest);
     } catch {
       try {
         if (await fileIo.access(dest)) {
@@ -477,7 +531,6 @@ export async function importFromUris(context: common.UIAbilityContext, uris: str
       continue;
     }
 
-    let takenDate: string = await readTakenDate(dest);
     if (takenDate === '') {
       try {
         const stat: fileIo.Stat = await fileIo.stat(dest);

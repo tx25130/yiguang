@@ -24,6 +24,7 @@ import firstLaunchLetterTest from './FirstLaunchLetter.test'
 import letterShareTest from './LetterShare.test'
 import mailboxRevealTest from './MailboxReveal.test'
 import letterKnockShareTest from './LetterKnockShare.test'
+import customImportTargetsTest from './CustomImportTargets.test'
 
 export default function testsuite() {
   abilityTest()
@@ -52,4 +53,5 @@ export default function testsuite() {
   letterShareTest()
   mailboxRevealTest()
   letterKnockShareTest()
+  customImportTargetsTest()
 }

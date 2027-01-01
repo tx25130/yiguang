@@ -6,7 +6,7 @@ import {
   remapBackupPreferencesForRestore, validateBackupConsistency
 } from '../../../main/ets/common/LocalBackup';
 import { getLetterPhotoPaths, TimeLetter } from '../../../main/ets/common/TimeLetter';
-import { PHOTO_DIM_TIME, TravelPhoto } from '../../../main/ets/common/TravelLibrary';
+import { PHOTO_DIM_THEME, PHOTO_DIM_TIME, TravelPhoto } from '../../../main/ets/common/TravelLibrary';
 
 function rejected(action: () => void): boolean {
   try {
@@ -155,6 +155,16 @@ export default function localBackupTest() {
       const countMismatch: BackupPreferences = samplePreferences();
       countMismatch.letters = [];
       expect(rejected(() => validateBackupConsistency(sampleManifest(), countMismatch))).assertTrue();
+    })
+
+    it('keepsTripAnchorDuringRestore', 0, () => {
+      const prefs = samplePreferences();
+      prefs.travelPhotos[0].importTarget = {
+        dimension: PHOTO_DIM_THEME, name: '2026-03-11 ~ 2026-03-12', basisId: 'trip', tripAnchorId: 'a'
+      };
+      const parsed = parseBackupPreferences(JSON.stringify(prefs));
+      const restored = remapBackupPreferencesForRestore(parsed, '/data/restore');
+      expect(mergeTravelPhotosIncremental([], restored.travelPhotos)[0].importTarget?.tripAnchorId === 'a').assertTrue();
     })
 
     it('keepsCustomImportGroupDuringRestore', 0, () => {

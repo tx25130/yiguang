@@ -7,17 +7,26 @@ import { fileIo, fileUri } from '@kit.CoreFileKit';
 import { BasicPrefetcher, SymbolGlyphModifier, uiMaterial } from '@kit.ArkUI';
 import { BlurredTitlePage, CONTENT_MAX_WIDTH, PAGE_SIDE_PADDING, TITLE_LIST_START_OFFSET } from '../components/BlurredTitlePage';
 import { GlassCapsule } from '../components/GlassCapsule';
-import { ScrollableTitleTabs, TitlePageTabs } from '../components/TitlePageTabs';
+import { ScrollableTitleTabs, TitlePageTabs, TAB_PAGE_ANIMATION_DURATION } from '../components/TitlePageTabs';
 import {
   TravelPhoto, PhotoGroup, TravelDeleteOutcome, ImportOutcome, ImportPickerPreset, PhotoImportTarget,
   PHOTO_DIM_TIME, PHOTO_DIM_PLACE, PHOTO_DIM_THEME, importFromUris, loadPhotos, savePhotos, removePhotos,
   showImportResult, requestMediaLocationPermission, discardImportedPhotos, buildImportPickerPreset,
-  filterNewImportUris, formatDateSec, belongsToPhotoDimension
+  resolveImportSelection, formatDateSec
 } from '../common/TravelLibrary';
 import {
-  photoGroupA11yName, photoGroupKey, photoGroupTitle, resolvePhotoGroups, themeBasisTitle
+  PLACE_GROUP_OTHER, PLACE_GROUP_UNKNOWN, PlaceCityTarget, photoGroupA11yName, photoGroupKey,
+  photoGroupTitle, placeDistrictLabel, resolveCustomImportTargets, resolvePhotoGroups,
+  districtGroups, validPlaceInput, visibleGroupPhotos, reclassifyPhotos,
+  themeImportLevel, themeParentLevel, themeLeafLabel, themeInputName,
+  resolvePlaceCityTargets, resolvePlaceFallbackTargets, themeBasisTitle
 } from '../common/PhotoGrouping';
+import { syncTripTargets, THEME_BASIS_TRIP, THEME_BASIS_CITY, THEME_BASIS_HOLIDAY } from '../common/ThemeRules';
 import { PhotoGroupDataSource } from '../common/PhotoGroupDataSource';
+import {
+  CustomImportTargetDataSource, PlaceCityRow, PlaceCityRowDataSource,
+  PLACE_CITY_ROW_KIND_CITY, PLACE_CITY_ROW_KIND_FALLBACK
+} from '../common/CustomImportTargetDataSource';
 import { PhotoCard } from '../components/PhotoCard';
 import { PhotoPreview } from '../components/PhotoPreview';
 import { KEY_DEFAULT_TITLE, DEFAULT_TITLE_INDEX, titleIndexFromKey } from '../common/DefaultTitle';
@@ -43,6 +52,13 @@ const PHOTO_SELECTION_SIZE: number = 16;
 const PHOTO_SELECTION_INSET: number = 5;
 const LOCATION_DIMENSION_INDEX: number = 1;
 const DELETE_BATCH_LIMIT: number = 50;
+// 地点、主题各层级共用同一高度，键盘弹出时由系统压缩可滚动区域。
+const IMPORT_SHEET_HEIGHT: string = '90%';
+const RESTORE_AUTOMATIC: number = -2;
+const CUSTOM_IMPORT_INPUT_CITY: number = 1;
+const CUSTOM_IMPORT_INPUT_DISTRICT: number = 2;
+const CUSTOM_IMPORT_INPUT_THEME: number = 3;
+const CUSTOM_IMPORT_NAME_MAX_LENGTH: number = 20;
 // 滑动多选：横向位移超过此阈值且大于纵向位移才判定为滑动（vp）；未超过视为点按，走列表命中逻辑。
 const SLIDE_SELECT_THRESHOLD: number = 12;
 
@@ -71,12 +87,44 @@ export struct HomePage {
   @State private selectedPhotoIds: Set<string> = new Set<string>();
   /** 数据重载代次：仅导入/删除等刷新数据时递增并写入 LazyForEach 组 key，强制重建分组节点。 */
   @State private dataRevision: number = 0;
+  @State private selectable: Map<number, TravelPhoto[]> = new Map<number, TravelPhoto[]>();
+  @State private highlightedIds: Set<string> = new Set<string>();
+  private focusTimer: number = -1;
+  private highlightTimer: number = -1;
+  @State private reclassifyIds: string[] = [];
+  private pendingAutomatic: boolean = false;
   private loadingPhotos: Promise<void> | undefined = undefined;
   @State private importingPhotos: boolean = false;
   @State private deletingPhotos: boolean = false;
   @State private customImportSheetVisible: boolean = false;
   /** 自定义导入面板当前阶段：-1 选择归类方式；1 地点分组；2 主题分组（时间走系统日期选择器）。 */
   @State private customImportStage: number = -1;
+  /** 自定义导入目标搜索关键词：过滤内置全量地点/主题分组，不改变已有分组。 */
+  @State private customImportQuery: string = '';
+  /** 当前搜索条件下可选目标数量，0 时显示无匹配提示。 */
+  @State private customImportTargetCount: number = 0;
+  private customImportAllTargets: PhotoGroup[] = [];
+  private customImportDataSource: CustomImportTargetDataSource = new CustomImportTargetDataSource();
+  private customImportScroller: Scroller = new Scroller();
+  /** 地点一级城市：空串表示城市列表，非空表示该城市的区县列表。 */
+  @State private customImportPlaceCity: string = '';
+  /** 主题的依据、城市或年份，以及当前会话中可全局检索的完整目标。 */
+  @State private themeBasis: string = '';
+  @State private themeParent: string = '';
+  private themeTargets: PhotoGroup[] = [];
+  /** 自定义名称输入模式：0 关闭；1 城市；2 区县；3 当前主题层级。 */
+  @State private customImportCustomMode: number = 0;
+  @State private customImportCustomDraft: string = '';
+  @State private tripStartDate: string = '';
+  @State private tripEndDate: string = '';
+  /** 城市一级界面当前匹配到的城市数（0 且有关键词时显示无匹配）。 */
+  @State private customImportPlaceCityCount: number = 0;
+  /** 城市一级列表实际行数（匹配城市 + 其他/未标注兜底）。 */
+  @State private customImportPlaceRowCount: number = 0;
+  private customImportPlaceCities: PlaceCityTarget[] = [];
+  private customImportFallbackTargets: PhotoGroup[] = [];
+  private customImportPlaceRowDataSource: PlaceCityRowDataSource = new PlaceCityRowDataSource();
+  private customImportPlaceScroller: Scroller = new Scroller();
   private pendingCustomTarget: PhotoImportTarget | undefined = undefined;
   private customImportMaterialCache: uiMaterial.Material | undefined = undefined;
   private customImportMaterialCacheKey: string = '';
@@ -148,6 +196,7 @@ export struct HomePage {
   }
 
   aboutToDisappear(): void {
+    this.clearImportFocus();
     this.photoGroupDataSources.forEach((source: PhotoGroupDataSource) => source.cancelPrefetches());
     this.pendingPreviewKey = '';
     this.previewMotion++;
@@ -211,13 +260,13 @@ export struct HomePage {
       this.getUIContext().getPromptAction().showToast({ message: $r('app.string.home_import_in_progress') });
       await this.loadingPhotos;
       const current: TravelPhoto[] = await loadPhotos(ctx, true);
-      const newUris: string[] = filterNewImportUris(uris, current);
-      if (newUris.length === 0) {
+      const selection = resolveImportSelection(uris, current, []);
+      if (selection.newUris.length === 0) {
         this.getUIContext().getPromptAction().showToast({ message: $r('app.string.home_import_all_duplicates') });
         return;
       }
       const mediaLocationGranted: boolean = await requestMediaLocationPermission(ctx);
-      await this.importUris(ctx, newUris, false, !mediaLocationGranted);
+      await this.importUris(ctx, selection.newUris, false, !mediaLocationGranted, undefined, selection.duplicates);
     } catch {
       this.getUIContext().getPromptAction().showToast({ message: $r('app.string.home_import_failed') });
     } finally {
@@ -229,11 +278,67 @@ export struct HomePage {
    * 刷新三个维度的照片分组数据源，通知 LazyForEach 重新加载。
    */
   private refreshAllDataSources(): void {
+    this.clearImportFocus();
     this.dataRevision++;
+    const selectable = new Map<number, TravelPhoto[]>();
     for (let dim = 0; dim < 3; dim++) {
-      this.photoGroupDataSources[dim].notifyDataReload(this.groups(dim));
+      const groups = this.groups(dim);
+      selectable.set(dim, visibleGroupPhotos(groups));
+      this.photoGroupDataSources[dim].notifyDataReload(groups);
     }
+    this.selectable = selectable;
     this.pinLeadingPhotos();
+  }
+
+  private clearImportFocus(): void {
+    clearTimeout(this.focusTimer);
+    clearTimeout(this.highlightTimer);
+    this.focusTimer = -1;
+    this.highlightTimer = -1;
+    this.highlightedIds = new Set<string>();
+  }
+
+  /** 切页与数据刷新完成后定位首个命中分组，再将大组内的目标行移入视口。 */
+  private focusImported(dim: number, ids: Set<string>): void {
+    const switched = this.dimension !== dim;
+    this.goToTab(dim);
+    const source = this.photoGroupDataSources[dim];
+    this.focusTimer = setTimeout(() => {
+      if (this.dimension !== dim) return;
+      for (let index = 0; index < source.totalCount(); index++) {
+        const group = source.getData(index);
+        const position = group.photos.findIndex((photo: TravelPhoto): boolean => ids.has(photo.id));
+        if (position < 0) continue;
+        const scroller = this.libraryScrollers[dim];
+        try {
+          scroller.scrollToIndex(index, false, ScrollAlign.START);
+        } catch {
+          return;
+        }
+        this.highlightedIds = ids;
+        this.highlightTimer = setTimeout(() => this.clearImportFocus(), 2200);
+        const row = Math.floor(position / PHOTO_GRID_COLUMNS);
+        if (row > 0) {
+          this.focusTimer = setTimeout(() => {
+            if (this.dimension !== dim) return;
+            try {
+              const ui = this.getUIContext();
+              const rect = ui.getComponentUtils().getRectangleById(this.gridDomId(dim, group));
+              const list = ui.getComponentUtils().getRectangleById('home-library-' + dim);
+              const pitch = (ui.px2vp(rect.size.width) + PHOTO_GRID_GAP) / PHOTO_GRID_COLUMNS;
+              const top = ui.px2vp(rect.windowOffset.y - list.windowOffset.y) + row * pitch;
+              if (rect.size.width > 0 && list.size.height > 0 &&
+                top + pitch > ui.px2vp(list.size.height) - this.bottomInset) {
+                scroller.scrollBy(0, top - TITLE_LIST_START_OFFSET);
+              }
+            } catch {
+              // 页面离开时网格可能已经卸载。
+            }
+          }, 64);
+        }
+        return;
+      }
+    }, switched ? TAB_PAGE_ANIMATION_DURATION + 64 : 64);
   }
 
   private pinLeadingPhotos(): void {
@@ -284,44 +389,409 @@ export struct HomePage {
     await this.openImportPicker();
   }
 
-  private chooseCustomImportDimension(): void {
+  private chooseCustomImportDimension(reclassify: boolean = false): void {
     if (this.importingPhotos || this.deletingPhotos) return;
+    if (reclassify && this.selectedPhotoIds.size === 0) {
+      this.getUIContext().getPromptAction().showToast({ message: $r('app.string.home_reclassify_empty') });
+      return;
+    }
+    this.reclassifyIds = reclassify ? this.topSelectedPhotoIds(this.selectedPhotoIds.size) : [];
+    this.pendingAutomatic = false;
     this.customImportStage = -1;
+    this.resetCustomImportTargets();
     this.pendingCustomTarget = undefined;
     this.customImportSheetVisible = true;
   }
 
   private chooseCustomImportOption(dimension: number): void {
     if (!this.customImportSheetVisible) return;
+    if (dimension === RESTORE_AUTOMATIC) {
+      this.pendingAutomatic = true;
+      this.customImportSheetVisible = false;
+      return;
+    }
     if (dimension === PHOTO_DIM_TIME) {
       // 不等待半模态收起动画结束：同步关闭面板并直接拉起日期选择器，避免两段系统动画串行等待。
       this.customImportSheetVisible = false;
-      this.chooseCustomImportDate();
+      this.chooseCustomImportDate(this.reclassifyIds.slice());
       return;
     }
+    this.customImportQuery = '';
     this.customImportStage = dimension;
+    this.customImportPlaceCity = '';
+    this.customImportCustomMode = 0;
+    this.customImportCustomDraft = '';
+    this.refreshCustomImportTargets();
   }
 
-  private customImportTargetGroups(): PhotoGroup[] {
-    return this.customImportStage < 0 ? [] : this.groups(this.customImportStage);
+  /** 目标列表 = 规则内置全量地点/主题分组 + 已有分组；地点按城市/区县两级解析。 */
+  private refreshCustomImportTargets(): void {
+    if (this.customImportStage < 0) {
+      this.resetCustomImportTargets();
+      return;
+    }
+    if (this.customImportStage === PHOTO_DIM_PLACE) {
+      this.refreshPlaceImportTargets();
+      return;
+    }
+    this.themeTargets = resolveCustomImportTargets(this.travelPhotos, PHOTO_DIM_THEME);
+    this.showThemeLevel('', '');
+  }
+
+  private showThemeLevel(basis: string, parent: string): void {
+    this.themeBasis = basis;
+    this.themeParent = parent;
+    this.customImportQuery = '';
+    this.cancelCustomImportInput();
+    this.customImportAllTargets = themeImportLevel(this.themeTargets, basis, parent);
+    this.applyCustomImportFilter();
+  }
+
+  private backToThemeLevel(): void {
+    this.showThemeLevel(this.themeParent === '' ? '' : this.themeBasis, '');
+  }
+
+  /** 系统返回：地点/主题子级逐级回上一级，自定义名称输入先回到原列表；根级返回 false 交给弹窗关闭。 */
+  private handleCustomImportBack(): boolean {
+    if (!this.customImportSheetVisible || this.customImportStage < 0) {
+      return false;
+    }
+    if (this.customImportCustomMode !== 0) {
+      this.cancelCustomImportInput();
+      return true;
+    }
+    if (this.customImportStage === PHOTO_DIM_PLACE) {
+      if (this.customImportPlaceCity.length > 0) {
+        this.backToPlaceCities();
+      } else {
+        this.returnToCustomImportDimensions();
+      }
+      return true;
+    }
+    if (this.customImportStage === PHOTO_DIM_THEME) {
+      if (this.themeBasis === '') {
+        this.returnToCustomImportDimensions();
+      } else {
+        this.backToThemeLevel();
+      }
+      return true;
+    }
+    return false;
+  }
+
+  /** 回到自定义导入维度选择页（收起当前目标层级，保留重新归类上下文）。 */
+  private returnToCustomImportDimensions(): void {
+    this.customImportStage = -1;
+    this.resetCustomImportTargets();
+    this.pendingCustomTarget = undefined;
+  }
+
+  private isThemeSearch(): boolean {
+    return this.customImportStage === PHOTO_DIM_THEME && this.themeBasis === '' &&
+      this.customImportQuery.trim().length > 0;
+  }
+
+  private chooseGroupRow(group: PhotoGroup): void {
+    if (this.customImportStage === PHOTO_DIM_THEME && !this.isThemeSearch()) {
+      if (this.themeBasis === '') {
+        this.showThemeLevel(group.basisId, '');
+        return;
+      }
+      if (themeParentLevel(this.themeBasis, this.themeParent)) {
+        this.showThemeLevel(this.themeBasis, group.name);
+        return;
+      }
+    }
+    this.selectCustomImportTarget(this.customImportStage, group);
+  }
+
+  /** 地点目标刷新：城市为空时加载一级城市列表；否则加载所选城市的二级区县列表。 */
+  private refreshPlaceImportTargets(): void {
+    this.customImportPlaceCities = resolvePlaceCityTargets(this.travelPhotos);
+    this.customImportFallbackTargets = resolvePlaceFallbackTargets(this.travelPhotos);
+    if (this.customImportPlaceCity.length === 0) {
+      this.applyPlaceCityFilter();
+      return;
+    }
+    this.customImportAllTargets = districtGroups(this.customImportPlaceCity, this.customImportPlaceCities);
+    this.applyCustomImportFilter();
+  }
+
+  /** 一级城市列表过滤：按城市名搜索；有关键词时不显示其他/未标注兜底，避免干扰搜索。 */
+  private applyPlaceCityFilter(): void {
+    const query: string = this.customImportQuery.trim().toLowerCase();
+    const matched: PlaceCityTarget[] = query.length === 0 ? this.customImportPlaceCities :
+      this.customImportPlaceCities.filter((city: PlaceCityTarget): boolean =>
+        city.city.toLowerCase().includes(query));
+    this.customImportPlaceCityCount = matched.length;
+    const rows: PlaceCityRow[] = [];
+    for (const city of matched) {
+      rows.push(new PlaceCityRow(PLACE_CITY_ROW_KIND_CITY, city.city, city.photoCount));
+    }
+    if (query.length === 0) {
+      for (const fallback of this.customImportFallbackTargets) {
+        rows.push(new PlaceCityRow(PLACE_CITY_ROW_KIND_FALLBACK, fallback.name, fallback.photos.length));
+      }
+    }
+    this.customImportPlaceRowCount = rows.length;
+    this.customImportPlaceRowDataSource.setRows(rows);
+  }
+
+  private customImportSearchText(group: PhotoGroup, dimension: number,
+    context: common.UIAbilityContext | undefined): string {
+    if (dimension === PHOTO_DIM_PLACE) {
+      const city: string = this.customImportPlaceCity;
+      const district: string = placeDistrictLabel(city, group.name);
+      const label = district === '' && context !== undefined ?
+        context.resourceManager.getStringSync($r('app.string.home_custom_import_whole_city').id) : district;
+      return (city + ' ' + label + ' ' + group.name).toLowerCase();
+    }
+    const name: string = photoGroupA11yName(group, dimension, context);
+    if (dimension !== PHOTO_DIM_THEME) {
+      return name.toLowerCase();
+    }
+    const title: ResourceStr = themeBasisTitle(group.basisId);
+    let basis: string = '';
+    if (typeof title === 'string') {
+      basis = title;
+    } else if (context !== undefined) {
+      basis = context.resourceManager.getStringSync(title.id);
+    }
+    return (basis + ' ' + name).toLowerCase();
+  }
+
+  private applyCustomImportFilter(): void {
+    if (this.customImportStage < 0) {
+      return;
+    }
+    if (this.customImportStage === PHOTO_DIM_PLACE && this.customImportPlaceCity.length === 0) {
+      this.applyPlaceCityFilter();
+      return;
+    }
+    const dimension: number = this.customImportStage;
+    const query: string = this.customImportQuery.trim().toLowerCase();
+    const context: common.UIAbilityContext | undefined = this.getUIContext().getHostContext() as
+      common.UIAbilityContext | undefined;
+    // 主题首页搜索直接显示最终目标，不把导航节点当成可导入分组。
+    const source = this.isThemeSearch() ? this.themeTargets : this.customImportAllTargets;
+    let filtered: PhotoGroup[] = source;
+    if (query.length > 0) {
+      filtered = source.filter((group: PhotoGroup): boolean =>
+        this.customImportSearchText(group, dimension, context).includes(query));
+    }
+    this.customImportTargetCount = filtered.length;
+    this.customImportDataSource.setGroups(filtered);
+  }
+
+  private resetCustomImportTargets(): void {
+    this.themeBasis = '';
+    this.themeParent = '';
+    this.themeTargets = [];
+    this.customImportQuery = '';
+    this.customImportAllTargets = [];
+    this.customImportTargetCount = 0;
+    this.customImportDataSource.setGroups([]);
+    this.customImportPlaceCity = '';
+    this.cancelCustomImportInput();
+    this.customImportPlaceCityCount = 0;
+    this.customImportPlaceRowCount = 0;
+    this.customImportPlaceCities = [];
+    this.customImportFallbackTargets = [];
+    this.customImportPlaceRowDataSource.setRows([]);
+  }
+
+  /** 进入城市二级界面；自定义新建城市不在已知城市列表中，按「全市」目标处理。 */
+  private enterPlaceCity(city: string): void {
+    this.customImportPlaceCity = city;
+    this.customImportQuery = '';
+    this.customImportCustomMode = 0;
+    this.customImportCustomDraft = '';
+    this.refreshPlaceImportTargets();
+    try {
+      this.customImportScroller.scrollToIndex(0);
+    } catch {
+      // 列表尚未挂载时忽略回到顶部。
+    }
+  }
+
+  private backToPlaceCities(): void {
+    this.customImportPlaceCity = '';
+    this.customImportQuery = '';
+    this.customImportCustomMode = 0;
+    this.customImportCustomDraft = '';
+    this.customImportAllTargets = [];
+    this.customImportTargetCount = 0;
+    this.customImportDataSource.setGroups([]);
+    this.refreshPlaceImportTargets();
+    try {
+      this.customImportPlaceScroller.scrollToIndex(0);
+    } catch {
+      // 列表尚未挂载时忽略回到顶部。
+    }
+  }
+
+  private openCustomImportInput(mode: number): void {
+    this.customImportCustomMode = mode;
+    this.customImportCustomDraft = '';
+    this.tripStartDate = '';
+    this.tripEndDate = '';
+  }
+
+  private cancelCustomImportInput(): void {
+    this.openCustomImportInput(0);
+  }
+
+  private editingTrip(): boolean {
+    return this.customImportCustomMode === CUSTOM_IMPORT_INPUT_THEME && this.themeBasis === THEME_BASIS_TRIP;
+  }
+
+  /** 日期字符串仅在本地日历中来回转换，避免按 UTC 解释后偏移一天。 */
+  private chooseTripDate(starting: boolean): void {
+    const current = starting ? this.tripStartDate : this.tripEndDate;
+    const initial = current || (starting ? this.tripEndDate : this.tripStartDate);
+    this.getUIContext().showDatePickerDialog({
+      selected: initial ? new Date(initial + 'T12:00:00') : new Date(),
+      start: !starting && this.tripStartDate ? new Date(this.tripStartDate + 'T00:00:00') : new Date(1900, 0, 1),
+      end: new Date(2100, 11, 31),
+      systemMaterial: popupMaterial(this.popupStyleKey),
+      onDateAccept: (value: Date): void => {
+        if (!this.editingTrip() || !this.customImportSheetVisible) return;
+        const day = formatDateSec(value.getTime() / 1000);
+        if (starting) {
+          this.tripStartDate = day;
+          if (this.tripEndDate && this.tripEndDate < day) this.tripEndDate = '';
+        } else {
+          this.tripEndDate = day;
+        }
+      }
+    });
+  }
+
+  private confirmCustomImportInput(): void {
+    if (!this.customImportSheetVisible || this.customImportCustomMode === 0) return;
+    if (this.editingTrip() && (!this.tripStartDate || !this.tripEndDate || this.tripEndDate < this.tripStartDate)) {
+      this.getUIContext().getPromptAction().showToast({ message: $r('app.string.home_theme_trip_dates_required') });
+      return;
+    }
+    const name: string = this.customImportCustomDraft.trim();
+    if (name.length === 0) {
+      this.getUIContext().getPromptAction().showToast({
+        message: $r('app.string.home_custom_import_custom_empty')
+      });
+      return;
+    }
+    if (this.customImportCustomMode === CUSTOM_IMPORT_INPUT_THEME) {
+      const targetName = themeInputName(this.themeBasis, this.themeParent, name,
+        this.tripStartDate, this.tripEndDate);
+      if (!targetName) {
+        this.getUIContext().getPromptAction().showToast({
+          message: this.themeBasis === THEME_BASIS_HOLIDAY && this.themeParent === '' ?
+            $r('app.string.home_theme_invalid_year') : (this.editingTrip() ?
+              $r('app.string.home_theme_trip_invalid') : $r('app.string.home_theme_invalid_name'))
+        });
+        return;
+      }
+      if (themeParentLevel(this.themeBasis, this.themeParent)) {
+        this.showThemeLevel(this.themeBasis, targetName);
+      } else {
+        this.selectCustomImportTarget(PHOTO_DIM_THEME, {
+          name: targetName, basisId: this.themeBasis, photos: [], showBasisHeader: false
+        });
+      }
+      return;
+    }
+    const resources = this.getUIContext().getHostContext()?.resourceManager;
+    if (!validPlaceInput(name) || name === resources?.getStringSync($r('app.string.home_place_unknown').id) ||
+      name === resources?.getStringSync($r('app.string.home_place_other').id) ||
+      name === resources?.getStringSync($r('app.string.home_custom_import_whole_city').id)) {
+      this.getUIContext().getPromptAction().showToast({ message: $r('app.string.home_custom_import_invalid_name') });
+      return;
+    }
+    const mode: number = this.customImportCustomMode;
+    this.customImportCustomMode = 0;
+    this.customImportCustomDraft = '';
+    if (mode === CUSTOM_IMPORT_INPUT_CITY) {
+      this.enterPlaceCity(name);
+      return;
+    }
+    if (mode === CUSTOM_IMPORT_INPUT_DISTRICT) {
+      const city: string = this.customImportPlaceCity;
+      if (city.length === 0) {
+        return;
+      }
+      this.selectCustomImportTarget(PHOTO_DIM_PLACE, {
+        name: city + '·' + name,
+        photos: [],
+        basisId: '',
+        showBasisHeader: false
+      });
+    }
+  }
+
+  private customImportCurrentListCount(): number {
+    return this.customImportStage === PHOTO_DIM_PLACE && this.customImportPlaceCity.length === 0 ?
+      this.customImportPlaceRowCount : this.customImportTargetCount;
+  }
+
+  private customImportCurrentScroller(): Scroller {
+    return this.customImportStage === PHOTO_DIM_PLACE && this.customImportPlaceCity.length === 0 ?
+      this.customImportPlaceScroller : this.customImportScroller;
   }
 
   private selectCustomImportTarget(dimension: number, group: PhotoGroup): void {
+    if (!this.customImportSheetVisible) return;
     this.pendingCustomTarget = { dimension, name: group.name, basisId: group.basisId };
     this.customImportSheetVisible = false;
   }
 
-  /** 面板收起后承接地点/主题目标分组：进入系统相册。 */
+  /** 收起后按本次入口分流，取消不写入，重新归类不打开相册。 */
   private onCustomImportSheetDisappear(): void {
     this.customImportStage = -1;
+    this.resetCustomImportTargets();
     const target: PhotoImportTarget | undefined = this.pendingCustomTarget;
     this.pendingCustomTarget = undefined;
-    if (target !== undefined) {
-      void this.openImportPicker(target);
+    const ids = this.reclassifyIds.slice();
+    const automatic = this.pendingAutomatic;
+    this.pendingAutomatic = false;
+    this.reclassifyIds = [];
+    if (automatic && ids.length > 0) {
+      void this.applyClassification(ids);
+    } else if (target !== undefined) {
+      this.acceptCustomTarget(ids, target);
     }
   }
 
-  private chooseCustomImportDate(): void {
+  private acceptCustomTarget(ids: string[], target: PhotoImportTarget): void {
+    if (ids.length > 0) void this.applyClassification(ids, target);
+    else void this.openImportPicker(target);
+  }
+
+  private async applyClassification(ids: string[], target?: PhotoImportTarget): Promise<void> {
+    if (this.importingPhotos || this.deletingPhotos || !this.multiSelecting ||
+      ids.length !== this.selectedPhotoIds.size || !ids.every((id: string): boolean => this.selectedPhotoIds.has(id))) {
+      this.getUIContext().getPromptAction().showToast({ message: $r('app.string.home_reclassify_changed') });
+      return;
+    }
+    this.importingPhotos = true;
+    try {
+      const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      const current = await loadPhotos(ctx, true);
+      const selected = new Set<string>(ids);
+      const next = reclassifyPhotos(current, selected, target);
+      await savePhotos(ctx, next);
+      this.multiSelecting = false;
+      this.travelPhotos = next;
+      this.refreshAllDataSources();
+      this.focusImported(target?.dimension ?? PHOTO_DIM_TIME, selected);
+      this.getUIContext().getPromptAction().showToast({ message: $r('app.string.home_reclassify_done', ids.length) });
+    } catch {
+      this.getUIContext().getPromptAction().showToast({ message: $r('app.string.home_reclassify_failed') });
+    } finally {
+      this.importingPhotos = false;
+    }
+  }
+
+  private chooseCustomImportDate(ids: string[]): void {
     let target: PhotoImportTarget | undefined;
     this.getUIContext().showDatePickerDialog({
       selected: new Date(),
@@ -332,7 +802,7 @@ export struct HomePage {
         target = { dimension: PHOTO_DIM_TIME, name: formatDateSec(date.getTime() / 1000), basisId: '' };
       },
       onDidDisappear: (): void => {
-        if (target !== undefined) void this.openImportPicker(target);
+        if (target !== undefined) this.acceptCustomTarget(ids, target);
       }
     });
   }
@@ -375,14 +845,14 @@ export struct HomePage {
         return;
       }
       // 预选照片会原样随 photoUris 返回：先过滤已记录 sourceUri 的项，只把新选择送进导入流程。
-      const newUris: string[] = filterNewImportUris(result.photoUris, existing);
-      if (newUris.length === 0) {
+      const selection = resolveImportSelection(result.photoUris, existing, preset.uris);
+      if (selection.newUris.length === 0) {
         this.getUIContext().getPromptAction().showToast({ message: $r('app.string.home_import_all_duplicates') });
         return;
       }
       // 选好照片后再申请媒体位置权限，避免首次点导入就先弹权限框；拒绝不阻断导入，只在汇总中提示。
-      const mediaLocationDenied: boolean = target === undefined && !(await requestMediaLocationPermission(ctx));
-      await this.importUris(ctx, newUris, true, mediaLocationDenied, target);
+      const mediaLocationDenied: boolean = !(await requestMediaLocationPermission(ctx));
+      await this.importUris(ctx, selection.newUris, true, mediaLocationDenied, target, selection.duplicates);
     } catch {
       this.getUIContext().getPromptAction().showToast({ message: $r('app.string.home_import_failed') });
     } finally {
@@ -397,13 +867,14 @@ export struct HomePage {
    * mediaLocationDenied=true 时在汇总文案中提示「照片地点将显示为未标注地点」。
    */
   private async importUris(ctx: common.UIAbilityContext, uris: string[], showProgress: boolean,
-    mediaLocationDenied: boolean = false, target?: PhotoImportTarget): Promise<void> {
+    mediaLocationDenied: boolean = false, target?: PhotoImportTarget, skipped: number = 0): Promise<void> {
     if (showProgress) {
       this.getUIContext().getPromptAction().showToast({ message: $r('app.string.home_import_in_progress') });
     }
     await this.loadingPhotos;
     const current: TravelPhoto[] = await loadPhotos(ctx, true);
     const outcome: ImportOutcome = await importFromUris(ctx, uris, current);
+    outcome.duplicates += skipped;
     const addedCount: number = outcome.added.length;
     if (addedCount > 0) {
       if (target !== undefined) {
@@ -414,6 +885,7 @@ export struct HomePage {
       const nextList: TravelPhoto[] = current.concat(outcome.added);
       try {
         // 先持久化成功，再更新内存状态；失败则清理本次新增沙箱副本，避免孤儿文件。
+        syncTripTargets(current, nextList);
         await savePhotos(ctx, nextList);
       } catch {
         await discardImportedPhotos(outcome.added);
@@ -425,7 +897,8 @@ export struct HomePage {
       // 新导入的照片共用同一预解码队列，优先处理已固定的首屏。
       PhotoPreloader.getInstance().preload(outcome.added, 50);
       if (target !== undefined) this.multiSelecting = false;
-      this.goToTab(target?.dimension ?? PHOTO_DIM_TIME);
+      this.focusImported(target?.dimension ?? PHOTO_DIM_TIME,
+        new Set<string>(outcome.added.map((photo: TravelPhoto): string => photo.id)));
     } else if (outcome.backfilledSourceUri) {
       // 重选旧照片回填了 sourceUri：无新增时也持久化，下次打开选择器可预选。
       try {
@@ -463,41 +936,22 @@ export struct HomePage {
   /** 按当前维度从上到下的视觉顺序（分组顺序 → 组内顺序，去重）取已选中的前 limit 个 ID。 */
   private topSelectedPhotoIds(limit: number): string[] {
     const result: string[] = [];
-    const seen: Set<string> = new Set<string>();
-    const groups: PhotoGroup[] = this.groups(this.dimension);
-    for (const group of groups) {
-      for (const photo of group.photos) {
-        if (result.length >= limit) {
-          return result;
-        }
-        if (this.selectedPhotoIds.has(photo.id) && !seen.has(photo.id)) {
-          seen.add(photo.id);
-          result.push(photo.id);
-        }
-      }
-    }
-    // 兜底：极少数跨维度选中项未出现在当前维度分组时，按影像库顺序补足。
-    for (const photo of this.travelPhotos) {
-      if (result.length >= limit) {
-        break;
-      }
-      if (this.selectedPhotoIds.has(photo.id) && !seen.has(photo.id)) {
-        seen.add(photo.id);
-        result.push(photo.id);
-      }
+    for (const photo of this.photosForSelection(this.dimension)) {
+      if (this.selectedPhotoIds.has(photo.id)) result.push(photo.id);
+      if (result.length >= limit) break;
     }
     return result;
   }
 
   private onDeletePhotosAction(): void {
-    const ids: string[] = Array.from(this.selectedPhotoIds);
+    const ids = this.topSelectedPhotoIds(DELETE_BATCH_LIMIT + 1);
     if (ids.length === 0) {
       this.getUIContext().getPromptAction().showToast({ message: $r('app.string.home_delete_no_selection') });
       return;
     }
     if (ids.length > DELETE_BATCH_LIMIT) {
       // 超过单次删除上限：保留当前页从上到下的前 50 张选中，提示后让用户再次点删除确认。
-      const topIds: string[] = this.topSelectedPhotoIds(DELETE_BATCH_LIMIT);
+      const topIds = ids.slice(0, DELETE_BATCH_LIMIT);
       this.selectedPhotoIds = new Set<string>(topIds);
       this.getUIContext().getPromptAction().showToast({ message: $r('app.string.home_delete_batch_limit') });
       return;
@@ -544,6 +998,7 @@ export struct HomePage {
         return;
       }
       checked = true;
+      syncTripTargets(current, current.filter((photo: TravelPhoto): boolean => !selected.has(photo.id)));
       const outcome: TravelDeleteOutcome = await removePhotos(ctx, current, removingIds);
       // 索引已持久化成功，移除缓存并作废在途解码。
       PhotoPreloader.getInstance().evictMany(removingIds);
@@ -867,9 +1322,9 @@ export struct HomePage {
       this.getUIContext().getPromptAction().showToast({ message: $r('app.string.home_share_failed') });
       return;
     }
-    const selected: TravelPhoto[] = this.travelPhotos.filter((photo: TravelPhoto): boolean =>
+    const selected: TravelPhoto[] = this.photosForSelection(this.dimension).filter((photo: TravelPhoto): boolean =>
       this.selectedPhotoIds.has(photo.id));
-    // 当前维度分组：照片 id → 分组名（跨维度选中时分组可能不同，按各自分组描述）。
+    // 当前维度分组：照片 id → 分组名。
     const groupNames: Map<string, string> = this.groupNamesByPhotoId();
     const tmpDir: string = `${ctx.tempDir}/${SHARE_TMP_DIR}`;
     try {
@@ -963,7 +1418,7 @@ export struct HomePage {
   }
 
   private photosForSelection(dimension: number): TravelPhoto[] {
-    return this.travelPhotos.filter((photo: TravelPhoto): boolean => belongsToPhotoDimension(photo, dimension));
+    return this.selectable.get(dimension) ?? [];
   }
 
   @Builder
@@ -1045,6 +1500,8 @@ export struct HomePage {
                       onSelect: (p: TravelPhoto): void => this.activatePhoto(dim, p, this.gridDomId(dim, group))
                     })
                   }
+                  .border({ width: this.highlightedIds.has(photo.id) ? 2 : 0,
+                    color: $r('sys.color.icon_emphasize'), radius: 8 })
                   // 解码后由预览图独占画面，反向时保留网格槽位，直到收回完成才恢复缩略图。
                   .opacity(this.previewVisible && this.matchesPreview(this.decodedPreviewKey, dim, group, photo) ? 0 : 1)
                 }, (photo: TravelPhoto): string => photo.id)
@@ -1063,6 +1520,7 @@ export struct HomePage {
     }
     .width('100%')
     .height('100%')
+    .id('home-library-' + dim)
     .constraintSize({ maxWidth: CONTENT_MAX_WIDTH })
     .padding({ left: PAGE_SIDE_PADDING, right: PAGE_SIDE_PADDING })
     .contentStartOffset(TITLE_LIST_START_OFFSET)
@@ -1198,6 +1656,11 @@ export struct HomePage {
 
   private applyTabIndex(index: number): void {
     if (this.dimension !== index) {
+      if (this.multiSelecting) {
+        this.selectedPhotoIds = new Set<string>();
+        this.resetPhotoTouch();
+      }
+      this.clearImportFocus();
       const source = this.photoGroupDataSources[index];
       PhotoPreloader.getInstance().prioritize(source.leadingPhotos(this.leadingPhotoCount));
     }
@@ -1220,6 +1683,7 @@ export struct HomePage {
   headerContent() {
     ScrollableTitleTabs({
       labels: this.titleLabels,
+      compact: this.multiSelecting,
       activeIndex: this.mainIndex,
       onSelect: (index: number): void => this.goToTab(index),
       actions: (): void => this.headerActions()
@@ -1248,7 +1712,7 @@ export struct HomePage {
         this.headerButton($r('sys.symbol.checkmark_square_on_square'), $r('app.string.home_select_all_photos'),
           (): void => this.onPhotoSelectionAction())
       }
-      // 中间按钮：多选态为删除，非多选态为导入。
+      // 多选态提供删除，非多选态为导入。
       if (this.multiSelecting) {
         this.headerButton($r('sys.symbol.trash'), $r('app.string.home_delete_photos'), (): void => {
           this.onDeletePhotosAction();
@@ -1324,10 +1788,18 @@ export struct HomePage {
     .width('100%')
     .height('100%')
     .bindSheet($$this.customImportSheetVisible, this.customImportSheet(), {
-      height: SheetSize.FIT_CONTENT,
+      height: this.customImportStage < 0 ? SheetSize.FIT_CONTENT : IMPORT_SHEET_HEIGHT,
+      keyboardAvoidMode: SheetKeyboardAvoidMode.RESIZE_ONLY,
       dragBar: true,
       showClose: false,
       systemMaterial: this.customImportSheetMaterial(),
+      onWillDismiss: (action: DismissSheetAction): void => {
+        // 系统返回先逐级返回；仅在维度选择根页或非返回原因时允许关闭半模态。
+        if (action.reason === DismissReason.PRESS_BACK && this.handleCustomImportBack()) {
+          return;
+        }
+        action.dismiss();
+      },
       onDisappear: (): void => this.onCustomImportSheetDisappear()
     })
   }
@@ -1373,16 +1845,135 @@ export struct HomePage {
     .onClick((): void => this.chooseCustomImportOption(dimension))
   }
 
+  private importRowTitle(group: PhotoGroup): ResourceStr {
+    if (this.customImportStage === PHOTO_DIM_PLACE) return this.placeDistrictTitle(group.name);
+    if (this.themeBasis === '' && !this.isThemeSearch()) return themeBasisTitle(group.basisId);
+    return themeLeafLabel(group, this.themeParent);
+  }
+
+  private themeLevelTitle(): ResourceStr {
+    if (this.themeBasis === '') return $r('app.string.home_custom_import_choose_theme');
+    if (this.themeBasis === THEME_BASIS_TRIP) return $r('app.string.home_theme_choose_trip');
+    if (this.themeBasis === THEME_BASIS_CITY) {
+      return this.themeParent === '' ? $r('app.string.home_custom_import_choose_place') :
+        $r('app.string.home_theme_choose_spot', this.themeParent);
+    }
+    return this.themeParent === '' ? $r('app.string.home_theme_choose_year') :
+      $r('app.string.home_theme_choose_holiday', this.themeParent);
+  }
+
+  private themeLevelHint(): Resource {
+    if (this.themeBasis === '') return $r('app.string.home_theme_basis_hint');
+    if (themeParentLevel(this.themeBasis, this.themeParent)) {
+      return this.themeBasis === THEME_BASIS_CITY ? $r('app.string.home_theme_city_hint') :
+        $r('app.string.home_theme_year_hint');
+    }
+    return this.reclassifyIds.length > 0 ? $r('app.string.home_reclassify_target') :
+      $r('app.string.home_custom_import_target_hint');
+  }
+
+  private inputTitle(mode: number): Resource {
+    if (mode === CUSTOM_IMPORT_INPUT_CITY) return $r('app.string.home_custom_import_custom_city');
+    if (mode === CUSTOM_IMPORT_INPUT_DISTRICT) return $r('app.string.home_custom_import_custom_district');
+    if (this.themeBasis === THEME_BASIS_TRIP) return $r('app.string.home_theme_custom_trip');
+    if (this.themeBasis === THEME_BASIS_CITY) {
+      return this.themeParent === '' ? $r('app.string.home_custom_import_custom_city') :
+        $r('app.string.home_theme_custom_spot');
+    }
+    return this.themeParent === '' ? $r('app.string.home_theme_custom_year') :
+      $r('app.string.home_theme_custom_holiday');
+  }
+
+  private inputHint(mode: number, editing: boolean): Resource {
+    if (mode === CUSTOM_IMPORT_INPUT_CITY) {
+      return editing ? $r('app.string.home_custom_import_custom_city_input_hint') :
+        $r('app.string.home_custom_import_custom_city_desc');
+    }
+    if (mode === CUSTOM_IMPORT_INPUT_DISTRICT) {
+      if (!editing) return $r('app.string.home_custom_import_custom_district_desc', this.customImportPlaceCity);
+      return this.reclassifyIds.length > 0 ? $r('app.string.home_reclassify_district_input', this.customImportPlaceCity) :
+        $r('app.string.home_custom_import_custom_district_input_hint', this.customImportPlaceCity);
+    }
+    if (this.themeBasis === THEME_BASIS_TRIP) {
+      return editing ? $r('app.string.home_theme_trip_hint') : $r('app.string.home_theme_trip_input');
+    }
+    if (this.themeBasis === THEME_BASIS_CITY) {
+      return this.themeParent === '' ? $r('app.string.home_theme_city_input') :
+        $r('app.string.home_theme_spot_input', this.themeParent);
+    }
+    return this.themeParent === '' ? $r('app.string.home_theme_year_input') :
+      $r('app.string.home_theme_holiday_input', this.themeParent);
+  }
+
+  private inputPlaceholder(): Resource {
+    if (this.customImportCustomMode === CUSTOM_IMPORT_INPUT_CITY) return $r('app.string.home_custom_import_custom_placeholder_city');
+    if (this.customImportCustomMode === CUSTOM_IMPORT_INPUT_DISTRICT) return $r('app.string.home_custom_import_custom_placeholder_district');
+    if (this.themeBasis === THEME_BASIS_TRIP) return $r('app.string.home_theme_trip_placeholder');
+    if (this.themeBasis === THEME_BASIS_CITY) {
+      return this.themeParent === '' ? $r('app.string.home_custom_import_custom_placeholder_city') :
+        $r('app.string.home_theme_spot_placeholder');
+    }
+    return this.themeParent === '' ? $r('app.string.home_theme_year_placeholder') :
+      $r('app.string.home_theme_holiday_placeholder');
+  }
+
+  /** 底部手势区避让高度：放进滚动内容尾部，列表本身贴屏幕底边（同写信页影像库）。 */
+  private customImportBottomInset(): number {
+    return Math.max(24, this.navigationIndicatorHeight + 8);
+  }
+
+  private placeDistrictTitle(name: string): ResourceStr {
+    const label: string = placeDistrictLabel(this.customImportPlaceCity, name);
+    return label.length > 0 ? label : $r('app.string.home_custom_import_whole_city');
+  }
+
+  private customImportSearchPlaceholder(): Resource {
+    if (this.customImportStage === PHOTO_DIM_PLACE) {
+      return this.customImportPlaceCity.length > 0 ? $r('app.string.home_custom_import_search_district') :
+        $r('app.string.home_custom_import_search_place');
+    }
+    if (this.themeBasis === THEME_BASIS_CITY) {
+      return this.themeParent === '' ? $r('app.string.home_custom_import_search_place') : $r('app.string.home_theme_search_spot');
+    }
+    if (this.themeBasis === THEME_BASIS_HOLIDAY) {
+      return this.themeParent === '' ? $r('app.string.home_theme_search_year') : $r('app.string.home_theme_search_holiday');
+    }
+    if (this.themeBasis === THEME_BASIS_TRIP) return $r('app.string.home_theme_search_trip');
+    return $r('app.string.home_custom_import_search_theme');
+  }
+
   @Builder
-  customImportGroupRow(group: PhotoGroup, dimension: number) {
+  customImportEmptyState() {
+    Column() {
+      Column({ space: 8 }) {
+        SymbolGlyph($r('sys.symbol.picture'))
+          .fontSize(28)
+          .fontColor([$r('sys.color.icon_secondary')])
+        Text(this.customImportStage === PHOTO_DIM_THEME && this.customImportQuery.trim() === '' ?
+          $r('app.string.home_theme_no_groups') : $r('app.string.home_custom_import_no_match'))
+          .fontSize(13)
+          .lineHeight(19)
+          .fontColor($r('sys.color.font_secondary'))
+          .textAlign(TextAlign.Center)
+      }
+      .width('100%')
+      .padding({ left: 16, right: 16, top: 24, bottom: 24 })
+      .borderRadius($r('sys.float.corner_radius_level8'))
+      .backgroundColor($r('app.color.floating_card_bg'))
+      .justifyContent(FlexAlign.Center)
+      .alignItems(HorizontalAlign.Center)
+    }
+    .width('100%')
+    .padding({ bottom: this.customImportBottomInset() })
+  }
+
+  @Builder
+  customImportPlaceCityRow(row: PlaceCityRow) {
     Row({ space: 8 }) {
       Column({ space: 2 }) {
-        if (dimension === PHOTO_DIM_THEME && group.basisId.length > 0) {
-          Text(themeBasisTitle(group.basisId))
-            .fontSize(12)
-            .fontColor($r('sys.color.font_secondary'))
-        }
-        Text(photoGroupTitle(group, dimension))
+        Text(row.kind === PLACE_CITY_ROW_KIND_CITY ? row.name :
+          (row.name === PLACE_GROUP_UNKNOWN ? $r('app.string.home_place_unknown') :
+            $r('app.string.home_place_other')))
           .fontSize(16)
           .fontWeight(FontWeight.Medium)
           .fontColor($r('app.color.floating_card_text'))
@@ -1392,9 +1983,11 @@ export struct HomePage {
       .layoutWeight(1)
       .alignItems(HorizontalAlign.Start)
 
-      Text($r('app.string.home_custom_import_group_count', group.photos.length))
-        .fontSize(12)
-        .fontColor($r('sys.color.font_secondary'))
+      if (row.photoCount > 0) {
+        Text($r('app.string.home_custom_import_group_count', row.photoCount))
+          .fontSize(12)
+          .fontColor($r('sys.color.font_secondary'))
+      }
 
       SymbolGlyph($r('sys.symbol.chevron_right'))
         .fontSize(16)
@@ -1406,23 +1999,109 @@ export struct HomePage {
     .backgroundColor($r('app.color.floating_card_bg'))
     .alignItems(VerticalAlign.Center)
     .accessibilityGroup(true)
-    .onClick((): void => this.selectCustomImportTarget(dimension, group))
+    .onClick((): void => {
+      if (row.kind === PLACE_CITY_ROW_KIND_CITY) {
+        this.enterPlaceCity(row.name);
+      } else {
+        this.selectCustomImportTarget(PHOTO_DIM_PLACE, {
+          name: row.name,
+          photos: [],
+          basisId: '',
+          showBasisHeader: false
+        });
+      }
+    })
   }
 
-  /** 底部手势区避让高度：放进滚动内容尾部，列表本身贴屏幕底边（同写信页影像库）。 */
-  private customImportBottomInset(): number {
-    return Math.max(24, this.navigationIndicatorHeight + 8);
+  @Builder
+  customImportGroupRow(group: PhotoGroup) {
+    Row({ space: 8 }) {
+      Column({ space: 2 }) {
+        if (this.isThemeSearch()) {
+          Text(themeBasisTitle(group.basisId))
+            .fontSize(12)
+            .fontColor($r('sys.color.font_secondary'))
+        }
+        Text(this.importRowTitle(group))
+          .fontSize(16)
+          .fontWeight(FontWeight.Medium)
+          .fontColor($r('app.color.floating_card_text'))
+          .maxLines(2)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+      }
+      .layoutWeight(1)
+      .alignItems(HorizontalAlign.Start)
+
+      if (group.photos.length > 0) {
+        Text($r('app.string.home_custom_import_group_count', group.photos.length))
+          .fontSize(12)
+          .fontColor($r('sys.color.font_secondary'))
+      }
+
+      SymbolGlyph($r('sys.symbol.chevron_right'))
+        .fontSize(16)
+        .fontColor([$r('sys.color.icon_secondary')])
+    }
+    .width('100%')
+    .padding({ left: 14, right: 12, top: 12, bottom: 12 })
+    .borderRadius($r('sys.float.corner_radius_level8'))
+    .backgroundColor($r('app.color.floating_card_bg'))
+    .alignItems(VerticalAlign.Center)
+    .accessibilityGroup(true)
+    .onClick((): void => this.chooseGroupRow(group))
+  }
+
+  @Builder
+  customImportInputRow(mode: number) {
+    Row({ space: 12 }) {
+      Column() {
+        SymbolGlyph($r('sys.symbol.plus'))
+          .fontSize(20)
+          .fontColor([$r('sys.color.icon_emphasize')])
+      }
+      .width(36)
+      .height(36)
+      .borderRadius(10)
+      .backgroundColor($r('app.color.discover_selected_card_bg'))
+      .justifyContent(FlexAlign.Center)
+      .alignItems(HorizontalAlign.Center)
+
+      Column({ space: 2 }) {
+        Text(this.inputTitle(mode))
+          .fontSize(16)
+          .fontWeight(FontWeight.Medium)
+          .fontColor($r('app.color.floating_card_text'))
+        Text(this.inputHint(mode, false))
+          .fontSize(12)
+          .lineHeight(17)
+          .fontColor($r('sys.color.font_secondary'))
+      }
+      .layoutWeight(1)
+      .alignItems(HorizontalAlign.Start)
+
+      SymbolGlyph($r('sys.symbol.chevron_right'))
+        .fontSize(16)
+        .fontColor([$r('sys.color.icon_secondary')])
+    }
+    .width('100%')
+    .padding({ left: 12, right: 12, top: 12, bottom: 12 })
+    .borderRadius($r('sys.float.corner_radius_level8'))
+    .backgroundColor($r('app.color.floating_card_bg'))
+    .alignItems(VerticalAlign.Center)
+    .accessibilityGroup(true)
+    .onClick((): void => this.openCustomImportInput(mode))
   }
 
   @Builder
   customImportDimensionStage() {
     Column({ space: 12 }) {
       Column({ space: 6 }) {
-        Text($r('app.string.home_custom_import'))
+        Text(this.reclassifyIds.length > 0 ? $r('app.string.home_reclassify') : $r('app.string.home_custom_import'))
           .fontSize(18)
           .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.floating_card_text'))
-        Text($r('app.string.home_custom_import_hint'))
+        Text(this.reclassifyIds.length > 0 ? $r('app.string.home_reclassify_hint', this.reclassifyIds.length) :
+          $r('app.string.home_custom_import_hint'))
           .fontSize(13)
           .lineHeight(19)
           .fontColor($r('sys.color.font_secondary'))
@@ -1431,6 +2110,10 @@ export struct HomePage {
       .alignItems(HorizontalAlign.Start)
 
       Column({ space: 8 }) {
+        if (this.reclassifyIds.length > 0) {
+          this.customImportOption(RESTORE_AUTOMATIC, $r('app.string.home_reclassify_auto'),
+            $r('app.string.home_reclassify_auto_desc'), $r('sys.symbol.checkmark_square'))
+        }
         this.customImportOption(PHOTO_DIM_TIME, $r('app.string.time_photo_dim_time'),
           $r('app.string.home_custom_import_time_desc'), $r('sys.symbol.clock'))
         this.customImportOption(PHOTO_DIM_PLACE, $r('app.string.time_photo_dim_place'),
@@ -1446,71 +2129,270 @@ export struct HomePage {
   }
 
   @Builder
-  customImportTargetStage(dimension: number) {
-    Column({ space: 2 }) {
-      Text(dimension === PHOTO_DIM_PLACE ? $r('app.string.home_custom_import_choose_place') :
-        $r('app.string.home_custom_import_choose_theme'))
+  customImportSearchField() {
+    Row({ space: 8 }) {
+      SymbolGlyph($r('sys.symbol.magnifyingglass'))
         .fontSize(18)
-        .fontWeight(FontWeight.Bold)
+        .fontColor([$r('sys.color.icon_secondary')])
+      TextInput({
+        text: this.customImportQuery,
+        placeholder: this.customImportSearchPlaceholder()
+      })
+        .fontSize(15)
         .fontColor($r('app.color.floating_card_text'))
-      Text($r('app.string.home_custom_import_target_hint'))
-        .fontSize(12)
-        .fontColor($r('sys.color.font_secondary'))
+        .placeholderColor($r('sys.color.font_secondary'))
+        .backgroundColor(Color.Transparent)
+        .borderRadius(0)
+        .padding(0)
+        .height(40)
+        .layoutWeight(1)
+        .onChange((value: string): void => {
+          if (this.customImportQuery === value) {
+            return;
+          }
+          const hadList: boolean = this.customImportCurrentListCount() > 0;
+          this.customImportQuery = value;
+          this.applyCustomImportFilter();
+          // 列表已挂载时回到顶部；从空态重新出现的新列表天然从首项开始。
+          if (hadList && this.customImportCurrentListCount() > 0) {
+            try {
+              this.customImportCurrentScroller().scrollToIndex(0);
+            } catch {
+              // 列表已切换/未挂载时忽略回到顶部。
+            }
+          }
+        })
     }
     .width('100%')
-    .alignItems(HorizontalAlign.Start)
+    .height(44)
+    .padding({ left: 14, right: 14 })
+    .borderRadius($r('sys.float.corner_radius_level8'))
+    .backgroundColor($r('app.color.floating_card_bg'))
+    .alignItems(VerticalAlign.Center)
+  }
 
-    if (this.customImportTargetGroups().length === 0) {
-      Column() {
-        Column({ space: 8 }) {
-          SymbolGlyph($r('sys.symbol.picture'))
-            .fontSize(28)
-            .fontColor([$r('sys.color.icon_secondary')])
-          Text($r('app.string.home_custom_import_no_groups'))
-            .fontSize(13)
-            .lineHeight(19)
-            .fontColor($r('sys.color.font_secondary'))
-            .textAlign(TextAlign.Center)
-        }
-        .width('100%')
-        .padding({ left: 16, right: 16, top: 24, bottom: 24 })
-        .borderRadius($r('sys.float.corner_radius_level8'))
-        .backgroundColor($r('app.color.floating_card_bg'))
-        .justifyContent(FlexAlign.Center)
-        .alignItems(HorizontalAlign.Center)
-      }
-      .width('100%')
-      .padding({ bottom: this.customImportBottomInset() })
+  @Builder
+  customImportGroupList() {
+    if (this.customImportTargetCount === 0) {
+      this.customImportEmptyState()
     } else {
-      Scroll() {
-        Column({ space: 8 }) {
-          ForEach(this.customImportTargetGroups(), (group: PhotoGroup, index: number) => {
-            this.customImportGroupRow(group, dimension)
-          }, (group: PhotoGroup, index: number): string =>
-            `${dimension}:${photoGroupKey(group, index)}`)
-        }
-        .width('100%')
-        .padding({ bottom: this.customImportBottomInset() })
+      List({ space: 8, scroller: this.customImportScroller }) {
+        LazyForEach(this.customImportDataSource, (group: PhotoGroup, index: number) => {
+          ListItem() {
+            this.customImportGroupRow(group)
+          }
+        }, (group: PhotoGroup, index: number): string =>
+          `${this.customImportStage}:${group.basisId}:${group.name}:${index}:${this.customImportQuery}`)
       }
       .width('100%')
-      .constraintSize({ maxHeight: 360 + this.customImportBottomInset() })
+      .layoutWeight(1)
+      .cachedCount(6)
       .scrollBar(BarState.Off)
       .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
+      .contentEndOffset(this.customImportBottomInset())
     }
+  }
+
+  /** 地点一级界面：城市列表 + 其他/未标注兜底 + 自定义城市。 */
+  @Builder
+  customImportPlaceCityStage() {
+    Column({ space: 12 }) {
+      Column({ space: 6 }) {
+        Text($r('app.string.home_custom_import_choose_place'))
+          .fontSize(18)
+          .fontWeight(FontWeight.Bold)
+          .fontColor($r('app.color.floating_card_text'))
+        Text($r('app.string.home_custom_import_place_city_hint'))
+          .fontSize(12)
+          .lineHeight(17)
+          .fontColor($r('sys.color.font_secondary'))
+      }
+      .width('100%')
+      .alignItems(HorizontalAlign.Start)
+
+      this.customImportSearchField()
+      this.customImportInputRow(CUSTOM_IMPORT_INPUT_CITY)
+
+      if (this.customImportPlaceCityCount === 0 && this.customImportQuery.trim().length > 0) {
+        this.customImportEmptyState()
+      } else {
+        List({ space: 8, scroller: this.customImportPlaceScroller }) {
+          LazyForEach(this.customImportPlaceRowDataSource, (row: PlaceCityRow, index: number) => {
+            ListItem() {
+              this.customImportPlaceCityRow(row)
+            }
+          }, (row: PlaceCityRow, index: number): string =>
+            `${row.kind}:${row.name}:${index}:${this.customImportQuery}`)
+        }
+        .width('100%')
+        .layoutWeight(1)
+        .cachedCount(6)
+        .scrollBar(BarState.Off)
+        .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
+        .contentEndOffset(this.customImportBottomInset())
+      }
+    }
+    .height('100%')
+    .width('100%')
+    .alignItems(HorizontalAlign.Start)
+  }
+
+  /** 地点区县与主题的分层导航共用列表、输入和搜索。 */
+  @Builder
+  customImportTargetStage(dimension: number) {
+    Column({ space: 12 }) {
+      Row({ space: 8 }) {
+        Column({ space: 2 }) {
+          Text(dimension === PHOTO_DIM_PLACE ? $r('app.string.home_custom_import_choose_district') :
+            this.themeLevelTitle())
+            .fontSize(18)
+            .fontWeight(FontWeight.Bold)
+            .fontColor($r('app.color.floating_card_text'))
+          Text(dimension === PHOTO_DIM_THEME ? this.themeLevelHint() :
+            (this.reclassifyIds.length > 0 ? $r('app.string.home_reclassify_district', this.customImportPlaceCity) :
+              $r('app.string.home_custom_import_place_district_hint', this.customImportPlaceCity)))
+            .fontSize(12)
+            .lineHeight(17)
+            .fontColor($r('sys.color.font_secondary'))
+        }
+        .layoutWeight(1)
+        .alignItems(HorizontalAlign.Start)
+      }
+      .width('100%')
+      .alignItems(VerticalAlign.Center)
+
+      this.customImportSearchField()
+      if (dimension === PHOTO_DIM_PLACE) {
+        this.customImportInputRow(CUSTOM_IMPORT_INPUT_DISTRICT)
+      } else if (this.themeBasis !== '') {
+        this.customImportInputRow(CUSTOM_IMPORT_INPUT_THEME)
+      }
+      this.customImportGroupList()
+    }
+    .height('100%')
+    .width('100%')
+    .alignItems(HorizontalAlign.Start)
+  }
+
+  @Builder
+  tripDateRow(starting: boolean, label: Resource) {
+    Row({ space: 12 }) {
+      Text(label)
+        .fontSize(16)
+        .fontColor($r('app.color.floating_card_text'))
+      Blank()
+      // Builder 的按值参数不会随弹窗回调刷新，直接读取日期状态。
+      Text((starting ? this.tripStartDate : this.tripEndDate) || $r('app.string.home_theme_trip_pick_date'))
+        .fontSize(14)
+        .fontColor($r('sys.color.font_secondary'))
+      SymbolGlyph($r('sys.symbol.chevron_right'))
+        .fontSize(16)
+        .fontColor([$r('sys.color.font_secondary')])
+    }
+    .width('100%')
+    .padding(16)
+    .borderRadius($r('sys.float.corner_radius_level8'))
+    .backgroundColor($r('app.color.floating_card_bg'))
+    .alignItems(VerticalAlign.Center)
+    .accessibilityGroup(true)
+    .onClick((): void => this.chooseTripDate(starting))
+  }
+
+  /** 地点和主题共用的自定义名称输入界面：输入框内联确定，键盘弹出时操作仍可见。 */
+  @Builder
+  customImportCustomStage() {
+    Column({ space: 12 }) {
+      Row({ space: 8 }) {
+        Column({ space: 2 }) {
+          Text(this.inputTitle(this.customImportCustomMode))
+            .fontSize(18)
+            .fontWeight(FontWeight.Bold)
+            .fontColor($r('app.color.floating_card_text'))
+            .width('100%')
+          Text(this.inputHint(this.customImportCustomMode, true))
+            .fontSize(12)
+            .lineHeight(17)
+            .fontColor($r('sys.color.font_secondary'))
+            .width('100%')
+        }
+        .layoutWeight(1)
+        .alignItems(HorizontalAlign.Start)
+      }
+      .width('100%')
+      .alignItems(VerticalAlign.Center)
+
+      if (this.editingTrip()) {
+        this.tripDateRow(true, $r('app.string.home_theme_trip_start'))
+        this.tripDateRow(false, $r('app.string.home_theme_trip_end'))
+      }
+
+      Row({ space: 8 }) {
+        Row() {
+          TextInput({
+            text: this.customImportCustomDraft,
+            placeholder: this.inputPlaceholder()
+          })
+            .maxLength(CUSTOM_IMPORT_NAME_MAX_LENGTH)
+            .enterKeyType(EnterKeyType.Done)
+            .height(44)
+            .fontSize(16)
+            .fontColor($r('app.color.floating_card_text'))
+            .placeholderColor($r('sys.color.font_secondary'))
+            .backgroundColor(Color.Transparent)
+            .borderRadius(0)
+            .padding(0)
+            .layoutWeight(1)
+            .onChange((value: string): void => {
+              this.customImportCustomDraft = value;
+            })
+            .onSubmit((): void => this.confirmCustomImportInput())
+        }
+        .layoutWeight(1)
+        .height(48)
+        .padding({ left: 14, right: 10 })
+        .borderRadius($r('sys.float.corner_radius_level8'))
+        .backgroundColor($r('app.color.floating_card_bg'))
+        .alignItems(VerticalAlign.Center)
+
+        Button($r('app.string.home_custom_import_custom_confirm'))
+          .type(ButtonType.Capsule)
+          .buttonStyle(ButtonStyleMode.EMPHASIZED)
+          .height(44)
+          .padding({ left: 14, right: 14 })
+          .onClick((): void => this.confirmCustomImportInput())
+      }
+      .width('100%')
+      .alignItems(VerticalAlign.Center)
+    }
+    .width('100%')
+    .padding({ bottom: this.customImportBottomInset() })
+    .alignItems(HorizontalAlign.Start)
   }
 
   @Builder
   customImportSheet() {
     Column({ space: 12 }) {
       ForEach([this.customImportStage], (stage: number) => {
-        if (stage < 0) {
+        if (this.customImportCustomMode !== 0) {
+          Scroll() {
+            this.customImportCustomStage()
+          }
+          .width('100%')
+          .height('100%')
+          .align(Alignment.Top)
+          .scrollBar(BarState.Off)
+        } else if (stage < 0) {
           this.customImportDimensionStage()
+        } else if (stage === PHOTO_DIM_PLACE && this.customImportPlaceCity.length === 0) {
+          this.customImportPlaceCityStage()
         } else {
           this.customImportTargetStage(stage)
         }
-      }, (stage: number): string => stage.toString())
+      }, (stage: number): string =>
+        `${stage}:${this.customImportPlaceCity}:${this.themeBasis}:${this.themeParent}:${this.customImportCustomMode}`)
     }
     .width('100%')
+    .height(this.customImportStage < 0 ? 'auto' : '100%')
     // 参照写信页影像库：不设底部操作栏，滚动列表直接贴到屏幕底边；安全内边距放到滚动内容尾部（放在外层会把列表截在底部上方）。
     .padding({ left: 16, right: 16, top: 12, bottom: 0 })
     .alignItems(HorizontalAlign.Start)

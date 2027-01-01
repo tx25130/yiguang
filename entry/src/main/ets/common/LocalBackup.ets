@@ -6,7 +6,8 @@ import {
   TimeLetter, applyLetterPhotoSelection, copyLetter, getLetterPhotoPaths, getLetterPhotoSourceIds,
   loadLetters, parseLetters, saveLettersSnapshot
 } from './TimeLetter';
-import { TravelPhoto, loadPhotos, parsePhotoIndex } from './TravelLibrary';
+import { syncTripTargets } from './ThemeRules';
+import { TravelPhoto, loadPhotos, parsePhotoIndex, copyTravelPhotoRecord } from './TravelLibrary';
 import { loadLettersWithPhotoMigration, sanitizeLetterDirName } from './LetterPhotoStore';
 import { KEY_MAILBOX_NAME } from './MailboxName';
 import { KEY_PREVIEW_LONG_TAKE } from './PreviewBackdrop';
@@ -546,26 +547,6 @@ export function mergeLettersIncremental(current: TimeLetter[], incoming: TimeLet
     merged.push(copyLetter(letter));
   }
   return merged;
-}
-
-function copyTravelPhotoRecord(photo: TravelPhoto, path: string = photo.path): TravelPhoto {
-  const copy: TravelPhoto = {
-    id: photo.id,
-    path: path,
-    takenDate: photo.takenDate,
-    place: photo.place,
-    theme: photo.theme
-  };
-  if (photo.hash !== undefined) copy.hash = photo.hash;
-  if (photo.sourceUri !== undefined) copy.sourceUri = photo.sourceUri;
-  if (photo.importTarget !== undefined) {
-    copy.importTarget = {
-      dimension: photo.importTarget.dimension,
-      name: photo.importTarget.name,
-      basisId: photo.importTarget.basisId
-    };
-  }
-  return copy;
 }
 
 /** 增量恢复影像库索引：保留当前已有照片（同 ID 以当前为准），仅补入备份中当前不存在的照片。 */
@@ -1192,6 +1173,7 @@ async function applyRestore(context: common.UIAbilityContext, session: BackupRes
       }
       if (incomingPhotos.length > 0) {
         const mergedPhotos: TravelPhoto[] = mergeTravelPhotosIncremental(currentPhotos, incomingPhotos);
+        syncTripTargets(currentPhotos, mergedPhotos);
         pref.putSync(KEY_TRAVEL_LIBRARY_INDEX, JSON.stringify(mergedPhotos));
         travelChanged = true;
       }

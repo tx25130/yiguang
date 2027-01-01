@@ -593,13 +593,23 @@ function resolveHolidayBasis(photos: TravelPhoto[]): Map<string, string[]> {
   return labels;
 }
 
-function tripLabelText(start: DateParts, end: DateParts, city: string): string {
+function tripLabelText(start: DateParts, end: DateParts, name: string): string {
   const startText: string = start.year.toString().padStart(4, '0') + '-' +
     start.month.toString().padStart(2, '0') + '-' + start.day.toString().padStart(2, '0');
   const endText: string = end.year.toString().padStart(4, '0') + '-' +
     end.month.toString().padStart(2, '0') + '-' + end.day.toString().padStart(2, '0');
   const range: string = startText === endText ? startText : startText + ' ~ ' + endText;
-  return city === '' ? range : range + ' · ' + city;
+  return name === '' ? range : range + ' · ' + name;
+}
+
+/** 自定义行程与自动行程共用显示及合并键，日期只用于分组，不覆盖拍摄时间。 */
+export function customTripLabel(startDate: string, endDate: string, input: string): string {
+  const start = parseDate(startDate);
+  const end = parseDate(endDate);
+  const name = input.trim();
+  if (start === null || end === null || end.dayNumber < start.dayNumber ||
+    name.length === 0 || name === UNGROUPED_LABEL) return '';
+  return tripLabelText(start, end, name);
 }
 
 function dominantCity(items: TripItem[], start: number, end: number): string {
@@ -672,6 +682,38 @@ function resolveTripBasis(photos: TravelPhoto[]): Map<string, string[]> {
   return labels;
 }
 
+/**
+ * 写索引前更新手动行程。旧版仅有名称时，从变更前的行程找成员；
+ * 锚点被删除或移出时，优先选原行程中仍在自动行程内的成员。
+ * 无可用成员则保留最后名称，不把手动照片送回自动分组。
+ */
+export function syncTripTargets(previous: TravelPhoto[], next: TravelPhoto[]): void {
+  const manual = next.filter((p: TravelPhoto): boolean => p.importTarget?.basisId === THEME_BASIS_TRIP);
+  if (manual.length === 0) return;
+  const automatic = (p: TravelPhoto): boolean => p.importTarget === undefined;
+  const before = resolveTripBasis(previous.filter(automatic));
+  const after = resolveTripBasis(next.filter(automatic));
+  const anchors = new Map<string, string>();
+  for (const id of Array.from(after.keys())) {
+    const name = after.get(id)?.[0];
+    if (name === undefined) continue;
+    const oldName = before.get(id)?.[0];
+    if (oldName !== undefined && !anchors.has(oldName)) anchors.set(oldName, id);
+  }
+  for (const photo of manual) {
+    const target = photo.importTarget;
+    if (target === undefined) continue;
+    let anchor = target.tripAnchorId ?? '';
+    if (!after.get(anchor)?.[0]) {
+      const original = before.get(anchor)?.[0] ?? target.name;
+      anchor = anchors.get(original) ?? (after.has(anchor) ? anchor : '');
+    }
+    const name = after.get(anchor)?.[0] ?? target.name;
+    photo.importTarget = { dimension: PHOTO_DIM_THEME, basisId: THEME_BASIS_TRIP, name,
+      tripAnchorId: anchor === '' ? undefined : anchor };
+  }
+}
+
 const THEME_BASES: ThemeBasis[] = [
   { id: THEME_BASIS_TRIP, resolveAll: (photos: TravelPhoto[]): Map<string, string[]> => resolveTripBasis(photos) },
   { id: THEME_BASIS_CITY, resolveAll: (photos: TravelPhoto[]): Map<string, string[]> => resolveCityBasis(photos) },
@@ -681,7 +723,7 @@ const THEME_BASES: ThemeBasis[] = [
   }
 ];
 
-function compareLabels(left: string, right: string): number {
+export function compareThemeLabels(left: string, right: string): number {
   if (left === UNGROUPED_LABEL) {
     return 1;
   }
@@ -713,7 +755,10 @@ export function resolveThemeGroups(photos: TravelPhoto[]): PhotoGroup[] {
     for (const photo of photos) {
       if (photo.importTarget !== undefined) {
         if (photo.importTarget.dimension === PHOTO_DIM_THEME && photo.importTarget.basisId === basis.id) {
-          addPhoto(photosByLabel, photo.importTarget.name, photo);
+          const anchor = photo.importTarget.tripAnchorId;
+          const current = basis.id === THEME_BASIS_TRIP && anchor !== undefined ?
+            labelsByPhoto.get(anchor)?.[0] : undefined;
+          addPhoto(photosByLabel, current ?? photo.importTarget.name, photo);
         }
         continue;
       }
@@ -723,7 +768,7 @@ export function resolveThemeGroups(photos: TravelPhoto[]): PhotoGroup[] {
       }
     }
     const groupNames: string[] = Array.from(photosByLabel.keys());
-    groupNames.sort(compareLabels);
+    groupNames.sort(compareThemeLabels);
     for (let index: number = 0; index < groupNames.length; index++) {
       const name: string = groupNames[index];
       groups.push({
@@ -735,4 +780,69 @@ export function resolveThemeGroups(photos: TravelPhoto[]): PhotoGroup[] {
     }
   }
   return groups;
+}
+
+/**
+ * 规则内置的全部地点分组标签：与 placeLabelOf 的输出一致（离线区县边界表 + 台/港兜底城市）。
+ * 仅描述地点规则本身能产生的标签，不含「其他地点 / 未标注地点」兜底分组（由 PhotoGrouping 追加）。
+ */
+export function builtinPlaceLabels(): string[] {
+  const labels: Set<string> = new Set<string>();
+  for (const line of CHINA_REGION_LINES) {
+    const fields: string[] = line.split('\t');
+    if (fields.length < 2 || fields[1] === '') {
+      continue;
+    }
+    const district: string = fields[0];
+    const city: string = fields[1];
+    labels.add(district === '' ? city : city + '·' + district);
+  }
+  for (const city of LEGACY_CITIES) {
+    labels.add(city.name);
+  }
+  return Array.from(labels.values());
+}
+
+/** 规则内置的全部主题·城市/景点分组标签（POIS 全量，格式「城市·景点」）。 */
+export function builtinSpotLabels(): string[] {
+  const labels: Set<string> = new Set<string>();
+  for (const poi of POIS) {
+    labels.add(poi.city + '·' + poi.name);
+  }
+  return Array.from(labels.values());
+}
+
+/**
+ * 规则内置的全部节假日/节气主题标签：农历节日取内置表覆盖的年份范围，
+ * 公历节日与 24 节气在该范围内逐年生成，标签格式与 holidayLabelsOf 一致（「年份 名称」）。
+ */
+export function builtinHolidayLabels(): string[] {
+  const labels: Set<string> = new Set<string>();
+  let minYear: number = Number.MAX_SAFE_INTEGER;
+  let maxYear: number = 0;
+  for (const festival of FESTIVALS) {
+    const start: DateParts | null = parseDate(festival.date);
+    if (start === null) {
+      continue;
+    }
+    labels.add(start.year.toString() + ' ' + festival.name);
+    if (start.year < minYear) {
+      minYear = start.year;
+    }
+    if (start.year > maxYear) {
+      maxYear = start.year;
+    }
+  }
+  if (maxYear === 0) {
+    return Array.from(labels.values());
+  }
+  for (let year: number = minYear; year <= maxYear; year++) {
+    for (const festival of SOLAR_FESTIVALS) {
+      labels.add(year.toString() + ' ' + festival.name);
+    }
+    for (const term of solarTermsOfYear(year)) {
+      labels.add(year.toString() + ' ' + term.name);
+    }
+  }
+  return Array.from(labels.values());
 }

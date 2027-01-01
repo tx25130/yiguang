@@ -126,7 +126,7 @@
     },
     {
       "name": "home_import_summary_location_denied",
-      "value": "成功 %1$d / 重复 %2$d / 失败 %3$d（未授予媒体位置权限，照片地点将显示为未标注地点）"
+      "value": "成功 %1$d / 重复 %2$d / 失败 %3$d（未授予媒体位置权限，可能无法读取原始拍摄地点）"
     },
     {
       "name": "home_empty_import_hint",
@@ -135,6 +135,54 @@
     {
       "name": "home_more_actions",
       "value": "多功能"
+    },
+    {
+      "name": "home_reclassify",
+      "value": "重新归类"
+    },
+    {
+      "name": "home_reclassify_empty",
+      "value": "请先选择要重新归类的照片"
+    },
+    {
+      "name": "home_reclassify_changed",
+      "value": "所选照片已变化，请重新选择"
+    },
+    {
+      "name": "home_reclassify_hint",
+      "value": "已选 %d 张照片。指定分组后仅在该组显示，也可以恢复自动归类。"
+    },
+    {
+      "name": "home_reclassify_auto",
+      "value": "恢复自动归类"
+    },
+    {
+      "name": "home_reclassify_auto_desc",
+      "value": "按原始日期和地点重新匹配各维度分组"
+    },
+    {
+      "name": "home_reclassify_target",
+      "value": "选择后将所选照片移入该分组"
+    },
+    {
+      "name": "home_reclassify_district",
+      "value": "选择「%1$s」的区县或全市，所选照片将移入该组。"
+    },
+    {
+      "name": "home_reclassify_district_input",
+      "value": "所选照片将移入「%1$s·输入的区县名」分组。"
+    },
+    {
+      "name": "home_reclassify_done",
+      "value": "已重新归类 %d 张照片"
+    },
+    {
+      "name": "home_reclassify_failed",
+      "value": "重新归类失败，请稍后重试"
+    },
+    {
+      "name": "home_custom_import_invalid_name",
+      "value": "名称不能包含「·」，也不能使用全市、其他地点或未标注地点"
     },
     {
       "name": "home_custom_import",
@@ -150,15 +198,147 @@
     },
     {
       "name": "home_custom_import_place_desc",
-      "value": "从已有地点分组中选择，照片只归入该分组"
+      "value": "按城市和区县选择地点分组，照片只归入该分组"
     },
     {
       "name": "home_custom_import_theme_desc",
-      "value": "从已有主题分组中选择，照片只归入该分组"
+      "value": "按行程、城市景点或节日节气选择分组"
     },
     {
       "name": "home_custom_import_choose_place",
-      "value": "选择地点分组"
+      "value": "选择城市"
+    },
+    {
+      "name": "home_theme_basis_hint",
+      "value": "先选分类，也可以直接搜索具体分组。"
+    },
+    {
+      "name": "home_theme_city_hint",
+      "value": "选择城市后，再选择景点。"
+    },
+    {
+      "name": "home_theme_year_hint",
+      "value": "选择年份后，再选择节假日或节气。"
+    },
+    {
+      "name": "home_theme_choose_trip",
+      "value": "选择行程"
+    },
+    {
+      "name": "home_theme_choose_spot",
+      "value": "%1$s的景点"
+    },
+    {
+      "name": "home_theme_choose_year",
+      "value": "选择年份"
+    },
+    {
+      "name": "home_theme_choose_holiday",
+      "value": "%1$s年节假日与节气"
+    },
+    {
+      "name": "home_theme_custom_trip",
+      "value": "自定义行程"
+    },
+    {
+      "name": "home_theme_custom_spot",
+      "value": "自定义景点"
+    },
+    {
+      "name": "home_theme_custom_holiday",
+      "value": "自定义节假日或节气"
+    },
+    {
+      "name": "home_theme_custom_year",
+      "value": "自定义年份"
+    },
+    {
+      "name": "home_theme_trip_hint",
+      "value": "起止日期和名称均相同的行程会合并。单日行程请选择同一天。"
+    },
+    {
+      "name": "home_theme_trip_start",
+      "value": "开始日期"
+    },
+    {
+      "name": "home_theme_trip_end",
+      "value": "结束日期"
+    },
+    {
+      "name": "home_theme_trip_pick_date",
+      "value": "选择日期"
+    },
+    {
+      "name": "home_theme_trip_dates_required",
+      "value": "请选择开始日期和结束日期，结束日期不能早于开始日期"
+    },
+    {
+      "name": "home_theme_trip_invalid",
+      "value": "请检查行程日期和名称"
+    },
+    {
+      "name": "home_theme_trip_input",
+      "value": "选择起止日期，输入行程名称"
+    },
+    {
+      "name": "home_theme_city_input",
+      "value": "输入城市名称后选择或添加景点"
+    },
+    {
+      "name": "home_theme_spot_input",
+      "value": "添加「%1$s」的景点"
+    },
+    {
+      "name": "home_theme_year_input",
+      "value": "输入四位年份后选择或添加节假日、节气"
+    },
+    {
+      "name": "home_theme_holiday_input",
+      "value": "添加%1$s年的节假日或节气"
+    },
+    {
+      "name": "home_theme_trip_placeholder",
+      "value": "输入行程名称"
+    },
+    {
+      "name": "home_theme_spot_placeholder",
+      "value": "输入景点名称"
+    },
+    {
+      "name": "home_theme_year_placeholder",
+      "value": "输入四位年份"
+    },
+    {
+      "name": "home_theme_holiday_placeholder",
+      "value": "输入节假日或节气名称"
+    },
+    {
+      "name": "home_theme_search_trip",
+      "value": "搜索行程"
+    },
+    {
+      "name": "home_theme_search_spot",
+      "value": "搜索景点"
+    },
+    {
+      "name": "home_theme_search_year",
+      "value": "搜索年份"
+    },
+    {
+      "name": "home_theme_search_holiday",
+      "value": "搜索节假日或节气"
+    },
+    {
+      "name": "home_theme_invalid_year",
+      "value": "请输入四位年份，例如 2027"
+    },
+    {
+      "name": "home_theme_invalid_name",
+      "value": "请换一个名称，城市和景点名称不能包含「·」"
+    },
+    {
+      "name": "home_theme_no_groups",
+      "value": "暂无分组，可使用上方的自定义选项添加。"
     },
     {
       "name": "home_custom_import_choose_theme",
@@ -166,15 +346,83 @@
     },
     {
       "name": "home_custom_import_target_hint",
-      "value": "选中后从系统相册选择照片"
+      "value": "选择分组后，从系统相册选择照片"
     },
     {
       "name": "home_custom_import_group_count",
       "value": "%d 张"
     },
     {
-      "name": "home_custom_import_no_groups",
-      "value": "暂无可用分组，可先用普通导入添加照片。"
+      "name": "home_custom_import_search_place",
+      "value": "搜索城市"
+    },
+    {
+      "name": "home_custom_import_search_theme",
+      "value": "搜索行程、景点、节假日或节气"
+    },
+    {
+      "name": "home_custom_import_no_match",
+      "value": "没有匹配的分组，换个关键词试试。"
+    },
+    {
+      "name": "home_custom_import_choose_district",
+      "value": "选择区县"
+    },
+    {
+      "name": "home_custom_import_place_city_hint",
+      "value": "先选城市，再选区县；列表中没有时可手动添加自定义城市或区县。"
+    },
+    {
+      "name": "home_custom_import_place_district_hint",
+      "value": "当前城市：%1$s；选择区县或全市后从系统相册选择照片。"
+    },
+    {
+      "name": "home_custom_import_custom_city",
+      "value": "自定义城市"
+    },
+    {
+      "name": "home_custom_import_custom_city_desc",
+      "value": "手动输入列表中未收录的城市名称"
+    },
+    {
+      "name": "home_custom_import_custom_district",
+      "value": "自定义区县"
+    },
+    {
+      "name": "home_custom_import_custom_district_desc",
+      "value": "手动输入「%1$s」下未收录的区县名称"
+    },
+    {
+      "name": "home_custom_import_custom_city_input_hint",
+      "value": "输入后进入该城市的区县选择，可选择「全市」或继续自定义区县。"
+    },
+    {
+      "name": "home_custom_import_custom_district_input_hint",
+      "value": "导入后照片只归入「%1$s·输入的区县名」分组。"
+    },
+    {
+      "name": "home_custom_import_custom_placeholder_city",
+      "value": "输入城市名称"
+    },
+    {
+      "name": "home_custom_import_custom_placeholder_district",
+      "value": "输入区县名称"
+    },
+    {
+      "name": "home_custom_import_custom_empty",
+      "value": "请输入名称"
+    },
+    {
+      "name": "home_custom_import_custom_confirm",
+      "value": "确定"
+    },
+    {
+      "name": "home_custom_import_whole_city",
+      "value": "全市"
+    },
+    {
+      "name": "home_custom_import_search_district",
+      "value": "搜索区县"
     },
     {
       "name": "home_share",
@@ -182,7 +430,7 @@
     },
     {
       "name": "home_share_text",
-      "value": "驿光｜旅行影像库与时光信箱\n\n按时间、地点和主题整理旅行照片，给未来的自己写封信，选个日子再打开。\n\n在华为应用市场下载\nhttps://appgallery.huawei.com/app/detail?id=com.tx.yiguang&channelId=SHARE&source=appshare"
+      "value": "驿光｜旅行影像库、时光信箱与日程卡片\n\n· 旅行影像库：按时间、地点、主题整理旅行照片，支持相册导入、EXIF 拍摄地点、自定义分组导入与一镜到底预览。\n· 时光信箱：给未来的自己写信，封存后到期抵达；支持信纸、心情、附图、收藏与信件包分享导入，到期有代理提醒。\n· 日历与卡片：查看个人和系统日程，创建带提醒与重复的日程；桌面与锁屏卡片展示今日日程和抵达信件。\n· 数据与备份：照片、信件与设置保存在本机，可导出本地备份并按需恢复。\n\n在华为应用市场下载\nhttps://appgallery.huawei.com/app/detail?id=com.tx.yiguang&channelId=SHARE&source=appshare"
     },
     {
       "name": "home_import_failed",

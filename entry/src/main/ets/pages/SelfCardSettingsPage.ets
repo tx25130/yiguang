@@ -80,7 +80,7 @@ struct SelfCardSettingsPage {
     this.savedCard = saved;
     this.selfCardEvents = saved.events;
     if (refreshReminders && context) {
-      syncWritingRecommendationReminders(context);
+      syncWritingRecommendationReminders(context, true);
     }
     return true;
   }

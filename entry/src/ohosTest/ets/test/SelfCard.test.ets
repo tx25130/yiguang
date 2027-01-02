@@ -14,9 +14,12 @@ import {
   getAllPaperTemplates, getPaperCategories, getPaperRecommendations, TimePaperCategory, TimePaperRecommendation,
   TimePaperTemplate
 } from '../../../main/ets/common/TimePaper';
-import { planWritingReminderDays, WritingReminderDay } from '../../../main/ets/common/WritingRecommendationReminder';
 import {
-  isTimeMailboxReminderTarget, REMINDER_ROUTE_TIME_WRITE, writingReminderDate
+  planBackfillWritingReminders, planWritingReminderDays, WritingBackfillReminder, WritingReminderDay
+} from '../../../main/ets/common/WritingRecommendationReminder';
+import {
+  isTimeMailboxReminderTarget, REMINDER_ROUTE_TIME_WRITE, writingReminderDate,
+  writingReminderRecommendationId
 } from '../../../main/ets/common/ReminderRoute';
 
 interface LifeEventDateCase {
@@ -554,16 +557,28 @@ export default function selfCardTest() {
       expect(planWritingReminderDays(createDefaultSelfCard(), now).length).assertEqual(0);
     })
 
-    it('keepsBackfillRecommendationsOutOfSystemReminders', 0, () => {
+    it('sendsOneBackfillReminderPerEventOnEntryDay', 0, () => {
       const card: SelfCard = makeCard('测试', '', 'solar', false, [
         makeEvent('past', 'graduation', '2022-06-30', '', '2027-01-02'),
-        makeEvent('retired', 'retirement', '2026-10-08', '', '2027-01-02')
+        makeEvent('retired', 'retirement', '2026-10-08', '', '2027-01-02'),
+        makeEvent('school', 'school_start', '2020-09-01', '', '2027-01-02')
       ]);
       const now: Date = new Date(2027, 0, 2, 8, 0);
-      expect(getPaperRecommendations(card, now).length).assertEqual(2);
-      expect(getPaperRecommendations(card, now, false).length).assertEqual(0);
+      expect(getPaperRecommendations(card, now).length).assertEqual(3);
+      const reminders: WritingBackfillReminder[] = planBackfillWritingReminders(card, now);
+      expect(reminders.length).assertEqual(3);
+      expect(reminders.map((item: WritingBackfillReminder): string => item.eventId).join(',')).assertEqual('past,retired,school');
+      expect(reminders.every((item: WritingBackfillReminder): boolean =>
+        item.date === '2027-01-02' && item.recommendationId.length > 0)).assertTrue();
+      const uniqueRecommendations: Set<string> = new Set<string>();
+      for (const item of reminders) {
+        uniqueRecommendations.add(item.recommendationId);
+      }
+      expect(uniqueRecommendations.size).assertEqual(3);
+      expect(planBackfillWritingReminders(card, new Date(2027, 0, 2, 18, 30)).length).assertEqual(3);
+      expect(planBackfillWritingReminders(card, localDate(2027, 1, 3)).length).assertEqual(0);
       const plans: WritingReminderDay[] = planWritingReminderDays(card, now);
-      expect(plans.map((item: WritingReminderDay): string => item.date).join(',')).assertEqual('2027-06-30');
+      expect(plans.map((item: WritingReminderDay): string => item.date).join(',')).assertEqual('2027-06-30,2027-09-01');
       expect(getPaperRecommendations(card, localDate(2027, 6, 30), false).length).assertEqual(1);
     })
 
@@ -595,6 +610,12 @@ export default function selfCardTest() {
       match['target'] = 'time_mailbox';
       expect(writingReminderDate(match)).assertEqual('');
       expect(isTimeMailboxReminderTarget(match)).assertTrue();
+      const withRecommendation: Record<string, Object> =
+        JSON.parse('{"target":"time_write_recommendation","recommendationId":"event:abc:0:2027-01-02"}') as Record<string, Object>;
+      expect(writingReminderRecommendationId(withRecommendation)).assertEqual('event:abc:0:2027-01-02');
+      expect(writingReminderRecommendationId(match)).assertEqual('');
+      match['target'] = REMINDER_ROUTE_TIME_WRITE;
+      expect(writingReminderRecommendationId(match)).assertEqual('');
     })
   })
 }

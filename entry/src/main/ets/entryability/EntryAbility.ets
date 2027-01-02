@@ -19,7 +19,8 @@ import { refreshHomeCardForms } from '../common/HomeCard';
 import { syncSchedulesFromCalendar } from '../common/ScheduleStore';
 import { isTimeCalendarWidgetWant, notifyOpenTimeCalendar } from '../common/WidgetRoute';
 import {
-  isTimeMailboxReminderWant, notifyOpenTimeMailbox, notifyOpenWritingReminder, writingReminderDate
+  isTimeMailboxReminderWant, notifyOpenTimeMailbox, notifyOpenWritingReminder,
+  writingReminderDate, writingReminderRecommendationId
 } from '../common/ReminderRoute';
 import { loadAgentReminderSetting, registerAgentReminderTask } from '../common/AgentReminder';
 import { letterAgentReminderTask } from '../common/LetterReminder';
@@ -89,7 +90,7 @@ export default class EntryAbility extends UIAbility {
     const date: string = writingReminderDate(want.parameters);
     if (date.length > 0) {
       hilog.info(DOMAIN, 'testTag', 'Writing reminder clicked, open composer');
-      notifyOpenWritingReminder(date);
+      notifyOpenWritingReminder(date, writingReminderRecommendationId(want.parameters));
       this.returnToIndexRoot();
       return;
     }

@@ -10,7 +10,9 @@ export const REMINDER_ROUTE_TARGET_KEY: string = 'target';
 export const REMINDER_ROUTE_TIME_MAILBOX: string = 'time_mailbox';
 export const REMINDER_ROUTE_TIME_WRITE: string = 'time_write_recommendation';
 export const REMINDER_ROUTE_DATE_KEY: string = 'recommendationDate';
+export const REMINDER_ROUTE_RECOMMENDATION_KEY: string = 'recommendationId';
 const KEY_PENDING_WRITING_REMINDER_DATE: string = 'pendingWritingReminderDate';
+const KEY_PENDING_WRITING_REMINDER_RECOMMENDATION: string = 'pendingWritingReminderRecommendationId';
 export const KEY_REMINDER_MAILBOX_NAV_TICK: string = 'reminderMailboxNavTick';
 /** Index 已处理的 tick，避免组件重建时重复切页签。 */
 export const KEY_REMINDER_TIME_HANDLED_TICK: string = 'reminderTimeHandledTick';
@@ -41,8 +43,18 @@ export function writingReminderDate(parameters: Record<string, Object> | undefin
   return date !== null && formatIsoDate(date.year, date.month, date.day) === value ? value : '';
 }
 
-export function notifyOpenWritingReminder(date: string): void {
+/** 补录通知携带的推荐 id；缺省或非法时为空串，页面回退到当天第一条推荐。 */
+export function writingReminderRecommendationId(parameters: Record<string, Object> | undefined): string {
+  if (parameters === undefined || parameters[REMINDER_ROUTE_TARGET_KEY] !== REMINDER_ROUTE_TIME_WRITE) {
+    return '';
+  }
+  const value = parameters[REMINDER_ROUTE_RECOMMENDATION_KEY];
+  return typeof value === 'string' ? value : '';
+}
+
+export function notifyOpenWritingReminder(date: string, recommendationId: string = ''): void {
   AppStorage.setOrCreate<string>(KEY_PENDING_WRITING_REMINDER_DATE, date);
+  AppStorage.setOrCreate<string>(KEY_PENDING_WRITING_REMINDER_RECOMMENDATION, recommendationId);
   notifyOpenTimeMailbox();
 }
 
@@ -50,9 +62,14 @@ export function pendingWritingReminderDate(): string {
   return AppStorage.get<string>(KEY_PENDING_WRITING_REMINDER_DATE) ?? '';
 }
 
+export function pendingWritingReminderRecommendationId(): string {
+  return AppStorage.get<string>(KEY_PENDING_WRITING_REMINDER_RECOMMENDATION) ?? '';
+}
+
 export function clearWritingReminderDate(date: string): void {
   if (pendingWritingReminderDate() === date) {
     AppStorage.setOrCreate<string>(KEY_PENDING_WRITING_REMINDER_DATE, '');
+    AppStorage.setOrCreate<string>(KEY_PENDING_WRITING_REMINDER_RECOMMENDATION, '');
   }
 }
 

@@ -134,7 +134,7 @@ struct GuidePage {
     this.savedSelfCard = saved;
     this.selfCardBirthday = selfCardSolarBirthday(saved);
     this.selfCardEvents = saved.events;
-    syncWritingRecommendationReminders(context);
+    syncWritingRecommendationReminders(context, true);
     return true;
   }
 

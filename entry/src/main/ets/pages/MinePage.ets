@@ -86,7 +86,7 @@ import { refreshHomeCardForms } from '../common/HomeCard';
 import { KEY_WIDGET_NAV_TICK, KEY_WIDGET_CALENDAR_HANDLED_TICK } from '../common/WidgetRoute';
 import {
   clearWritingReminderDate, KEY_REMINDER_MAILBOX_NAV_TICK, KEY_REMINDER_MAILBOX_HANDLED_TICK,
-  pendingWritingReminderDate
+  pendingWritingReminderDate, pendingWritingReminderRecommendationId
 } from '../common/ReminderRoute';
 
 const INACTIVE_TITLE_OPACITY: number = 0.58;
@@ -633,7 +633,9 @@ export struct MinePage {
   private endWriteFabDrag(commit: boolean): void {
     if (!this.writeFabDragging) return;
     this.writeFabDragging = false;
-    if (commit) {
+    // 轻微触摸抖动可能被识别为拖拽起止：没有实际位移时不写位置、不抑制随后点击。
+    const moved: boolean = Math.abs(this.writeFabDragX) > 0.5 || Math.abs(this.writeFabDragY) > 0.5;
+    if (commit && moved) {
       const left = this.clampWriteFabLeft(this.writeFabDragStartLeft + this.writeFabDragX);
       const bottom = this.clampWriteFabBottom(this.writeFabDragStartBottom - this.writeFabDragY);
       this.writeFabLeft = left;
@@ -1178,9 +1180,12 @@ export struct MinePage {
     this.openingWritingReminder = true;
     try {
       const day = parseSolarDate(date);
-      const recommendation: TimePaperRecommendation | undefined = day === null ? undefined :
+      const recommendations: TimePaperRecommendation[] = day === null ? [] :
         getPaperRecommendations(loadSelfCard(this.contextForLetters()),
-          new Date(day.year, day.month - 1, day.day), false)[0];
+          new Date(day.year, day.month - 1, day.day), true);
+      const targetId: string = pendingWritingReminderRecommendationId();
+      const recommendation: TimePaperRecommendation | undefined = recommendations.find(
+        (item: TimePaperRecommendation): boolean => item.id === targetId) ?? recommendations[0];
       if (this.visible && this.active.status === 'draft') {
         if (recommendation !== undefined && this.activePaperRecommendation?.id === recommendation.id) {
           clearWritingReminderDate(date);

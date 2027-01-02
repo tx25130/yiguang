@@ -2,6 +2,48 @@
 
 > 规则：每次构建 `.app` 复制到 `upload/` 时，文件名必须带版本号：`yiguang-release-signed-v<versionName>.app`（如 `yiguang-release-signed-v1.3.4.app`），保留各版本区分；并在文件顶部追加一节，说明本次相对**上一个 `.app`** 的变化。
 
+## v3.2.0（相对上一个 `.app`：v3.1.1）
+
+### 包信息
+
+| 项目 | 上一个 `.app`（v3.1.1） | 当前 `.app`（v3.2.0） |
+| :--- | :--- | :--- |
+| 文件 | `upload/yiguang-release-signed-v3.1.1.app` | `upload/yiguang-release-signed-v3.2.0.app` |
+| versionName / versionCode | `3.1.1` / `3001001` | `3.2.0` / `3002000` |
+| 大小 | 27,562,223 bytes | 27,692,072 bytes（+129,849 bytes，约 +0.47%） |
+| SHA-256 | `018311cdbcd357934c890e9f4f0b6c5095a9191a19c35e4eb34c68af90287a39` | `f8aff879965204485afdabe72a8bb733f09e336055a2996abbf1801ae582a35a` |
+| 构建时间 | 2027-01-02 00:11 | 2027-01-02 18:11 |
+
+### 更新内容
+
+1. **本人卡片与用户卡片入口**（新增 `common/SelfCard.ets`、`pages/SelfCardSettingsPage.ets`、`pages/UserCardsPage.ets`）
+   - 「我的」页顶部新增「用户信息」分组，组内用户入口下方新增「用户卡片」入口；用户卡片子页提供「本人卡片」入口，后续其他个人卡片可在该子页扩展。
+   - 本人卡片支持昵称、阳历出生日期、个人重要事件（入学、毕业、入职、退休、结婚或在一起、自定义重要日）编辑，自动保存；日期使用系统日历选择，旧农历生日进入编辑页时换算为阳历。
+   - 个人数据仅写入本机 `my_app_settings.selfCard`，不上传、不新增账号或网络能力。
+2. **写信信纸推荐与代理提醒**
+   - 写信页信纸面板按日常记录 / 写给未来 / 旅途回忆分组；根据本人卡片当天命中的生日（18 岁、整十岁等里程碑优先）与重要事件展示「今日推荐」信纸，选中后信头标题、提示语与底部按钮同步，投递时间不变。
+   - 支持历史事件补录当天的纪念推荐（退休仍仅在当天或补录当天推荐，其余事件支持周年与补录）。
+   - 新增写信推荐代理提醒（`common/WritingRecommendationReminder.ets`）：在命中日期本地 09:00 发布代理通知，每个日期一条、最多保留 8 个未来日期并遵守系统提醒数量上限；受「代理提醒」总开关与通知权限控制，今日已过 09:00 不补排；点击通知进入「时光 → 信箱」并打开对应推荐信纸的写信页。
+3. **首次启动功能特性介绍升级为 5 屏**
+   - 新增第 5 屏「我的 · 本人卡片」：可填写必填的阳历出生日期与可选的个人重要事件，底部明确提示「个人信息只保留在本地，不会上传。」；未填出生日期点击「下一步」会提示并拦截；事件通过底部半模态面板添加/编辑/删除，固定区域内滚动。
+   - 5 屏统一分区行 / 标题 / 正文样式、顶部对齐、圆角与内边距；轮播卡高度固定为 432vp，不随事件数量变化；原欢迎页、「作者想说的话」与「开始使用」首信逻辑不变。
+4. **底部面板与界面细节优化**
+   - 首页导入/筛选面板与写信信纸/心情面板复用统一的底部面板标题与滚动布局（`components/BottomSheetHeader.ets`），标题固定、内容滚动时顶部渐变虚化并避让导航条。
+   - 信件封面收藏角标按缩略图尺寸缩放（52×52、68×62、宽卡等位置统一公式）；信箱、日历、收藏信与足迹封面星标显示一致。
+   - 修正写信影像库「取消全选照片」仅取消影像库已选照片、保留系统图库追加附图；修正图库分享导入从自定义维度页返回时回到导入方式选择并保留批次；修正首页自定义导入面板返回与底部避让。
+5. **测试与版本**
+   - 新增 `SelfCard.test.ets` 并注册 `List.test.ets`；主 HAP、ohosTest HAP 构建 `exit=0`，`scripts/check-isolation.sh` PASS。
+   - Mate 80 Pro 实测（debug HAP）：`SelfCardTest` 21/21、`FirstLaunchLetterTest` 1/1、`AppVersionTest` 3/3、`CustomFilterTest` 3/3、`ThemeRulesTest` 6/6、`TravelLibraryTest` 7/7、`LocalBackupTest` 12/12、`CustomImportTargetsTest` 21/21（均 `TestFinished-ResultCode: 0`）。
+   - `AppScope/app.json5` 升级为 `versionName: "3.2.0"`、`versionCode: 3002000`；`docs/ARCHITECTURE.md` 同步 3.2.0。
+
+### 权限与能力变化
+
+- 无新增权限声明、依赖或模块；写信推荐提醒复用既有代理提醒与通知能力；沿用 v3.1.0 的 `ohos.permission.READ_WHOLE_CALENDAR` 受限 ACL 与对应发布 Profile。
+
+### 签署与兼容
+
+- 与上一个 `.app` 使用同一发布签名证书与发布 Profile（含 `READ_WHOLE_CALENDAR` ACL）；包名仍为 `com.tx.yiguang`；SDK / `modelVersion` 仍为 `26.0.0`；`preview_image/` 按规则未更新。
+
 ## v3.1.1（相对上一个 `.app`：v3.1.0）
 
 ### 包信息

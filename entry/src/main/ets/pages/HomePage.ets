@@ -6,6 +6,10 @@ import { uniformTypeDescriptor } from '@kit.ArkData';
 import { fileIo, fileUri } from '@kit.CoreFileKit';
 import { BasicPrefetcher, SymbolGlyphModifier, uiMaterial } from '@kit.ArkUI';
 import { BlurredTitlePage, CONTENT_MAX_WIDTH, PAGE_SIDE_PADDING, TITLE_LIST_START_OFFSET } from '../components/BlurredTitlePage';
+import {
+  BottomSheetHeader, BottomSheetScrollLayout, BOTTOM_SHEET_HEADER_GAP, BOTTOM_SHEET_SIDE_PADDING,
+  bottomSheetContentEndOffset
+} from '../components/BottomSheetHeader';
 import { GlassCapsule } from '../components/GlassCapsule';
 import { ScrollableTitleTabs, TitlePageTabs, TAB_PAGE_ANIMATION_DURATION } from '../components/TitlePageTabs';
 import {
@@ -104,6 +108,7 @@ export struct HomePage {
   @State private importingPhotos: boolean = false;
   @State private deletingPhotos: boolean = false;
   @State private customImportSheetVisible: boolean = false;
+  @State private customImportContentInset: number = 0;
   /** 图库分享导入：待处理的分享 URI 批次，以及方式选择和自定义导入流程状态。 */
   private sharedImportBatch: string[] = [];
   @State private sharedImportBatchCount: number = 0;
@@ -660,10 +665,17 @@ export struct HomePage {
     this.showThemeLevel(this.themeParent === '' ? '' : this.themeBasis, '');
   }
 
-  /** 系统返回：地点/主题子级逐级回上一级，自定义名称输入先回到原列表；根级返回 false 交给弹窗关闭。 */
+  /** 系统返回逐级回退；分享导入的维度页先回到方式选择，保留当前批次。 */
   private handleCustomImportBack(): boolean {
-    if (!this.customImportSheetVisible || this.customImportStage < 0) {
+    if (!this.customImportSheetVisible) {
       return false;
+    }
+    if (this.customImportStage < 0) {
+      if (!this.customImportSharing || this.customImportShareChoice) {
+        return false;
+      }
+      this.customImportShareChoice = true;
+      return true;
     }
     if (this.customImportCustomMode !== 0) {
       this.cancelCustomImportInput();
@@ -2105,7 +2117,7 @@ export struct HomePage {
       showClose: false,
       systemMaterial: this.customImportSheetMaterial(),
       onWillDismiss: (action: DismissSheetAction): void => {
-        // 系统返回先逐级返回；仅在维度选择根页或非返回原因时允许关闭半模态。
+        // 系统返回先逐级回退，根级或其他关闭方式交给系统。
         if (action.reason === DismissReason.PRESS_BACK && this.handleCustomImportBack()) {
           return;
         }
@@ -2158,19 +2170,11 @@ export struct HomePage {
 
   @Builder
   sharedImportChoiceStage() {
-    Column({ space: 12 }) {
-      Column({ space: 6 }) {
-        Text($r('app.string.home_share_import_choose_mode'))
-          .fontSize(18)
-          .fontWeight(FontWeight.Bold)
-          .fontColor($r('app.color.floating_card_text'))
-        Text($r('app.string.home_share_import_mode_hint', this.sharedImportBatchCount))
-          .fontSize(13)
-          .lineHeight(19)
-          .fontColor($r('sys.color.font_secondary'))
-      }
-      .width('100%')
-      .alignItems(HorizontalAlign.Start)
+    Column({ space: BOTTOM_SHEET_HEADER_GAP }) {
+      BottomSheetHeader({
+        heading: $r('app.string.home_share_import_choose_mode'),
+        detail: $r('app.string.home_share_import_mode_hint', this.sharedImportBatchCount)
+      })
 
       Column({ space: 8 }) {
         this.customImportOption(SHARED_IMPORT_AUTO, $r('app.string.home_share_import_auto'),
@@ -2181,7 +2185,7 @@ export struct HomePage {
       .width('100%')
     }
     .width('100%')
-    .padding({ bottom: this.customImportBottomInset() })
+    .padding({ bottom: bottomSheetContentEndOffset(this.navigationIndicatorHeight) })
     .alignItems(HorizontalAlign.Start)
   }
 
@@ -2289,11 +2293,6 @@ export struct HomePage {
     return this.editingTrip() ? $r('app.string.home_theme_trip_invalid') : $r('app.string.home_theme_invalid_name');
   }
 
-  /** 底部手势区避让高度：放进滚动内容尾部，列表本身贴屏幕底边（同写信页影像库）。 */
-  private customImportBottomInset(): number {
-    return Math.max(24, this.navigationIndicatorHeight + 8);
-  }
-
   private placeDistrictTitle(name: string): ResourceStr {
     const label: string = placeDistrictLabel(this.customImportPlaceCity, name);
     return label.length > 0 ? label : $r('app.string.home_custom_import_whole_city');
@@ -2350,7 +2349,11 @@ export struct HomePage {
       .alignItems(HorizontalAlign.Center)
     }
     .width('100%')
-    .padding({ bottom: this.customImportBottomInset() })
+    .padding({
+      left: BOTTOM_SHEET_SIDE_PADDING, right: BOTTOM_SHEET_SIDE_PADDING,
+      top: this.customImportContentInset,
+      bottom: bottomSheetContentEndOffset(this.navigationIndicatorHeight)
+    })
   }
 
   @Builder
@@ -2480,24 +2483,16 @@ export struct HomePage {
 
   @Builder
   customImportDimensionStage() {
-    Column({ space: 12 }) {
-      Column({ space: 6 }) {
-        Text(this.reclassifyIds.length > 0 ? $r('app.string.home_reclassify') :
-          (this.customImportFiltering ? $r('app.string.home_custom_filter') : $r('app.string.home_custom_import')))
-          .fontSize(18)
-          .fontWeight(FontWeight.Bold)
-          .fontColor($r('app.color.floating_card_text'))
-        Text(this.reclassifyIds.length > 0 ? $r('app.string.home_reclassify_hint', this.reclassifyIds.length) :
+    Column({ space: BOTTOM_SHEET_HEADER_GAP }) {
+      BottomSheetHeader({
+        heading: this.reclassifyIds.length > 0 ? $r('app.string.home_reclassify') :
+          (this.customImportFiltering ? $r('app.string.home_custom_filter') : $r('app.string.home_custom_import')),
+        detail: this.reclassifyIds.length > 0 ? $r('app.string.home_reclassify_hint', this.reclassifyIds.length) :
           (this.customImportFiltering ? $r('app.string.home_custom_filter_hint') :
             (this.customImportSharing ?
               $r('app.string.home_share_import_dimension_hint', this.sharedImportBatchCount) :
-              $r('app.string.home_custom_import_hint'))))
-          .fontSize(13)
-          .lineHeight(19)
-          .fontColor($r('sys.color.font_secondary'))
-      }
-      .width('100%')
-      .alignItems(HorizontalAlign.Start)
+              $r('app.string.home_custom_import_hint')))
+      })
 
       Column({ space: 8 }) {
         if (this.reclassifyIds.length > 0) {
@@ -2517,7 +2512,7 @@ export struct HomePage {
       .width('100%')
     }
     .width('100%')
-    .padding({ bottom: this.customImportBottomInset() })
+    .padding({ bottom: bottomSheetContentEndOffset(this.navigationIndicatorHeight) })
     .alignItems(HorizontalAlign.Start)
   }
 
@@ -2578,107 +2573,98 @@ export struct HomePage {
           `${this.customImportStage}:${group.basisId}:${group.name}:${index}:${this.customImportQuery}`)
       }
       .width('100%')
-      .layoutWeight(1)
+      .height('100%')
+      .padding({ left: BOTTOM_SHEET_SIDE_PADDING, right: BOTTOM_SHEET_SIDE_PADDING })
       .cachedCount(6)
       .scrollBar(BarState.Off)
       .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
-      .contentEndOffset(this.customImportBottomInset())
+      .contentStartOffset(this.customImportContentInset)
+      .contentEndOffset(bottomSheetContentEndOffset(this.navigationIndicatorHeight))
     }
   }
 
   /** 地点一级界面：城市列表 + 其他/未标注兜底 + 自定义城市。 */
   @Builder
   customImportPlaceCityStage() {
-    Column({ space: 12 }) {
-      Column({ space: 6 }) {
-        Text($r('app.string.home_custom_import_choose_place'))
-          .fontSize(18)
-          .fontWeight(FontWeight.Bold)
-          .fontColor($r('app.color.floating_card_text'))
-        Text(this.customImportFiltering ? $r('app.string.home_custom_filter_place_city_hint') :
-          (this.customImportSharing ? $r('app.string.home_share_import_place_city_hint') :
-            $r('app.string.home_custom_import_place_city_hint')))
-          .fontSize(12)
-          .lineHeight(17)
-          .fontColor($r('sys.color.font_secondary'))
+    BottomSheetScrollLayout({
+      sheetHeader: (): void => this.customImportPlaceCityHeader(),
+      sheetContent: (): void => this.customImportPlaceCityContent(),
+      onContentInsetChange: (inset: number): void => { this.customImportContentInset = inset; }
+    })
+  }
+
+  @Builder
+  customImportPlaceCityHeader() {
+    BottomSheetHeader({
+      heading: $r('app.string.home_custom_import_choose_place'),
+      detail: this.customImportFiltering ? $r('app.string.home_custom_filter_place_city_hint') :
+        (this.customImportSharing ? $r('app.string.home_share_import_place_city_hint') :
+          $r('app.string.home_custom_import_place_city_hint'))
+    })
+    this.customImportSearchField()
+    if (!this.customImportFiltering) {
+      this.customImportInputRow(CUSTOM_IMPORT_INPUT_CITY)
+    }
+  }
+
+  @Builder
+  customImportPlaceCityContent() {
+    if (this.customImportFiltering ? this.customImportPlaceRowCount === 0 :
+      (this.customImportPlaceCityCount === 0 && this.customImportQuery.trim().length > 0)) {
+      this.customImportEmptyState()
+    } else {
+      List({ space: 8, scroller: this.customImportPlaceScroller }) {
+        LazyForEach(this.customImportPlaceRowDataSource, (row: PlaceCityRow, index: number) => {
+          ListItem() {
+            this.customImportPlaceCityRow(row)
+          }
+        }, (row: PlaceCityRow, index: number): string =>
+          `${row.kind}:${row.name}:${index}:${this.customImportQuery}`)
       }
       .width('100%')
-      .alignItems(HorizontalAlign.Start)
-
-      this.customImportSearchField()
-      if (!this.customImportFiltering) {
-        this.customImportInputRow(CUSTOM_IMPORT_INPUT_CITY)
-      }
-
-      if (this.customImportFiltering ? this.customImportPlaceRowCount === 0 :
-        (this.customImportPlaceCityCount === 0 && this.customImportQuery.trim().length > 0)) {
-        this.customImportEmptyState()
-      } else {
-        List({ space: 8, scroller: this.customImportPlaceScroller }) {
-          LazyForEach(this.customImportPlaceRowDataSource, (row: PlaceCityRow, index: number) => {
-            ListItem() {
-              this.customImportPlaceCityRow(row)
-            }
-          }, (row: PlaceCityRow, index: number): string =>
-            `${row.kind}:${row.name}:${index}:${this.customImportQuery}`)
-        }
-        .width('100%')
-        .layoutWeight(1)
-        .cachedCount(6)
-        .scrollBar(BarState.Off)
-        .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
-        .contentEndOffset(this.customImportBottomInset())
-      }
+      .height('100%')
+      .padding({ left: BOTTOM_SHEET_SIDE_PADDING, right: BOTTOM_SHEET_SIDE_PADDING })
+      .cachedCount(6)
+      .scrollBar(BarState.Off)
+      .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
+      .contentStartOffset(this.customImportContentInset)
+      .contentEndOffset(bottomSheetContentEndOffset(this.navigationIndicatorHeight))
     }
-    .height('100%')
-    .width('100%')
-    .alignItems(HorizontalAlign.Start)
   }
 
   /** 地点区县与主题的分层导航共用列表、输入和搜索。 */
   @Builder
   customImportTargetStage(dimension: number) {
-    Column({ space: 12 }) {
-      Row({ space: 8 }) {
-        Column({ space: 2 }) {
-          Text(dimension === PHOTO_DIM_PLACE ? $r('app.string.home_custom_import_choose_district') :
-            (dimension === PHOTO_DIM_TIME && this.customImportFiltering ? this.filterTimeTitle() :
-              this.themeLevelTitle()))
-            .fontSize(18)
-            .fontWeight(FontWeight.Bold)
-            .fontColor($r('app.color.floating_card_text'))
-          Text(dimension === PHOTO_DIM_THEME ? this.themeLevelHint() :
-            (dimension === PHOTO_DIM_TIME && this.customImportFiltering ? this.filterTimeHint() :
-              (this.customImportFiltering ?
-                $r('app.string.home_custom_filter_place_district_hint', this.customImportPlaceCity) :
-                (this.customImportSharing ?
-                  $r('app.string.home_share_import_place_district_hint', this.customImportPlaceCity) :
-                  (this.reclassifyIds.length > 0 ?
-                    $r('app.string.home_reclassify_district', this.customImportPlaceCity) :
-                    $r('app.string.home_custom_import_place_district_hint', this.customImportPlaceCity))))))
-            .fontSize(12)
-            .lineHeight(17)
-            .fontColor($r('sys.color.font_secondary'))
-        }
-        .layoutWeight(1)
-        .alignItems(HorizontalAlign.Start)
-      }
-      .width('100%')
-      .alignItems(VerticalAlign.Center)
+    BottomSheetScrollLayout({
+      sheetHeader: (): void => this.customImportTargetHeader(dimension),
+      sheetContent: (): void => this.customImportGroupList(),
+      onContentInsetChange: (inset: number): void => { this.customImportContentInset = inset; }
+    })
+  }
 
-      this.customImportSearchField()
-      if (!this.customImportFiltering) {
-        if (dimension === PHOTO_DIM_PLACE) {
-          this.customImportInputRow(CUSTOM_IMPORT_INPUT_DISTRICT)
-        } else if (this.themeBasis !== '') {
-          this.customImportInputRow(CUSTOM_IMPORT_INPUT_THEME)
-        }
+  @Builder
+  customImportTargetHeader(dimension: number) {
+    BottomSheetHeader({
+      heading: dimension === PHOTO_DIM_PLACE ? $r('app.string.home_custom_import_choose_district') :
+        (dimension === PHOTO_DIM_TIME && this.customImportFiltering ? this.filterTimeTitle() : this.themeLevelTitle()),
+      detail: dimension === PHOTO_DIM_THEME ? this.themeLevelHint() :
+        (dimension === PHOTO_DIM_TIME && this.customImportFiltering ? this.filterTimeHint() :
+          (this.customImportFiltering ?
+            $r('app.string.home_custom_filter_place_district_hint', this.customImportPlaceCity) :
+            (this.customImportSharing ?
+              $r('app.string.home_share_import_place_district_hint', this.customImportPlaceCity) :
+              (this.reclassifyIds.length > 0 ? $r('app.string.home_reclassify_district', this.customImportPlaceCity) :
+                $r('app.string.home_custom_import_place_district_hint', this.customImportPlaceCity)))))
+    })
+
+    this.customImportSearchField()
+    if (!this.customImportFiltering) {
+      if (dimension === PHOTO_DIM_PLACE) {
+        this.customImportInputRow(CUSTOM_IMPORT_INPUT_DISTRICT)
+      } else if (this.themeBasis !== '') {
+        this.customImportInputRow(CUSTOM_IMPORT_INPUT_THEME)
       }
-      this.customImportGroupList()
     }
-    .height('100%')
-    .width('100%')
-    .alignItems(HorizontalAlign.Start)
   }
 
   @Builder
@@ -2707,27 +2693,8 @@ export struct HomePage {
 
   /** 地点和主题共用的自定义名称输入界面：输入框内联确定，键盘弹出时操作仍可见。 */
   @Builder
-  customImportCustomStage() {
+  customImportCustomForm() {
     Column({ space: 12 }) {
-      Row({ space: 8 }) {
-        Column({ space: 2 }) {
-          Text(this.inputTitle(this.customImportCustomMode))
-            .fontSize(18)
-            .fontWeight(FontWeight.Bold)
-            .fontColor($r('app.color.floating_card_text'))
-            .width('100%')
-          Text(this.inputHint(this.customImportCustomMode, true))
-            .fontSize(12)
-            .lineHeight(17)
-            .fontColor($r('sys.color.font_secondary'))
-            .width('100%')
-        }
-        .layoutWeight(1)
-        .alignItems(HorizontalAlign.Start)
-      }
-      .width('100%')
-      .alignItems(VerticalAlign.Center)
-
       if (this.editingTrip()) {
         this.tripDateRow(true, $r('app.string.home_theme_trip_start'))
         this.tripDateRow(false, $r('app.string.home_theme_trip_end'))
@@ -2772,24 +2739,50 @@ export struct HomePage {
       .alignItems(VerticalAlign.Center)
     }
     .width('100%')
-    .padding({ bottom: this.customImportBottomInset() })
+    .padding({
+      left: BOTTOM_SHEET_SIDE_PADDING, right: BOTTOM_SHEET_SIDE_PADDING,
+      top: this.customImportContentInset,
+      bottom: bottomSheetContentEndOffset(this.navigationIndicatorHeight)
+    })
     .alignItems(HorizontalAlign.Start)
   }
 
   @Builder
+  customImportCustomStage() {
+    BottomSheetScrollLayout({
+      sheetHeader: (): void => this.customImportCustomHeader(),
+      sheetContent: (): void => this.customImportCustomScroll(),
+      onContentInsetChange: (inset: number): void => { this.customImportContentInset = inset; }
+    })
+  }
+
+  @Builder
+  customImportCustomHeader() {
+    BottomSheetHeader({
+      heading: this.inputTitle(this.customImportCustomMode),
+      detail: this.inputHint(this.customImportCustomMode, true)
+    })
+  }
+
+  @Builder
+  customImportCustomScroll() {
+    Scroll() {
+      this.customImportCustomForm()
+    }
+    .width('100%')
+    .height('100%')
+    .align(Alignment.Top)
+    .scrollBar(BarState.Off)
+  }
+
+  @Builder
   customImportSheet() {
-    Column({ space: 12 }) {
+    Column() {
       ForEach([this.customImportStage], (stage: number) => {
         if (this.customImportShareChoice) {
           this.sharedImportChoiceStage()
         } else if (this.customImportCustomMode !== 0) {
-          Scroll() {
-            this.customImportCustomStage()
-          }
-          .width('100%')
-          .height('100%')
-          .align(Alignment.Top)
-          .scrollBar(BarState.Off)
+          this.customImportCustomStage()
         } else if (stage < 0) {
           this.customImportDimensionStage()
         } else if (stage === PHOTO_DIM_PLACE && this.customImportPlaceCity.length === 0) {
@@ -2804,8 +2797,10 @@ export struct HomePage {
     }
     .width('100%')
     .height(this.customImportStage < 0 ? 'auto' : '100%')
-    // 参照写信页影像库：不设底部操作栏，滚动列表直接贴到屏幕底边；安全内边距放到滚动内容尾部（放在外层会把列表截在底部上方）。
-    .padding({ left: 16, right: 16, top: 12, bottom: 0 })
+    .padding({
+      left: this.customImportStage < 0 ? BOTTOM_SHEET_SIDE_PADDING : 0,
+      right: this.customImportStage < 0 ? BOTTOM_SHEET_SIDE_PADDING : 0
+    })
     .alignItems(HorizontalAlign.Start)
   }
 

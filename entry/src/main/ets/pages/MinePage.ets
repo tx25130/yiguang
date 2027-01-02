@@ -27,6 +27,9 @@ import {
   WRITE_FAB_SIDE_INSET, WRITE_FAB_SIZE, WRITE_FAB_TOP_RESERVE
 } from '../common/MailboxWriteFab';
 import { BlurredTitlePage, CONTENT_MAX_WIDTH, PAGE_SIDE_PADDING, TITLE_LIST_START_OFFSET } from '../components/BlurredTitlePage';
+import {
+  BottomSheetHeader, BottomSheetScrollLayout, BOTTOM_SHEET_SIDE_PADDING, bottomSheetContentEndOffset
+} from '../components/BottomSheetHeader';
 import { GlassCapsule } from '../components/GlassCapsule';
 import { immersiveCapsuleMaterial } from '../common/ImmersiveMaterial';
 import { PhotoPreview } from '../components/PhotoPreview';
@@ -57,7 +60,11 @@ import {
 import {
   KEY_OPEN_FILE_IMPORT_TICK, PendingOpenFile, requeuePendingOpenFiles, takePendingOpenFiles
 } from '../common/OpenFileImport';
-import { getAllPaperTemplates, TimePaperTemplate } from '../common/TimePaper';
+import {
+  getAllPaperTemplates, getPaperCategories, getPaperRecommendations,
+  TimePaperCategory, TimePaperRecommendation, TimePaperTemplate
+} from '../common/TimePaper';
+import { loadSelfCard, parseSolarDate } from '../common/SelfCard';
 import { fullScreenFadeTransition } from '../common/TransitionTiming';
 import { syncLetterReminders } from '../common/LetterReminder';
 import { FootprintTimelineDataSource } from '../common/FootprintTimelineDataSource';
@@ -77,7 +84,10 @@ import {
 } from '../common/ScheduleStore';
 import { refreshHomeCardForms } from '../common/HomeCard';
 import { KEY_WIDGET_NAV_TICK, KEY_WIDGET_CALENDAR_HANDLED_TICK } from '../common/WidgetRoute';
-import { KEY_REMINDER_MAILBOX_NAV_TICK, KEY_REMINDER_MAILBOX_HANDLED_TICK } from '../common/ReminderRoute';
+import {
+  clearWritingReminderDate, KEY_REMINDER_MAILBOX_NAV_TICK, KEY_REMINDER_MAILBOX_HANDLED_TICK,
+  pendingWritingReminderDate
+} from '../common/ReminderRoute';
 
 const INACTIVE_TITLE_OPACITY: number = 0.58;
 const MAILBOX_COVER_ASPECT_RATIO: number = 16 / 9;
@@ -145,6 +155,8 @@ export struct MinePage {
   @StorageLink(KEY_REMINDER_MAILBOX_NAV_TICK) @Watch('onReminderMailboxNavTickChange')
   reminderMailboxNavTick: number = 0;
   @State private panelKind: string = 'paper';
+  @State private paperRecommendations: TimePaperRecommendation[] = [];
+  @State private activePaperRecommendation: TimePaperRecommendation | undefined = undefined;
   @State private statusBarHeight: number = 0;
   @State private now: number = Date.now();
   @State private day: number = Date.now();
@@ -159,6 +171,7 @@ export struct MinePage {
   @State private busy: boolean = false;
   @State @Watch('onKnockShareStateChange') private visible: boolean = false;
   @State private sheet: boolean = false;
+  @State private editorSheetContentInset: number = 0;
   @State private calPicked: boolean = false;
   @State @Watch('onKnockShareStateChange') private active: TimeLetter = createDraft('', '', 0, 'default', 'calm');
   @State private favoriteIconScale: number = 1;
@@ -191,11 +204,13 @@ export struct MinePage {
   private arrivalDirty: boolean = false;
   private writeVersion: number = 0;
   private draftEdited: boolean = false;
+  private openingWritingReminder: boolean = false;
   private detached: boolean = false;
   private retryArrivalAfter: number = 0;
   private photoCopying: boolean = false;
   private pendingPhotoPaths: Set<string> = new Set<string>();
   private papers: TimePaperTemplate[] = getAllPaperTemplates();
+  private paperCategories: TimePaperCategory[] = getPaperCategories();
   private moods: TimeMood[] = getTimeMoods();
   private footprintDataSource: FootprintTimelineDataSource = new FootprintTimelineDataSource();
   private titleLabels: ResourceStr[] = [
@@ -463,6 +478,15 @@ export struct MinePage {
   private tick(): void {
     this.now = Date.now();
     if (!this.ready || this.detached || this.busy || this.pendingWrites > 0) return;
+    const writingDate: string = pendingWritingReminderDate();
+    if (writingDate.length > 0 && !this.openingWritingReminder && !this.closing && !this.photoCopying &&
+      this.pageActive && this.appVisible && this.isTimePageOnTop()) {
+      this.openWritingReminder(writingDate).catch((err: Error): void => {
+        console.error('[MinePage] open writing reminder failed: ' + JSON.stringify(err));
+        clearWritingReminderDate(writingDate);
+      });
+      return;
+    }
     if (this.letters.some((l: TimeLetter) => l.status === 'waiting' && l.arriveAt <= this.now)) {
       this.letters = updateLetterArrival(this.letters);
       this.arrivalDirty = true;
@@ -1150,10 +1174,52 @@ export struct MinePage {
     if (template) this.changed();
   }
 
+  private async openWritingReminder(date: string): Promise<void> {
+    this.openingWritingReminder = true;
+    try {
+      const day = parseSolarDate(date);
+      const recommendation: TimePaperRecommendation | undefined = day === null ? undefined :
+        getPaperRecommendations(loadSelfCard(this.contextForLetters()),
+          new Date(day.year, day.month - 1, day.day), false)[0];
+      if (this.visible && this.active.status === 'draft') {
+        if (recommendation !== undefined && this.activePaperRecommendation?.id === recommendation.id) {
+          clearWritingReminderDate(date);
+          return;
+        }
+        if (this.hasDraft(this.active)) {
+          this.closing = true;
+          clearTimeout(this.autosave);
+          let saved: boolean;
+          try {
+            saved = await this.persist(copyLetter(this.active));
+          } finally {
+            this.closing = false;
+          }
+          if (!saved) {
+            clearWritingReminderDate(date);
+            return;
+          }
+        }
+      }
+      if (this.detached || !this.pageActive || !this.appVisible || !this.isTimePageOnTop() ||
+        pendingWritingReminderDate() !== date) {
+        return;
+      }
+      clearWritingReminderDate(date);
+      const defaultPaper: TimePaperTemplate = this.papers[0];
+      const paper: TimePaperTemplate = recommendation === undefined ? defaultPaper : this.paper(recommendation.paperId);
+      this.openLetter(createDraft('', '', this.delivery(defaultPaper), paper.id, 'calm'));
+      this.activePaperRecommendation = recommendation;
+    } finally {
+      this.openingWritingReminder = false;
+    }
+  }
+
   private openLetter(item: TimeLetter): void {
     if (!this.ready || item.status === 'waiting' || this.busy) return;
     if (this.revealAnimating) this.skipRevealAnimation();
     this.draftEdited = false;
+    this.activePaperRecommendation = undefined;
     this.replyOriginTime = 0;
     this.photoMultiSelect = false;
     this.letterPreviewVisible = false;
@@ -1881,8 +1947,7 @@ export struct MinePage {
   @Builder
   letterItem(letter: TimeLetter) {
     Row({ space: 12 }) {
-      Image(this.letterImage(letter))
-        .width(68).height(62).objectFit(ImageFit.Cover).borderRadius(12)
+      this.letterCover(letter, 68, 62, 12)
       Column({ space: 4 }) {
         Text(letter.title || $r('app.string.time_untitled'))
           .fontSize(15)
@@ -1955,6 +2020,58 @@ export struct MinePage {
   private letterImage(letter: TimeLetter): ResourceStr {
     const paths: string[] = getLetterPhotoPaths(letter);
     return letter.status !== 'waiting' && paths.length > 0 ? 'file://' + paths[0] : this.paper(letter.paperId).image;
+  }
+
+  /** 收藏角标随缩略图短边缩放：约 0.30 倍，限制 16–22vp；百分比宽度时以高度作为短边。 */
+  private favoriteBadgeSize(coverWidth: number | string, coverHeight: number): number {
+    const side: number = typeof coverWidth === 'number' ? Math.min(coverWidth, coverHeight) : coverHeight;
+    return Math.min(22, Math.max(16, Math.round(side * 0.30)));
+  }
+
+  private favoriteBadgeIconSize(coverWidth: number | string, coverHeight: number): number {
+    return Math.max(8, Math.round(this.favoriteBadgeSize(coverWidth, coverHeight) * 0.55));
+  }
+
+  private favoriteBadgeInset(coverWidth: number | string, coverHeight: number): number {
+    return Math.max(4, Math.round(this.favoriteBadgeSize(coverWidth, coverHeight) * 0.27));
+  }
+
+  @Builder
+  favoriteBadge(coverWidth: number | string, coverHeight: number) {
+    Row() {
+      SymbolGlyph($r('sys.symbol.star_fill'))
+        .fontSize(this.favoriteBadgeIconSize(coverWidth, coverHeight))
+        .fontColor([$r('app.color.on_accent')])
+        .accessibilityText($r('app.string.time_favorited'))
+    }
+    .width(this.favoriteBadgeSize(coverWidth, coverHeight))
+    .height(this.favoriteBadgeSize(coverWidth, coverHeight))
+    .borderRadius(this.favoriteBadgeSize(coverWidth, coverHeight) / 2)
+    .backgroundColor($r('sys.color.icon_emphasize'))
+    .justifyContent(FlexAlign.Center)
+    .margin({
+      top: this.favoriteBadgeInset(coverWidth, coverHeight),
+      right: this.favoriteBadgeInset(coverWidth, coverHeight)
+    })
+    .hitTestBehavior(HitTestMode.None)
+  }
+
+  @Builder
+  letterCover(letter: TimeLetter, coverWidth: number | string, coverHeight: number, cornerRadius: number) {
+    Stack({ alignContent: Alignment.TopEnd }) {
+      Image(this.letterImage(letter))
+        .width('100%')
+        .height('100%')
+        .objectFit(ImageFit.Cover)
+        .borderRadius(cornerRadius)
+        .hitTestBehavior(HitTestMode.None)
+      if (letter.isFavorited) {
+        this.favoriteBadge(coverWidth, coverHeight)
+      }
+    }
+    .width(coverWidth)
+    .height(coverHeight)
+    .hitTestBehavior(HitTestMode.None)
   }
 
   private statusLabel(letter: TimeLetter): Resource {
@@ -2101,8 +2218,7 @@ export struct MinePage {
   mailRow(letter: TimeLetter) {
     Row() {
       Row({ space: 10 }) {
-        Image(this.letterImage(letter))
-          .width(52).height(52).objectFit(ImageFit.Cover).borderRadius(10)
+        this.letterCover(letter, 52, 52, 10)
         Column({ space: 4 }) {
           Text(letter.status === 'waiting' ?
             $r('app.string.time_waiting_arrive_at', formatDateTime(letter.arriveAt)) :
@@ -2174,28 +2290,7 @@ export struct MinePage {
   @Builder
   wallCard(letter: TimeLetter) {
     Column({ space: 6 }) {
-      Stack({ alignContent: Alignment.TopEnd }) {
-        Image(this.letterImage(letter))
-          .width('100%')
-          .height(84)
-          .objectFit(ImageFit.Cover)
-          .borderRadius(10)
-          .hitTestBehavior(HitTestMode.None)
-        Row() {
-          SymbolGlyph($r('sys.symbol.star_fill'))
-            .fontSize(12)
-            .fontColor([$r('app.color.on_accent')])
-        }
-        .width(22)
-        .height(22)
-        .borderRadius(11)
-        .backgroundColor($r('sys.color.icon_emphasize'))
-        .justifyContent(FlexAlign.Center)
-        .margin({ top: 6, right: 6 })
-        .hitTestBehavior(HitTestMode.None)
-      }
-      .width('100%')
-      .hitTestBehavior(HitTestMode.None)
+      this.letterCover(letter, '100%', 84, 10)
       Text(letter.title || $r('app.string.time_untitled'))
         .fontSize(14)
         .fontWeight(FontWeight.Medium)
@@ -2355,11 +2450,7 @@ export struct MinePage {
   @Builder
   mailboxPinnedCard(letter: TimeLetter) {
     Row({ space: 10 }) {
-      Image(this.letterImage(letter))
-        .width(52)
-        .height(52)
-        .objectFit(ImageFit.Cover)
-        .borderRadius(10)
+      this.letterCover(letter, 52, 52, 10)
       Column({ space: 4 }) {
         Row({ space: 6 }) {
           Text(letter.title || $r('app.string.time_untitled'))
@@ -3213,12 +3304,16 @@ export struct MinePage {
     });
   }
 
-  private choosePaper(p: TimePaperTemplate, closePanel: boolean = false): void {
-    // 只切换信纸，不往正文里写开篇语：模板引导语只在信纸头卡展示，正文保持用户自己写的内容。
+  private choosePaper(p: TimePaperTemplate, closePanel: boolean,
+    recommendation?: TimePaperRecommendation): void {
+    // 引导语只在当前编辑会话的信头显示，正文与投递时间沿用原信件。
+    this.activePaperRecommendation = recommendation;
     const next: TimeLetter = copyLetter(this.active);
-    next.paperId = p.id;
-    this.active = next;
-    this.changed();
+    if (next.paperId !== p.id) {
+      next.paperId = p.id;
+      this.active = next;
+      this.changed();
+    }
     if (closePanel) this.sheet = false;
   }
 
@@ -3237,7 +3332,9 @@ export struct MinePage {
 
   private openPanel(kind: string): void {
     this.panelKind = kind;
-    if (kind === 'photo') {
+    if (kind === 'paper') {
+      this.paperRecommendations = getPaperRecommendations(loadSelfCard(this.contextForLetters()), new Date());
+    } else if (kind === 'photo') {
       this.photoMultiSelect = false;
       this.refreshComposeThumbs();
     }
@@ -3350,14 +3447,16 @@ export struct MinePage {
     }
   }
 
-  /** 取消勾选某张首页照片对应的信件副本（副本文件在保存成功后清理）。 */
-  private detachHomePhoto(photo: TravelPhoto): void {
+  /** 取消勾选首页照片对应的信件副本，保留从系统图库追加等未匹配的附图。 */
+  private detachHomePhotos(photos: TravelPhoto[]): void {
+    const photoIds: Set<string> = new Set(photos.map((photo: TravelPhoto): string => photo.id));
+    const photoPaths: Set<string> = new Set(photos.map((photo: TravelPhoto): string => photo.path));
     const paths: string[] = this.activePhotoPaths();
     const sources: string[] = this.activePhotoSources();
     const nextPaths: string[] = [];
     const nextSources: string[] = [];
     for (let i: number = 0; i < paths.length; i++) {
-      const matched: boolean = sources[i] === photo.id || paths[i] === photo.path;
+      const matched: boolean = photoIds.has(sources[i]) || photoPaths.has(paths[i]);
       if (!matched) {
         nextPaths.push(paths[i]);
         nextSources.push(sources[i] ?? '');
@@ -3373,7 +3472,7 @@ export struct MinePage {
     }
     if (this.photoMultiSelect) {
       if (this.isPhotoSelected(photo)) {
-        this.detachHomePhoto(photo);
+        this.detachHomePhotos([photo]);
       } else {
         this.attachHomePhoto(photo, false, false);
       }
@@ -3534,63 +3633,96 @@ export struct MinePage {
 
 
 
+  private isPaperTileSelected(paperId: string, recommendation?: TimePaperRecommendation): boolean {
+    return recommendation === undefined ? this.active.paperId === paperId :
+      this.activePaperRecommendation?.id === recommendation.id;
+  }
+
   @Builder
-  panelTitleRow(title: Resource) {
+  paperGroupTitle(title: Resource) {
     Text(title)
-      .fontSize(18)
-      .fontWeight(FontWeight.Bold)
-      .fontColor($r('app.color.floating_card_text'))
+      .fontSize(12)
+      .fontColor($r('sys.color.font_secondary'))
       .width('100%')
   }
 
-
+  @Builder
+  paperTile(p: TimePaperTemplate, closeOnPick: boolean, recommendation?: TimePaperRecommendation) {
+    Stack({ alignContent: Alignment.TopEnd }) {
+      Column({ space: 6 }) {
+        Image(p.image)
+          .width('100%')
+          .height(62)
+          .objectFit(ImageFit.Cover)
+          .borderRadius(10)
+        Text(recommendation?.title ?? p.name)
+          .fontSize(12)
+          .fontColor($r('app.color.floating_card_text'))
+          .maxLines(recommendation === undefined ? 1 : 2)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .textAlign(TextAlign.Center)
+          .width('100%')
+      }
+      .width('100%')
+      .padding(6)
+      .borderRadius(14)
+      .backgroundColor(this.isPaperTileSelected(p.id, recommendation) ?
+        $r('app.color.discover_selected_card_bg') : $r('app.color.floating_page_bg'))
+      .border({
+        width: this.isPaperTileSelected(p.id, recommendation) ? 2 : 0,
+        color: $r('sys.color.icon_emphasize')
+      })
+      if (this.isPaperTileSelected(p.id, recommendation)) {
+        SymbolGlyph($r('sys.symbol.checkmark_circle_fill'))
+          .fontSize(18)
+          .fontColor([$r('sys.color.icon_emphasize')])
+          .margin({ top: 2, right: 2 })
+      }
+    }
+    .width('100%')
+    .accessibilitySelected(this.isPaperTileSelected(p.id, recommendation))
+    .onClick(() => { this.choosePaper(p, closeOnPick, recommendation); })
+  }
 
   @Builder
-  paperGrid(closeOnPick: boolean) {
-    Grid() {
-      ForEach(this.papers, (p: TimePaperTemplate) => {
-        GridItem() {
-          Stack({ alignContent: Alignment.TopEnd }) {
-            Column({ space: 6 }) {
-              Image(p.image)
-                .width('100%')
-                .height(62)
-                .objectFit(ImageFit.Cover)
-                .borderRadius(10)
-              Text(p.name)
-                .fontSize(12)
-                .fontColor($r('app.color.floating_card_text'))
-                .maxLines(1)
-                .textOverflow({ overflow: TextOverflow.Ellipsis })
-                .textAlign(TextAlign.Center)
-                .width('100%')
-            }
-            .width('100%')
-            .padding(6)
-            .borderRadius(14)
-            .backgroundColor(this.active.paperId === p.id ?
-              $r('app.color.discover_selected_card_bg') : $r('app.color.floating_page_bg'))
-            .border({
-              width: this.active.paperId === p.id ? 2 : 0,
-              color: $r('sys.color.icon_emphasize')
-            })
-            if (this.active.paperId === p.id) {
-              SymbolGlyph($r('sys.symbol.checkmark_circle_fill'))
-                .fontSize(18)
-                .fontColor([$r('sys.color.icon_emphasize')])
-                .margin({ top: 2, right: 2 })
-            }
+  paperCategoryRow(paperIds: string[], closeOnPick: boolean) {
+    Row({ space: 8 }) {
+      ForEach([0, 1, 2, 3], (column: number) => {
+        Column() {
+          if (column < paperIds.length) {
+            this.paperTile(this.paper(paperIds[column]), closeOnPick)
           }
-          .width('100%')
-          .accessibilitySelected(this.active.paperId === p.id)
-          .onClick(() => { this.choosePaper(p, closeOnPick); })
         }
-      }, (p: TimePaperTemplate) => p.id)
+        .layoutWeight(1)
+      }, (column: number): string => column.toString())
     }
-    .columnsTemplate('1fr 1fr 1fr 1fr')
-    .columnsGap(8)
-    .rowsGap(10)
     .width('100%')
+    .alignItems(VerticalAlign.Top)
+  }
+
+  @Builder
+  recommendedPaperRow(recommendations: TimePaperRecommendation[], closeOnPick: boolean) {
+    Row({ space: 8 }) {
+      ForEach(recommendations, (recommendation: TimePaperRecommendation) => {
+        Column() {
+          this.paperTile(this.paper(recommendation.paperId), closeOnPick, recommendation)
+        }
+        .layoutWeight(1)
+      }, (recommendation: TimePaperRecommendation): string => recommendation.id)
+      if (recommendations.length === 1) {
+        Column().layoutWeight(1)
+      }
+    }
+    .width('100%')
+    .alignItems(VerticalAlign.Top)
+  }
+
+  private paperRows<T>(items: T[], columns: number): T[][] {
+    const rows: T[][] = [];
+    for (let start: number = 0; start < items.length; start += columns) {
+      rows.push(items.slice(start, start + columns));
+    }
+    return rows;
   }
 
   @Builder
@@ -3778,29 +3910,57 @@ export struct MinePage {
 
   @Builder
   paperPanel(closeOnPick: boolean) {
-    Scroll() {
-      Column({ space: 12 }) {
-        this.panelTitleRow($r('app.string.time_paper'))
-        this.paperGrid(closeOnPick)
+    // 半模态内只保留一个纵向滚动面。卡片仅用 Row 排版，避免长推荐网格占用手势和可视区。
+    List({ space: 10 }) {
+      if (this.paperRecommendations.length > 0) {
+        ListItem() {
+          this.paperGroupTitle($r('app.string.time_paper_group_recommended'))
+        }
+        ForEach(this.paperRows<TimePaperRecommendation>(this.paperRecommendations, 2),
+          (recommendations: TimePaperRecommendation[]) => {
+            ListItem() {
+              this.recommendedPaperRow(recommendations, closeOnPick)
+            }
+          }, (recommendations: TimePaperRecommendation[]): string =>
+            recommendations.map((recommendation: TimePaperRecommendation): string => recommendation.id).join('|'))
       }
-      .padding({ left: 16, right: 16, top: 12, bottom: 24 })
-      .width('100%')
+      ForEach(this.paperCategories, (category: TimePaperCategory) => {
+        ListItem() {
+          this.paperGroupTitle(category.title)
+        }
+        ForEach(this.paperRows<string>(category.paperIds, 4), (paperIds: string[]) => {
+          ListItem() {
+            this.paperCategoryRow(paperIds, closeOnPick)
+          }
+        }, (paperIds: string[]): string => paperIds.join('|'))
+      }, (category: TimePaperCategory): string => category.id)
     }
     .width('100%')
+    .height('100%')
+    .padding({ left: BOTTOM_SHEET_SIDE_PADDING, right: BOTTOM_SHEET_SIDE_PADDING })
+    .contentStartOffset(this.editorSheetContentInset)
+    .contentEndOffset(bottomSheetContentEndOffset(this.navigationIndicatorHeight))
+    .scrollBar(BarState.Off)
     .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
   }
 
   @Builder
   moodPanel(closeOnPick: boolean) {
     Scroll() {
-      Column({ space: 12 }) {
-        this.panelTitleRow($r('app.string.time_mood'))
+      Column() {
         this.moodChoices(closeOnPick)
       }
-      .padding({ left: 16, right: 16, top: 12, bottom: 24 })
       .width('100%')
+      .padding({
+        left: BOTTOM_SHEET_SIDE_PADDING, right: BOTTOM_SHEET_SIDE_PADDING,
+        top: this.editorSheetContentInset,
+        bottom: bottomSheetContentEndOffset(this.navigationIndicatorHeight)
+      })
     }
     .width('100%')
+    .height('100%')
+    .align(Alignment.Top)
+    .scrollBar(BarState.Off)
     .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
   }
 
@@ -3821,7 +3981,7 @@ export struct MinePage {
       return;
     }
     if (this.allPhotosSelected()) {
-      this.applyActivePhotos([], []);
+      this.detachHomePhotos(this.photos);
     } else {
       this.selectAllHomePhotos();
     }
@@ -3941,12 +4101,30 @@ export struct MinePage {
 
   @Builder
   editorSheet() {
-    if (this.panelKind === 'paper') {
-      this.paperPanel(true)
-    } else if (this.panelKind === 'mood') {
-      this.moodPanel(true)
+    if (this.panelKind === 'paper' || this.panelKind === 'mood') {
+      BottomSheetScrollLayout({
+        sheetHeader: (): void => this.editorSheetHeader(),
+        sheetContent: (): void => this.editorSheetContent(),
+        onContentInsetChange: (inset: number): void => { this.editorSheetContentInset = inset; }
+      })
     } else {
       this.photoPanel(true)
+    }
+  }
+
+  @Builder
+  editorSheetHeader() {
+    BottomSheetHeader({
+      heading: this.panelKind === 'paper' ? $r('app.string.time_paper') : $r('app.string.time_mood')
+    })
+  }
+
+  @Builder
+  editorSheetContent() {
+    if (this.panelKind === 'paper') {
+      this.paperPanel(true)
+    } else {
+      this.moodPanel(true)
     }
   }
 
@@ -3992,13 +4170,17 @@ export struct MinePage {
         .borderRadius(12)
         .objectFit(ImageFit.Cover)
       Column({ space: 4 }) {
-        Text(this.paper(this.active.paperId).name)
+        Text(this.active.status === 'draft' ?
+          this.activePaperRecommendation?.title ?? this.paper(this.active.paperId).name :
+          this.paper(this.active.paperId).name)
           .fontSize(16)
           .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.time_paper_text'))
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
-        Text(this.paper(this.active.paperId).opening)
+        Text(this.active.status === 'draft' ?
+          this.activePaperRecommendation?.opening ?? this.paper(this.active.paperId).opening :
+          this.paper(this.active.paperId).opening)
           .fontSize(12)
           .lineHeight(17)
           .fontColor($r('app.color.time_paper_muted'))
@@ -4047,7 +4229,7 @@ export struct MinePage {
   }
 
   private dockText(kind: string): ResourceStr {
-    if (kind === 'paper') return this.paper(this.active.paperId).name;
+    if (kind === 'paper') return this.activePaperRecommendation?.title ?? this.paper(this.active.paperId).name;
     if (kind === 'mood') return this.mood().name;
     if (kind === 'photo') {
       return this.activePhotoPaths().length > 0 ? $r('app.string.time_photo_chosen') : $r('app.string.time_photo');
@@ -4057,7 +4239,7 @@ export struct MinePage {
 
   /** 胶囊显示状态键：任一值变化即为该胶囊换 ForEach key，强制重建 GlassCapsule 内部内容。 */
   private dockKey(kind: string): string {
-    if (kind === 'paper') return this.active.paperId;
+    if (kind === 'paper') return this.activePaperRecommendation?.id ?? this.active.paperId;
     if (kind === 'mood') return this.active.moodId;
     if (kind === 'photo') return this.activePhotoPaths().join('|') || '0';
     return this.active.quickMinute === true ? 'quick' : this.active.arriveAt.toString();

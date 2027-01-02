@@ -8,6 +8,8 @@
     "pages/FeedbackSettingsPage",
     "pages/ThanksSettingsPage",
     "pages/UserSettingsPage",
+    "pages/UserCardsPage",
+    "pages/SelfCardSettingsPage",
     "pages/AboutAppPage",
     "pages/BackupExportPage",
     "pages/BackupRestorePage",

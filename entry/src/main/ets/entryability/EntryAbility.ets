@@ -18,9 +18,14 @@ import { loadLettersWithPhotoMigration } from '../common/LetterPhotoStore';
 import { refreshHomeCardForms } from '../common/HomeCard';
 import { syncSchedulesFromCalendar } from '../common/ScheduleStore';
 import { isTimeCalendarWidgetWant, notifyOpenTimeCalendar } from '../common/WidgetRoute';
-import { isTimeMailboxReminderWant, notifyOpenTimeMailbox } from '../common/ReminderRoute';
+import {
+  isTimeMailboxReminderWant, notifyOpenTimeMailbox, notifyOpenWritingReminder, writingReminderDate
+} from '../common/ReminderRoute';
 import { loadAgentReminderSetting, registerAgentReminderTask } from '../common/AgentReminder';
 import { letterAgentReminderTask } from '../common/LetterReminder';
+import {
+  syncWritingRecommendationReminders, writingRecommendationReminderTask
+} from '../common/WritingRecommendationReminder';
 import { loadCollectionDefaultTab } from '../common/CollectionDefault';
 import {
   enqueueOpenFileImport, OPEN_FILE_ACTION_VIEW_DATA, OPEN_FILE_CUSTOM_TYPE
@@ -40,6 +45,7 @@ export default class EntryAbility extends UIAbility {
     }
     loadAgentReminderSetting(this.context);
     registerAgentReminderTask(letterAgentReminderTask);
+    registerAgentReminderTask(writingRecommendationReminderTask);
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onCreate');
     this.captureSharedImages(want);
     this.handleOpenFileWant(want);
@@ -80,6 +86,13 @@ export default class EntryAbility extends UIAbility {
 
   /** 点击信件到达代理通知：切到「时光 → 信箱」；若当前覆盖着二级页则返回首页根页面。 */
   private handleReminderWant(want: Want): void {
+    const date: string = writingReminderDate(want.parameters);
+    if (date.length > 0) {
+      hilog.info(DOMAIN, 'testTag', 'Writing reminder clicked, open composer');
+      notifyOpenWritingReminder(date);
+      this.returnToIndexRoot();
+      return;
+    }
     if (!isTimeMailboxReminderWant(want)) {
       return;
     }
@@ -196,6 +209,7 @@ export default class EntryAbility extends UIAbility {
   onForeground(): void {
     // Ability has brought to foreground
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onForeground');
+    syncWritingRecommendationReminders(this.context);
   }
 
   onBackground(): void {

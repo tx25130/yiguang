@@ -400,7 +400,7 @@ struct SettingsPage {
     // 发现：底部导航栏显示发现页（首页预览/发现页图片切换动画已固定为方向滑入与上下浮动淡入）。
     this.groupHeader($r('app.string.settings_group_discover'))
     this.showDiscoverEntry()
-    // 提醒：代理提醒总开关（当前用于待开启信件抵达提醒，后续功能统一接入 AgentReminderTask）。
+    // 提醒：代理提醒总开关，由 AgentReminderTask 同步信件抵达与写信推荐。
     this.groupHeader($r('app.string.settings_group_reminders'))
     this.agentReminderEntry()
     // 时光设置（邮箱名称）已移至时光页右上角更多菜单，设置页不再重复提供。

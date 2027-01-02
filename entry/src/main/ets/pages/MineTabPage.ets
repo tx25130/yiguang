@@ -13,7 +13,8 @@ import { loadUserAvatarPixelMap } from '../common/UserAvatar';
 
 /**
  * 「我的」页（底栏第 4 页签）：右上角玻璃胶囊（主题三态循环 + 设置入口，自时光页原样迁移）；
- * 正文顶部为「用户」入口（未登录或显示华为账号昵称/头像），下方分「帮助与反馈」「关于」两组。
+ * 正文顶部为「用户信息」分组（用户入口：未登录或显示华为账号昵称/头像；其下为「用户卡片」入口，后续用户信息类卡片统一放此分组），
+ * 再下方分「帮助与反馈」「关于」两组。
  * 与 HomePage/MinePage 同为普通 @Component（非 @Entry，不登记 main_pages.json），由 Index 作为 TabContent 使用。
  */
 @Component
@@ -257,14 +258,23 @@ export struct MineTabPage {
       $r('app.string.mine_entry_thanks_subtitle'), 'pages/ThanksSettingsPage')
   }
 
-  /** 正文：用户入口、帮助与反馈、关于。宽度上限/横向留白/滚动绑定渐变模糊与 SettingsPageLayout 同款；
+  /** 用户信息组：用户入口在上，用户卡片选项在其下；后续用户信息类卡片统一追加在此。 */
+  @Builder
+  userInfoEntries() {
+    this.userEntries()
+    this.entryRow($r('sys.symbol.rectangle_stack'), $r('app.string.user_cards_title'),
+      $r('app.string.mine_entry_user_cards_subtitle'), 'pages/UserCardsPage')
+  }
+
+  /** 正文：用户信息组、帮助与反馈、关于。宽度上限/横向留白/滚动绑定渐变模糊与 SettingsPageLayout 同款；
    *  必须抽成 @Builder 方法引用，不可在 pageContent 箭头函数里内联组件链——
    *  BlurredTitlePage 的 pageContent 是 @BuilderParam，内联组件链会 jscrash
    *  （TypeError: Cannot read property width of undefined，实机归因）。 */
   @Builder
   pageBody() {
     List({ space: 12, scroller: this.pageScroller }) {
-      this.userEntries()
+      this.groupHeader($r('app.string.mine_group_user'))
+      this.userInfoEntries()
       this.helpEntries()
       this.aboutEntries()
     }

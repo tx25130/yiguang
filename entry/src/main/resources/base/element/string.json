@@ -113,6 +113,54 @@
       "value": "支持桌面卡片和锁屏卡片。"
     },
     {
+      "name": "guide_features_mine",
+      "value": "我的"
+    },
+    {
+      "name": "guide_features_self_card_title",
+      "value": "本人卡片"
+    },
+    {
+      "name": "guide_features_self_card_detail",
+      "value": "填写出生日期，记录入学、毕业、入职、退休、结婚等重要日子，驿光会在这些日子为你推荐信纸和写信提醒。"
+    },
+    {
+      "name": "guide_self_card_required",
+      "value": "必填"
+    },
+    {
+      "name": "guide_self_card_birthday_placeholder",
+      "value": "请选择（必填）"
+    },
+    {
+      "name": "guide_self_card_birthday_required",
+      "value": "请先选择出生日期"
+    },
+    {
+      "name": "guide_self_card_events_optional",
+      "value": "个人重要事件（可选）"
+    },
+    {
+      "name": "guide_self_card_events_hint",
+      "value": "可不填，之后可在「我的 → 用户卡片 → 本人卡片」补充"
+    },
+    {
+      "name": "guide_self_card_privacy_note",
+      "value": "个人信息只保留在本地，不会上传。"
+    },
+    {
+      "name": "guide_self_card_event_date_required",
+      "value": "请选择事件日期"
+    },
+    {
+      "name": "guide_self_card_event_name_required",
+      "value": "请输入事件名称"
+    },
+    {
+      "name": "guide_self_card_event_save",
+      "value": "保存"
+    },
+    {
       "name": "first_launch_letter_title",
       "value": "已知问题与计划(长按删除)"
     },
@@ -810,7 +858,7 @@
     },
     {
       "name": "settings_agent_reminder_detail",
-      "value": "控制应用代理提醒总开关，当前用于待开启信件抵达提醒"
+      "value": "接收信件抵达和写信推荐提醒"
     },
     {
       "name": "settings_immersive_style",
@@ -1518,6 +1566,18 @@
       "value": "已通过华为账号登录 · 数据仅保存在本机"
     },
     {
+      "name": "mine_group_user",
+      "value": "用户信息"
+    },
+    {
+      "name": "user_cards_title",
+      "value": "用户卡片"
+    },
+    {
+      "name": "mine_entry_user_cards_subtitle",
+      "value": "管理个人卡片，信息仅保存在本机"
+    },
+    {
       "name": "mine_group_help",
       "value": "帮助与反馈"
     },
@@ -2046,6 +2106,102 @@
       "value": "三个月后再读这封信，希望那时的我已经"
     },
     {
+      "name": "time_paper_group_recommended",
+      "value": "今日推荐"
+    },
+    {
+      "name": "time_paper_group_everyday",
+      "value": "日常记录"
+    },
+    {
+      "name": "time_paper_group_future",
+      "value": "写给未来"
+    },
+    {
+      "name": "time_paper_group_travel",
+      "value": "旅途回忆"
+    },
+    {
+      "name": "time_paper_recommend_birthday",
+      "value": "写给 %d 岁的自己"
+    },
+    {
+      "name": "time_paper_prompt_birthday",
+      "value": "这一岁最想留下什么？写给未来的自己。"
+    },
+    {
+      "name": "time_paper_prompt_eighteen",
+      "value": "十八岁的你，对接下来的生活有什么期待？"
+    },
+    {
+      "name": "time_paper_recommend_school_today",
+      "value": "入学纪念"
+    },
+    {
+      "name": "time_paper_recommend_school_years",
+      "value": "入学 %d 周年"
+    },
+    {
+      "name": "time_paper_prompt_school",
+      "value": "还记得第一次走进校园时，你最期待什么吗？"
+    },
+    {
+      "name": "time_paper_recommend_work_today",
+      "value": "入职纪念"
+    },
+    {
+      "name": "time_paper_recommend_work_years",
+      "value": "入职 %d 周年"
+    },
+    {
+      "name": "time_paper_prompt_work",
+      "value": "记下一件新的收获，留给以后的自己。"
+    },
+    {
+      "name": "time_paper_recommend_graduation_today",
+      "value": "毕业纪念"
+    },
+    {
+      "name": "time_paper_recommend_graduation_years",
+      "value": "毕业 %d 周年"
+    },
+    {
+      "name": "time_paper_prompt_graduation",
+      "value": "离开校园以后，有什么想对那时的自己说？"
+    },
+    {
+      "name": "time_paper_recommend_retirement",
+      "value": "退休纪念"
+    },
+    {
+      "name": "time_paper_prompt_retirement",
+      "value": "有什么值得带进生活的下一章？"
+    },
+    {
+      "name": "time_paper_recommend_marriage_today",
+      "value": "相伴纪念"
+    },
+    {
+      "name": "time_paper_recommend_marriage_years",
+      "value": "在一起 %d 周年"
+    },
+    {
+      "name": "time_paper_prompt_marriage",
+      "value": "今年，你最想留住两个人的哪个瞬间？"
+    },
+    {
+      "name": "time_paper_recommend_custom_today",
+      "value": "纪念「%s」"
+    },
+    {
+      "name": "time_paper_recommend_custom_years",
+      "value": "%s · %d 周年"
+    },
+    {
+      "name": "time_paper_prompt_custom",
+      "value": "这一天对你意味着什么？记下最想留住的一刻。"
+    },
+    {
       "name": "time_write",
       "value": "写信"
     },
@@ -2092,6 +2248,10 @@
     {
       "name": "time_favorite",
       "value": "收藏"
+    },
+    {
+      "name": "time_favorited",
+      "value": "已收藏"
     },
     {
       "name": "time_undo",
@@ -2446,6 +2606,14 @@
       "value": "你封存的信件已到开启时间，点击查看"
     },
     {
+      "name": "writing_reminder_title",
+      "value": "写信推荐"
+    },
+    {
+      "name": "writing_reminder_content",
+      "value": "今天有值得记录的时刻，点开写一封信。"
+    },
+    {
       "name": "reason_write_calendar",
       "value": "用于在驿光中创建日程并写入系统日历"
     },
@@ -2740,6 +2908,118 @@
     {
       "name": "home_share_import_target_hint",
       "value": "选中后将把这批分享照片导入该分组"
+    },
+    {
+      "name": "settings_self_card_title",
+      "value": "本人卡片"
+    },
+    {
+      "name": "settings_self_card_hint",
+      "value": "信息只保存在本机，用于写信推荐"
+    },
+    {
+      "name": "settings_self_card_edit",
+      "value": "编辑"
+    },
+    {
+      "name": "settings_self_card_nickname",
+      "value": "昵称"
+    },
+    {
+      "name": "settings_self_card_nickname_placeholder",
+      "value": "我"
+    },
+    {
+      "name": "settings_self_card_birthday",
+      "value": "出生日期"
+    },
+    {
+      "name": "settings_self_card_calendar_solar",
+      "value": "阳历"
+    },
+    {
+      "name": "settings_self_card_calendar_lunar",
+      "value": "农历"
+    },
+    {
+      "name": "settings_self_card_pick_date",
+      "value": "选择日期"
+    },
+    {
+      "name": "settings_self_card_clear_date",
+      "value": "清除"
+    },
+    {
+      "name": "settings_self_card_events",
+      "value": "个人重要事件"
+    },
+    {
+      "name": "settings_self_card_events_empty",
+      "value": "暂未添加重要事件"
+    },
+    {
+      "name": "settings_self_card_add_event",
+      "value": "添加重要事件"
+    },
+    {
+      "name": "settings_self_card_new_event",
+      "value": "新增事件"
+    },
+    {
+      "name": "settings_self_card_edit_event",
+      "value": "编辑事件"
+    },
+    {
+      "name": "settings_self_card_event_type",
+      "value": "事件类型"
+    },
+    {
+      "name": "settings_self_card_event_name",
+      "value": "事件名称"
+    },
+    {
+      "name": "settings_self_card_event_name_placeholder",
+      "value": "输入自定义重要日名称"
+    },
+    {
+      "name": "settings_self_card_event_date",
+      "value": "事件日期"
+    },
+    {
+      "name": "settings_self_card_event_school_start",
+      "value": "入学"
+    },
+    {
+      "name": "settings_self_card_event_graduation",
+      "value": "毕业"
+    },
+    {
+      "name": "settings_self_card_event_work_start",
+      "value": "入职"
+    },
+    {
+      "name": "settings_self_card_event_retirement",
+      "value": "退休"
+    },
+    {
+      "name": "settings_self_card_event_marriage",
+      "value": "结婚或在一起"
+    },
+    {
+      "name": "settings_self_card_event_custom",
+      "value": "自定义重要日"
+    },
+    {
+      "name": "settings_self_card_close_event",
+      "value": "收起"
+    },
+    {
+      "name": "settings_self_card_save_failed",
+      "value": "保存本人卡片失败，请稍后重试"
+    },
+    {
+      "name": "settings_self_card_delete_event",
+      "value": "删除"
     },
     {
       "name": "schedule_save",

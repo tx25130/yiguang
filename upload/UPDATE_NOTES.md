@@ -10,9 +10,11 @@
 | :--- | :--- | :--- |
 | 文件 | `upload/yiguang-release-signed-v3.1.1.app` | `upload/yiguang-release-signed-v3.2.0.app` |
 | versionName / versionCode | `3.1.1` / `3001001` | `3.2.0` / `3002000` |
-| 大小 | 27,562,223 bytes | 27,692,072 bytes（+129,849 bytes，约 +0.47%） |
-| SHA-256 | `018311cdbcd357934c890e9f4f0b6c5095a9191a19c35e4eb34c68af90287a39` | `f8aff879965204485afdabe72a8bb733f09e336055a2996abbf1801ae582a35a` |
-| 构建时间 | 2027-01-02 00:11 | 2027-01-02 18:11 |
+| 大小 | 27,562,223 bytes | 27,701,216 bytes（+138,993 bytes，约 +0.50%） |
+| SHA-256 | `018311cdbcd357934c890e9f4f0b6c5095a9191a19c35e4eb34c68af90287a39` | `b6db22d3cc628dae464a390a9eef267e24e3649fa75a920a584e3bf0dff1d59d` |
+| 构建时间 | 2027-01-02 00:11 | 2027-01-02 19:32 |
+
+> 同版本重构建说明：本次为 v3.2.0 同版本重构建；替换前的 v3.2.0 `.app` 为 27,692,072 bytes、SHA-256 `f8aff879965204485afdabe72a8bb733f09e336055a2996abbf1801ae582a35a`（2027-01-02 18:11）。本次新增内容见第 6 条。
 
 ### 更新内容
 
@@ -35,6 +37,11 @@
    - 新增 `SelfCard.test.ets` 并注册 `List.test.ets`；主 HAP、ohosTest HAP 构建 `exit=0`，`scripts/check-isolation.sh` PASS。
    - Mate 80 Pro 实测（debug HAP）：`SelfCardTest` 21/21、`FirstLaunchLetterTest` 1/1、`AppVersionTest` 3/3、`CustomFilterTest` 3/3、`ThemeRulesTest` 6/6、`TravelLibraryTest` 7/7、`LocalBackupTest` 12/12、`CustomImportTargetsTest` 21/21（均 `TestFinished-ResultCode: 0`）。
    - `AppScope/app.json5` 升级为 `versionName: "3.2.0"`、`versionCode: 3002000`；`docs/ARCHITECTURE.md` 同步 3.2.0。
+6. **补录推荐系统通知与时光页交互修复（同版本重构建新增）**
+   - 新建日期早于今天的个人重要事件（补录）当天，每个补录事件各发送一条系统「写信推荐」通知，不再一天只发一条；延迟 5 分钟发送，通知内容带对应推荐标题（如「入学纪念」「毕业纪念」）；点击通知打开对应推荐信纸的写信页；同日按事件去重、重启不重发，跨日或删除事件后自动清理旧提醒；受代理提醒总开关、通知权限与提醒数量上限控制。
+   - 保存本人卡片与首装引导页时按需请求通知授权，重新安装后也能正常收到补录提醒。
+   - 修复时光页写信悬浮按钮在轻微触摸抖动时被误判为拖拽、点击被短暂抑制的问题。
+   - 最终主/测试 HAP 构建 `exit=0`，Mate 80 Pro 复测 `SelfCardTest` 21/21。
 
 ### 权限与能力变化
 
